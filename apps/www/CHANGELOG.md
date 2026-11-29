@@ -1,5 +1,24 @@
 # www
 
+## 0.1.0-alpha.43
+
+### Patch Changes
+
+- Updated dependencies [ba4f320]
+- Updated dependencies [ba4f320]
+- Updated dependencies [ba4f320]
+- Updated dependencies [ba4f320]
+- Updated dependencies [ba4f320]
+- Updated dependencies [7293bf5]
+- Updated dependencies [ba4f320]
+- Updated dependencies [ba4f320]
+  - @vexcms/core@0.1.0-alpha.43
+  - @vexcms/react@0.1.0-alpha.43
+  - @vexcms/better-auth@0.1.0-alpha.43
+  - @vexcms/next@0.1.0-alpha.43
+  - @vexcms/file-storage-convex@0.1.0-alpha.43
+  - @vexcms/richtext-plate@0.1.0-alpha.43
+
 ## 0.1.0-alpha.42
 
 ### Patch Changes

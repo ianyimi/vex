@@ -1,5 +1,76 @@
 # create-vexcms
 
+## 0.1.0-alpha.43
+
+### Patch Changes
+
+- ba4f320: **Connection status in the admin top bar.** A pill beside the signed-in user shows the Convex
+  client's connection: Connecting…, Connected, Reconnecting… (after 2 s down) or Offline (after
+  10 s). It is server-rendered and keeps a fixed width, so the bar never shifts. While writes wait on
+  a dropped socket it shows a warning with the count, and a reload or tab close asks for
+  confirmation. Set `admin.connectionStatus: false` to show it only while reconnecting or offline,
+  or replace it through the new `admin.components.connectionStatus` override chain
+  (`SLOT_IDS.shell.connectionStatus`). The state
+  is available as `useVexConnectionStatus()` from `@vexcms/react`.
+
+  **Config errors render a banner instead of crashing.** `loadVexConfigModule({ load })` from
+  `@vexcms/core` loads a config module through a dynamic import and turns anything thrown while it
+  evaluates into a serializable summary. `VexConfigErrorBanner` from `@vexcms/react` renders it. The
+  scaffolded root layout and admin page now load `vex.config.ts` and `vex.config.server.ts` this way,
+  and new `global-error.tsx` and admin `error.tsx` files catch the rest. Development shows the error
+  and its message; production shows only the category and a link to
+  https://docs.vexcms.dev/guides/config-errors/, and logs the full error on the server.
+  `isVexConfigError()` and `summarizeVexConfigError()` are exported for your own error files.
+
+  Existing projects: copy the root `layout.tsx`, `proxy.ts`, admin `page.tsx`, admin `error.tsx` and
+  `global-error.tsx` changes from a fresh scaffold. Without them the pill still appears, but a config
+  error still crashes the route. `proxy.ts` matters most in production, where a proxy that imports
+  `~/vex.config` statically fails every request.
+
+  `defineConfig` now throws `VexConfigError` (was a plain `Error`) for an invalid
+  `admin.livePreview.expiredSessions` and for `schema.autoMigrate`.
+
+- ba4f320: Scaffolds now build inside npm, yarn and bun workspaces, not just pnpm ones.
+
+  - `next.config.ts` recognises a parent `package.json` with a `workspaces` field as the workspace
+    root when it sets `turbopack.root`. Before, the build root stayed on the app folder while `next`
+    was hoisted to the workspace root, and `next build` failed with "Could not find the Next.js
+    package".
+  - The root layout loads Geist through the `geist` package's own `geist/font/sans` and
+    `geist/font/mono` exports instead of a hard-coded `../../node_modules/geist/...` path, which
+    failed when `geist` was hoisted. `globals.css` maps `--font-sans` to `--font-geist-sans`; a
+    theme's `fontFamily` still overrides it.
+  - `globals.css` drops its `@source` lines for `@vexcms/react` and `@vexcms/next`. Those packages'
+    stylesheets already point Tailwind at their own `dist` wherever they're installed, and the
+    generated CSS is identical without the extra lines.
+
+- ba4f320: Writes a random project id to the scaffolded `package.json#vexcms.projectId` before sending
+  the `create` telemetry event, so later `vex dev`/`vex deploy` runs and the deployed site's
+  admin panel report under the same project. No template ships a committed id.
+- ba4f320: Bumped `patch` despite being breaking, per the `alpha` pre-release convention.
+
+  **Breaking: `createVexDraftModeRoute` now requires `getRequestAuth` and `config`.** A session alone no
+  longer turns on Draft Mode. The route resolves the caller and requires that they could preview at
+  least one collection or global with live preview configured: `readDrafts` on one with drafts,
+  `read` on one without. A signed-in caller who can't, such as an anonymous demo session, is sent
+  back to the page without `vexLivePreview=1` and Draft Mode stays off, so they can no longer make
+  public pages skip the static cache for an hour. The check is the new `canAccessLivePreview()` in
+  `@vexcms/core`.
+
+  Update `app/api/vex/live-preview/route.ts`:
+
+  ```ts
+  import { createVexDraftModeRoute } from "@vexcms/next/livePreview";
+  import { getToken, getUserOrgForVexApi } from "~/auth/server";
+  import config from "~/vex.config.server";
+
+  export const { GET } = createVexDraftModeRoute({
+    getToken,
+    getRequestAuth: getUserOrgForVexApi,
+    config,
+  });
+  ```
+
 ## 0.1.0-alpha.42
 
 ### Patch Changes

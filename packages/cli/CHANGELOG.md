@@ -1,5 +1,31 @@
 # @vexcms/cli
 
+## 0.1.0-alpha.43
+
+### Patch Changes
+
+- ba4f320: `vex dev` now builds the `~/*` alias in `convex/tsconfig.json` from your project's own layout.
+  It uses the root tsconfig's `~/*` target, and falls back to `src/` when that folder exists or
+  the project root when it doesn't. The `vex.types.ts` include follows `types.outputPath`. Before,
+  both were hardcoded to `src/`, which broke apps created without a `src/` folder (the default for
+  `create-next-app`). An existing `~/*` entry is still left alone.
+- ba4f320: `vex dev` no longer skips a generated table, such as `user`, when `convex/schema.ts` has a
+  computed key like `[TABLE_SLUG_ACCOUNTS]` imported through the `~/*` alias. It now resolves the
+  key through the project's own tsconfig, so this works on the first run, before
+  `convex/tsconfig.json` has the alias. When a key still can't be resolved, the "already listed"
+  fallback matches whole names only, so a `userId` field no longer counts as `user`.
+- ba4f320: `vex dev` commits a random project id to `package.json#vexcms.projectId` on first run (one
+  notice, never again) and sends it with every CLI event, alongside a `deploymentId` derived
+  from the dev/production Convex deployment. `vex deploy` now sends in CI. `vex telemetry
+status [--json]` prints the new ids. `server.telemetry: false` in `defineServerConfig`
+  disables every CLI event sent after the config loads.
+- ba4f320: New `vex doctor` command. It checks that a Next.js + Convex app has every piece VexCMS needs
+  and prints what's missing, with a link to the matching step of the
+  [add-to-existing-app guide](https://docs.vexcms.dev/guides/add-to-existing-app/). It never
+  changes a file. It exits 0 when every required step is in place, 1 when one is missing, and 2
+  when it can't inspect the project. `--json` prints the full report for CI and agents. `vex dev`
+  runs the offline checks on start and prints one line when a required one fails.
+
 ## 0.1.0-alpha.42
 
 ### Patch Changes
