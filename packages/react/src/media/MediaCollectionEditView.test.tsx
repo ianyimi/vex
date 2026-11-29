@@ -1,8 +1,9 @@
 import { createElement } from "react";
-import { fireEvent, waitFor } from "@testing-library/react";
+import { fireEvent, waitFor, within } from "@testing-library/react";
 import { convexTest } from "convex-test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { VexMediaDocument } from "@vexcms/core";
+import { ConvexError } from "convex/values";
+import { fingerprintValue, STALE_WRITE_ERROR_CODE, type VexMediaDocument } from "@vexcms/core";
 import type * as ConvexReactQuery from "@convex-dev/react-query";
 import { MediaCollectionEditView } from "./MediaCollectionEditView";
 import { renderView, testClientConfig } from "../testing/harness/viewHarness";
@@ -22,7 +23,7 @@ describe("MediaCollectionEditView — diff submit", () => {
   const t = convexTest(schema, testModules);
 
   beforeEach(() => {
-    convexMutationMock.mockReset().mockResolvedValue("media1");
+    convexMutationMock.mockReset().mockResolvedValue({ id: "media1", base: {} });
   });
 
   it("submits only the changed field", async () => {
@@ -87,6 +88,73 @@ describe("MediaCollectionEditView — diff submit", () => {
     // had its chance before asserting it never did.
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(convexMutationMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("MediaCollectionEditView — stale-write conflict", () => {
+  const t = convexTest(schema, testModules);
+
+  async function renderStaleSave() {
+    const doc = await t.run((ctx) =>
+      ctx.db.insert("media", {
+        adapter: "convex",
+        alt: "loaded alt",
+        collectionSlug: "images",
+        deleted: false,
+        filename: "photo.png",
+        mimeType: "image/png",
+        size: 100,
+        src: "https://example.com/photo.png",
+        storageId: "s1",
+      }),
+    );
+    const stored = await t.run((ctx) => ctx.db.get(doc));
+    const utils = renderView(
+      createElement(MediaCollectionEditView, {
+        collection: testClientConfig.mediaCollections[0].slug,
+        documentId: doc,
+        initialData: stored as unknown as VexMediaDocument,
+      }),
+      { convex: t },
+    );
+    const altInput = utils.container.querySelector("#alt") as HTMLInputElement;
+    fireEvent.change(altInput, { target: { value: "my alt" } });
+    fireEvent.submit(utils.container.querySelector("form")!);
+    return { utils, altInput, banner: await utils.findByRole("alert") };
+  }
+
+  beforeEach(() => {
+    convexMutationMock
+      .mockReset()
+      .mockRejectedValueOnce(new ConvexError({ code: STALE_WRITE_ERROR_CODE, message: "stale", fields: ["alt"] }))
+      .mockResolvedValue({ id: "media1", base: { alt: "stored" } });
+  });
+
+  it("sends the loaded alt's fingerprint and shows the banner on a conflict", async () => {
+    const { banner } = await renderStaleSave();
+    expect(convexMutationMock.mock.calls[0]?.[0]).toMatchObject({
+      data: { alt: "my alt" },
+      base: { alt: fingerprintValue("loaded alt") },
+    });
+    expect(banner).toHaveTextContent("Someone else changed");
+  });
+
+  it("Reload restores the live alt; Overwrite re-sends after confirmation", async () => {
+    const first = await renderStaleSave();
+    fireEvent.click(within(first.banner).getByRole("button", { name: "Reload their version" }));
+    await waitFor(() => expect(first.utils.queryByRole("alert")).toBeNull());
+    expect(first.altInput.value).toBe("loaded alt");
+    first.utils.unmount();
+
+    convexMutationMock
+      .mockReset()
+      .mockRejectedValueOnce(new ConvexError({ code: STALE_WRITE_ERROR_CODE, message: "stale", fields: ["alt"] }))
+      .mockResolvedValue({ id: "media1", base: { alt: "stored" } });
+    const second = await renderStaleSave();
+    fireEvent.click(within(second.banner).getByRole("button", { name: "Overwrite" }));
+    fireEvent.click(within(await second.utils.findByRole("alertdialog")).getByRole("button", { name: "Overwrite" }));
+    await waitFor(() => expect(convexMutationMock).toHaveBeenCalledTimes(2));
+    expect(convexMutationMock.mock.calls[1]?.[0]).toMatchObject({ data: { alt: "my alt" } });
   });
 });
 

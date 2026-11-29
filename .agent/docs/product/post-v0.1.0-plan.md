@@ -46,7 +46,7 @@
 
 | Order | Track | Gate it clears | Status |
 |---|---|---|---|
-| 0 | **INIT** — automated `vex init` (add VexCMS to an existing Next.js + Convex app, no table takeover); 0.1.0 ships the manual guide and check script it builds on | Existing apps can add the admin without re-scaffolding | ☐ |
+| 0 | **INIT** — automated `vex init` (add VexCMS to an existing Next.js + Convex app, no table takeover); 0.1.0 ships the manual guide (`guides/add-to-existing-app`) and `vex doctor` it builds on: `vex init` writes the files in `ADOPTION_STEPS` and reuses `runDoctor` (`packages/cli/src/lib/doctor/`) as its before/after check (spec `2026-11-28-init-existing-app`) | Existing apps can add the admin without re-scaffolding | ☐ |
 | 1 | **PL** — Plugin system + admin extension points, shipping together with a plugin marketplace site and a free agent plugin (the "plugin launch"); includes a free access-control extension hook | Third parties (incl. Convex component authors) extend Vex without forking; slots pre-built in G / H / I | ☐ |
 | 2 | **FR-core** — Form builder (plugin or core, decided in its spec), SEO fields (meta title/description, OG image, canonical, redirects), localization; small items alongside: rich-text markdown/HTML export, admin title/logo | A CMS needs these before paid work ships | ☐ |
 | 3 | **Paid add-ons** — planned privately (separate packages; nothing free becomes paid); first release targeted by end of 2027 | — | ☐ |

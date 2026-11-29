@@ -2,6 +2,7 @@ import { GenericDataModel, GenericMutationCtx, GenericQueryCtx } from "convex/se
 import { VexConfig } from "../../config";
 import { AccessCallOptions, MutationCallActionFor, QueryCallActionFor, VexApiAuth } from "../../db/types";
 import { GlobalSlug } from "../../types";
+import type { VexWriteBase } from "../../db/staleWrite";
 
 /**
  * Base server-side args shared by every globals **query** function
@@ -92,4 +93,6 @@ export interface VexGlobalsUpdateArgs {
   auth?: VexApiAuth;
   slug: string;
   data: Record<string, unknown>;
+  /** Fingerprints of the values this edit started from; omit to skip the stale-write check. */
+  base?: VexWriteBase;
 }

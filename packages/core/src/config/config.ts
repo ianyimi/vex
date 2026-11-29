@@ -1,4 +1,3 @@
-
 import { AccessResource } from "../access";
 import { validateAccessConfig } from "../access/validateAccessConfig";
 import { mergeAuthCollections } from "../auth/mergeCollections";
@@ -10,6 +9,7 @@ import { assertRolesFieldNotClientWritable } from "./assertRolesFieldNotClientWr
 import { DEFAULT_LIVE_PREVIEW_BREAKPOINTS } from "../livePreview";
 import { resolveComponentOverrides, SLOT_IDS } from "../components";
 import { ADMIN_FIELDS, type DataFieldType } from "../fields";
+import { VexConfigError } from "../errors";
 import {
   ClientUploadMap,
   VexClientConfig,
@@ -68,8 +68,9 @@ import {
  *   slug collides with a regular collection slug.
  * @throws {VexAccessConfigError} When `config.access` references an unknown
  *   resource, field, or index.
- * @throws Error when `schema.autoMigrate` is `true` — automatic migration is not
- *   implemented, and enabling it would silently migrate nothing.
+ * @throws {VexConfigError} When `admin.livePreview.expiredSessions` is not `"allow"`/`"deny"`, or
+ *   `schema.autoMigrate` is `true` — automatic migration is not implemented, and enabling it
+ *   would silently migrate nothing.
  * @see {@link VexClientConfigInput} for the user-facing input type
  * @see {@link VexClientConfig} for the resolved return type
  * @see {@link mergeAuthCollections} for auth collection merge logic
@@ -98,7 +99,7 @@ export function defineConfig(config?: VexClientConfigInput): VexClientConfig {
 
   const expiredSessions = config?.admin?.livePreview?.expiredSessions;
   if (expiredSessions !== undefined && expiredSessions !== "allow" && expiredSessions !== "deny") {
-    throw new Error(
+    throw new VexConfigError(
       `defineConfig: admin.livePreview.expiredSessions must be "allow" or "deny", got ${JSON.stringify(
         expiredSessions,
       )}.`,
@@ -111,7 +112,7 @@ export function defineConfig(config?: VexClientConfigInput): VexClientConfig {
   // is always empty. Fail at module load rather than silently migrate nothing.
   const schemaInput = config?.schema as Record<string, unknown> | undefined;
   if (schemaInput?.autoMigrate === true) {
-    throw new Error(
+    throw new VexConfigError(
       "defineConfig: schema.autoMigrate is not implemented. Schema diffing and field " +
         "backfill are deferred past v0.1.0 — the diff is empty for every input, so enabling " +
         "this would silently migrate nothing. Remove the option and apply schema changes manually.",
@@ -130,20 +131,26 @@ export function defineConfig(config?: VexClientConfigInput): VexClientConfig {
     admin: {
       ...config?.admin,
       livePreview: {
-        allowedOrigins: config?.admin?.livePreview?.allowedOrigins ?? [],
-        breakpoints: config?.admin?.livePreview?.breakpoints ?? DEFAULT_LIVE_PREVIEW_BREAKPOINTS,
-        collections: config?.admin?.livePreview?.collections ?? {},
-        globals: config?.admin?.livePreview?.globals ?? {},
-        expiredSessions: config?.admin?.livePreview?.expiredSessions ?? "allow",
+        allowedOrigins: [],
+        breakpoints: DEFAULT_LIVE_PREVIEW_BREAKPOINTS,
+        collections: {},
+        globals: {},
+        expiredSessions: "allow",
+        ...config?.admin?.livePreview,
       },
       sidebar: {
         side: "left",
         collapsible: "offcanvas",
         ...config?.admin?.sidebar,
       },
+      connectionStatus: config?.admin?.connectionStatus ?? true,
       components: {
         fields: Object.fromEntries(
-          (Object.values(ADMIN_FIELDS).filter((f) => f.kind === "data") as { type: DataFieldType }[]).map(({ type }) => [
+          (
+            Object.values(ADMIN_FIELDS).filter((f) => f.kind === "data") as {
+              type: DataFieldType;
+            }[]
+          ).map(({ type }) => [
             type,
             {
               Input: resolveComponentOverrides({
@@ -161,6 +168,10 @@ export function defineConfig(config?: VexClientConfigInput): VexClientConfig {
             },
           ]),
         ),
+        connectionStatus: resolveComponentOverrides({
+          slotId: SLOT_IDS.shell.connectionStatus,
+          overrides: config?.admin?.components?.connectionStatus ?? [],
+        }),
         // `blocks.itemActions`/`headerActions` and `array.itemActions` are passed through
         // raw, same as `edit.*` below — `BlockActionsMenu`/array `Field.tsx` re-resolve them
         // against the built-ins at render time (once per `placement`). Resolving them here
@@ -299,6 +310,8 @@ export function defineServerConfig(props: {
     assertRolesFieldNotClientWritable({ access: config.access, adapter: server.auth.adapter });
   }
 
+  const telemetryInput = server?.telemetry;
+
   return {
     ...config,
     auth: {
@@ -310,7 +323,8 @@ export function defineServerConfig(props: {
       adapters: server?.storage?.adapters ?? [],
     },
     telemetry: {
-      hideLogs: server?.telemetry?.hideLogs ?? false,
+      enabled: telemetryInput !== false,
+      hideLogs: telemetryInput === false ? false : (telemetryInput?.hideLogs ?? false),
     },
   };
 }

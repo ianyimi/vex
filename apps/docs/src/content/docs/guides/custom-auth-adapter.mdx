@@ -1,0 +1,131 @@
+---
+title: Write an auth adapter
+description: The contract the VexCMS admin panel and Convex API expect from an auth provider, shown through the Better Auth integration that ships with VexCMS — for apps on Clerk, Convex Auth or anything else.
+---
+
+import ScaffoldFile from '../../../components/ScaffoldFile.astro';
+
+VexCMS ships one auth integration, `@vexcms/better-auth`. An app that signs people in with
+something else, such as Clerk or Convex Auth, connects it by providing the same seven pieces
+`@vexcms/better-auth` provides. This page lists each piece, what it has to do, and how the Better
+Auth integration does it. The examples are the files a new project gets from `create-vexcms`,
+rendered from the installer when these docs were built.
+
+No adapter for another provider has been written or tested yet. Treat this page as the contract
+to build against, not a recipe. If you build one, please [open a discussion](https://github.com/ianyimi/vex/discussions)
+about it.
+
+## The checklist
+
+1. [A server auth adapter](#1-server-auth-adapter) registered on `vex.config.server.ts`.
+2. [Matching client auth collections](#2-client-auth-collections) on `vex.config.ts`.
+3. [A user document carrying roles](#3-roles-on-the-user-document).
+4. [A Convex `getAuth`](#4-convex-getauth) that resolves the caller in every query and mutation.
+5. [A Convex client that sends the user's token](#5-a-convex-client-that-sends-the-token).
+6. [Admin route session and sign-in/out](#6-admin-route-session-and-sign-inout).
+7. [A first-admin bootstrap](#7-first-admin-bootstrap).
+
+## 1. Server auth adapter
+
+`defineServerConfig({ server: { auth: { adapter } } })` takes a
+[`VexAuthAdapter`](/api/core/src/interfaces/vexauthadapter/):
+
+- `name` — a provider id, used in errors and telemetry.
+- `collections` — the auth provider's tables as VexCMS collections (`AuthCollectionConfig[]`).
+  VexCMS generates their schema, lists them in the admin, and merges them with your own
+  collections. Mark fields the provider owns `locked`, and set `protected` on tables users must
+  not redefine (see [Authentication](/guides/auth/)).
+- `userCollection` — the slug of the collection holding user documents.
+- `clientWritableUserFields` — fields a person can set through the provider's own public
+  endpoints, such as sign-up. `defineServerConfig` throws when the roles field is in this list.
+  Leave it unset only if you can't tell.
+
+Better Auth builds all four from its options with
+[`betterAuthAdapter`](/api/better-auth/src/functions/betterauthadapter/):
+
+<ScaffoldFile path="src/vex.config.server.ts" />
+
+## 2. Client auth collections
+
+The admin also runs in the browser, where the server adapter, with its secrets and plugin code,
+must not go. `vex.config.ts` therefore gets the same collections from a client-safe description
+through `defineConfig({ authCollections })`, and `defineServerConfig` throws when the two
+disagree. Better Auth builds them with `betterAuthCollections` from `@vexcms/better-auth/client`,
+from `convex/auth/schema.ts`, a module with no server imports:
+
+<ScaffoldFile path="src/vex.config.ts" />
+
+<ScaffoldFile path="convex/auth/schema.ts" />
+
+Your adapter needs the same split: one function that both the server adapter and the client
+config call, so the collections match by construction.
+
+## 3. Roles on the user document
+
+Every permission check reads the caller's roles from the user document, from the field
+`access.userRolesField` names (a string or a string array). A user without that field gets no
+roles, and every check denies. Only trusted server code may write it. Better Auth declares it as
+an additional field with `input: false`, so sign-up can't set it, and the template's
+`anonRoleDatabaseHook` gives anonymous users the anonymous role. See
+[Access control](/guides/access-control/).
+
+<ScaffoldFile path="src/auth/access.ts" />
+
+## 4. Convex `getAuth`
+
+Every Convex function VexCMS builds (`collectionsApi`, globals, media, versions, `vexServerApi`)
+takes a `getAuth(ctx)` that returns `{ user, organization? }` ([`VexApiAuth`](/api/core/src/type-aliases/vexapiauth/)).
+`user` is the caller's user document, or `null` when signed out; `organization` is needed only
+when `access` has an `orgCollectionSlug`.
+
+Better Auth's [`createGetAuth`](/api/better-auth/src/functions/creategetauth/) reads
+`ctx.auth.getUserIdentity()`, loads the user document by `identity.subject`, and, with
+organizations on, follows `identity.sessionId` to the session's active organization. It reads the
+documents on every call and uses token claims only as ids, so role changes apply at once. A
+Clerk or Convex Auth adapter does the same from its own identity: find the user document for the
+token's subject and return it.
+
+<ScaffoldFile path="convex/vex.ts" />
+
+## 5. A Convex client that sends the token
+
+`getAuth` only sees a caller when the Convex client sends their token. Better Auth uses
+`ConvexBetterAuthProvider` from `@convex-dev/better-auth/react`. Other providers have their own
+(`ConvexProviderWithClerk`, `ConvexAuthProvider`), or you call
+`ConvexReactClient.setAuth`. The same file wraps the tree in VexCMS's `AuthTransitionProvider`,
+which keeps lists from flashing another identity's data while a sign-in or sign-out settles:
+
+<ScaffoldFile path="src/components/providers/convex.tsx" />
+
+## 6. Admin route session and sign-in/out
+
+Three things connect the Next.js side:
+
+- **The admin route resolves the caller on the server** and passes it to `NextAdminPage` and
+  `NextAdminLayout` as `authPromise` (a `VexApiAuth`), along with the Convex token as
+  `tokenPromise`. It checks `canAccessAdminPanel` before rendering and redirects signed-out
+  callers to sign-in.
+- **`VexAdminAuthAdapterProvider`** from `@vexcms/next/auth` gives the admin's top bar
+  `signInHref(redirectTo)` and `signOut()`. `signOut` must finish with
+  `window.location.reload()`, never a client-side navigation. The
+  [framework adapters guide](/guides/framework-adapters/) explains why.
+- **`VexSessionAdapterProvider`** from `@vexcms/react` gives public pages a
+  `useSession()` returning `{ user, organization?, isPending }`, so `useCanAccessAdminPanel`
+  can show an "Admin" link outside `/admin`.
+
+<ScaffoldFile path="src/app/(vexcms)/admin/[[...path]]/page.tsx" />
+
+<ScaffoldFile path="src/app/(vexcms)/admin/layout.tsx" />
+
+<ScaffoldFile path="src/auth/client.tsx" />
+
+<ScaffoldFile path="src/components/providers/client.tsx" />
+
+## 7. First-admin bootstrap
+
+A new deployment has no admin, so nobody can open `/admin` to grant the role. The template
+promotes the first account that signs up, inside one Convex mutation so two sign-ups can't both
+win. It finds the caller by `identity.email`; an adapter whose tokens carry no email looks the user
+up by `identity.subject` instead.
+
+<ScaffoldFile path="convex/vex/firstUser.ts" />

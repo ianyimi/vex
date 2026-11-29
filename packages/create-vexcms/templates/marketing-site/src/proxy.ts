@@ -1,12 +1,11 @@
 import { api } from "@convex/_generated/api";
-import { LIVE_PREVIEW_COOKIE, LIVE_PREVIEW_QUERY_PARAM } from "@vexcms/core";
+import { LIVE_PREVIEW_COOKIE, LIVE_PREVIEW_QUERY_PARAM, loadVexConfigModule } from "@vexcms/core";
 import { DRAFT_MODE_BYPASS_COOKIE } from "@vexcms/next/livePreview";
 import { getSessionCookie } from "better-auth/cookies";
 import { fetchQuery } from "convex/nextjs";
 import { type NextRequest, NextResponse } from "next/server";
 
 import { AUTH_COOKIE_PREFIX } from "~/db/constants";
-import vexConfig from "~/vex.config";
 
 /**
  * Public-route pass for this app — the only thing left in `proxy.ts`:
@@ -82,7 +81,9 @@ export async function proxy(request: NextRequest) {
   const hasDraftBypassCookie = request.cookies.has(DRAFT_MODE_BYPASS_COOKIE);
   const hasPreviewMarker = hasLivePreviewCookie || hasDraftBypassCookie;
   const wantsHandOff = request.nextUrl.searchParams.get(LIVE_PREVIEW_QUERY_PARAM) === "1";
-  const expiredSessionsDeny = vexConfig.admin.livePreview.expiredSessions === "deny";
+  const clientConfig = await loadVexConfigModule({ load: () => import("~/vex.config") });
+  const expiredSessionsDeny =
+    clientConfig.status === "loaded" && clientConfig.config.admin.livePreview.expiredSessions === "deny";
 
   if (!wantsHandOff && !(expiredSessionsDeny && hasPreviewMarker)) {
     return NextResponse.next();

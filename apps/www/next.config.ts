@@ -7,7 +7,30 @@ import { env } from "./src/env.mjs"
 import { buildContentSecurityPolicy } from "./src/lib/csp"
 
 /**
- * Walks up from the app directory looking for `pnpm-workspace.yaml`.
+ * Whether `dir` is a workspace root: it holds `pnpm-workspace.yaml`, or a
+ * `package.json` with a `workspaces` field (npm, yarn and bun workspaces).
+ *
+ * @param dir - Directory to check.
+ * @returns `true` for a workspace root.
+ */
+function isWorkspaceRoot(dir: string): boolean {
+  if (existsSync(join(dir, "pnpm-workspace.yaml"))) {return true}
+  const manifestPath = join(dir, "package.json")
+  if (!existsSync(manifestPath)) {return false}
+  try {
+    const manifest: unknown = JSON.parse(readFileSync(manifestPath, "utf-8"))
+    return typeof manifest === "object" && manifest !== null && "workspaces" in manifest
+  } catch {
+    return false
+  }
+}
+
+const LOCKFILES = ["pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lock", "bun.lockb", "deno.lock"]
+
+/**
+ * Walks up from the app directory looking for a workspace root. Stops at the
+ * first directory with its own lockfile: that directory owns `node_modules`,
+ * so an unrelated workspace further up is never adopted.
  *
  * @param from - Directory to start from.
  * @returns The workspace root when this app is a workspace member, otherwise
@@ -16,7 +39,8 @@ import { buildContentSecurityPolicy } from "./src/lib/csp"
 function findWorkspaceRoot(from: string): string {
   let dir = resolve(from)
   for (;;) {
-    if (existsSync(join(dir, "pnpm-workspace.yaml"))) {return dir}
+    if (isWorkspaceRoot(dir)) {return dir}
+    if (LOCKFILES.some((file) => existsSync(join(dir, file)))) {return resolve(from)}
     const parent = dirname(dir)
     if (parent === dir) {return resolve(from)}
     dir = parent
@@ -139,13 +163,13 @@ const nextConfig: NextConfig = {
   // Standalone scaffold: that is this app. Pinning it stops Next walking up
   // and adopting an unrelated outer lockfile.
   //
-  // pnpm workspace member: it is the workspace root — dependencies are
-  // hoisted into the root virtual store and `next` is only reachable from
-  // there. Pinning to the app dir makes the build fail with "Could not find
-  // the Next.js package".
+  // Workspace member (pnpm, npm, yarn or bun): it is the workspace root —
+  // dependencies are hoisted there and `next` is only reachable from there.
+  // Pinning to the app dir makes the build fail with "Could not find the
+  // Next.js package".
   //
-  // Detecting `pnpm-workspace.yaml` picks the right answer in both cases
-  // without the template needing a monorepo-specific variant.
+  // Detecting a workspace root picks the right answer in both cases without
+  // the template needing a monorepo-specific variant.
   turbopack: {
     root: workspaceRoot,
     // Dev only: resolve workspace packages to their TypeScript source so Next

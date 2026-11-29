@@ -1,0 +1,395 @@
+---
+title: Add VexCMS to an existing Next.js app
+description: Every file, dependency and setting a Next.js App Router + Convex app needs for the VexCMS admin panel, taken from what create-vexcms writes — and `vex doctor` to check each step.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import PmCommand from '../../../components/PmCommand.astro';
+import PmTabs from '../../../components/PmTabs.astro';
+import ScaffoldDependencies from '../../../components/ScaffoldDependencies.astro';
+import ScaffoldFile from '../../../components/ScaffoldFile.astro';
+import ScaffoldStep from '../../../components/ScaffoldStep.astro';
+
+This guide adds the VexCMS admin panel, its Better Auth sign-in and its Convex functions to a
+Next.js app that already runs on Convex. Every file below is what `create-vexcms` writes for a new
+project, rendered from the installer when these docs were built, so it matches the version you
+install. Nothing here changes your existing Convex tables. When you want VexCMS to manage a table
+you already have, follow [Adopt an existing Convex table](/guides/adopt-existing-tables/) once the
+admin panel runs.
+
+After each step, `vex doctor` reports what's still missing and links back to the step:
+
+<PmCommand type="exec" pkg="vex" args="doctor" />
+
+It changes nothing, exits `1` while a required step is missing, and prints JSON with `--json`
+(see [Check your setup with `vex doctor`](#check-your-setup-with-vex-doctor)).
+
+**Paths.** The files below show a `src/` folder. If your app keeps `app/` at the project root
+(`create-next-app`'s default), drop the `src/` prefix everywhere: `src/auth/client.tsx` becomes
+`auth/client.tsx`. Route groups such as `(vexcms)` and `(frontend)` are only folders for
+organizing routes; use your own groups or none.
+
+**Organizations.** Files that change when you enable multi-tenant organizations show two tabs.
+**Default** is a single-tenant app. **With organizations** is what `create-vexcms --orgs` writes.
+Choosing a tab switches every file on the page.
+
+## Before you start
+
+`vex doctor` checks all of these:
+
+- **Node.js 22** or later.
+- **Next.js 16** with the App Router. Next.js 15.1 and later works with a warning: it isn't
+  tested, and Next.js 15 calls the proxy file `middleware.ts`. A Pages Router app can add an
+  `app/` folder beside `pages/`.
+- **Convex 1.44** or later, below 2.
+- **Better Auth 1.7.16** or later, below 1.8. The install step adds it.
+- **Tailwind CSS 4**. The admin's styles use Tailwind 4's `@import` and `@source`.
+- **Cache Components off.** VexCMS's routes use route segment config (`export const dynamic`),
+  which Next.js rejects when `cacheComponents: true` is set. If your `next.config.ts` turns it
+  on, remove it or set it to `false`.
+- **Convex functions in the same package as the Next.js app.** `vex dev` runs from the folder
+  that holds both `app/` and `convex/`. An app inside a monorepo works as long as `convex/` sits
+  in the app's own package. Convex in a separate workspace package isn't supported yet.
+
+## Apps that already have auth
+
+VexCMS signs people in with Better Auth, and keeps Better Auth's tables (`user`, `session`,
+`account`, `verification`, `jwks`, `apikey`) in your app's own Convex schema.
+
+| Your app uses | What to do |
+| --- | --- |
+| No auth | Follow this guide. |
+| A `users` table of its own | Follow this guide. VexCMS's user table is `user`, so the two don't collide. |
+| A table named `user` | Follow this guide, then [adopt the table](/guides/adopt-existing-tables/) so the `user` collection describes it. |
+| Better Auth through the `@convex-dev/better-auth` component | [Migrate to app-schema tables](/guides/migrate-convex-better-auth/) first, then follow this guide. |
+| Clerk, Convex Auth or another provider | Not supported out of the box. [Write an auth adapter](/guides/custom-auth-adapter/) for it. |
+
+## Install dependencies
+
+Install the packages a new VexCMS project gets. `create-next-app` already installed Next.js,
+React, TypeScript, ESLint and Tailwind.
+
+<ScaffoldDependencies />
+
+<ScaffoldDependencies dev />
+
+With pnpm, also merge the scaffold's install settings into `pnpm-workspace.yaml`, beside anything
+already there (`create-next-app` writes one too). They pin Better Auth's passkey plugin and allow
+two peer ranges the auth UI declares narrowly:
+
+<ScaffoldFile path="pnpm-workspace.yaml" />
+
+Add the scripts the rest of this guide uses to `package.json`:
+
+```json title="package.json"
+{
+  "scripts": {
+    "vex:dev": "vex dev",
+    "vex:generate": "vex dev --once",
+    "vex:deploy": "vex deploy"
+  }
+}
+```
+
+## Path aliases
+
+The files below import through two aliases. Add them to `compilerOptions.paths` in your root
+`tsconfig.json`, beside any alias you already have (such as `@/*`):
+
+```json title="tsconfig.json"
+{
+  "compilerOptions": {
+    "paths": {
+      "~/*": ["./src/*"],
+      "@convex/*": ["./convex/*"]
+    }
+  }
+}
+```
+
+Without a `src/` folder, map `"~/*"` to `["./*"]`. `vex dev` adds the same aliases to
+`convex/tsconfig.json` for you, based on this file.
+
+## Shared modules
+
+Table names, the auth cookie prefix, typed environment variables and two small helpers. In
+`src/db/constants/auth.ts`, set `AUTH_COOKIE_PREFIX` to a name unique to your app: browsers share
+cookies across every `localhost` port.
+
+<ScaffoldStep id="shared-modules" />
+
+## Convex auth
+
+Better Auth runs inside your Convex deployment. These files create it, store its data in your
+app's tables, and let Convex verify its tokens.
+
+<ScaffoldStep id="convex-auth" />
+
+Better Auth answers on `/api/auth/` over Convex HTTP. If your app has no `convex/http.ts`, add this
+one. If it has one, add the `createAuth` import and the two `http.route` calls to it:
+
+<ScaffoldFile path="convex/http.ts" />
+
+## Convex schema
+
+`vex dev` writes the tables VexCMS generates to `convex/vex.schema.ts` and adds them to
+`convex/schema.ts` for you. It adds imports and new entries only, and never changes a table you
+wrote yourself.
+
+You add the tables VexCMS doesn't generate in every configuration: `vex_globals`, `organization`,
+`team`, `teamMember`, `member`, `invitation`, and the `account` table. Copy those `defineTable`
+entries from a new project's `convex/schema.ts` into the `defineSchema({ ... })` of yours, next
+to your own tables. Also copy the `defineTable`, `v` and `TABLE_SLUG_ACCOUNTS` imports. The rest
+of this file, the entries imported from `./vex.schema`, is what `vex dev` adds:
+
+<ScaffoldFile path="convex/schema.ts" />
+
+## VexCMS config
+
+`vex.config.ts` is the client-safe config that both the admin and your site import.
+`vex.config.server.ts` adds the Better Auth adapter and Convex file storage. `src/vexcms/` holds
+the collections: `users` describes Better Auth's user table, `images` is the media collection,
+and `posts` is an example you can delete (remove it from `collections` in `vex.config.ts` too).
+
+<ScaffoldStep id="vex-config" />
+
+Without a `src/` folder, also set `types: { outputPath: "/vex.types.ts" }` in `vex.config.ts`.
+Otherwise `vex dev` creates a `src/` folder that holds only the generated types.
+
+## Convex functions
+
+The queries and mutations the admin panel calls. `firstUser.ts` makes the first account an
+admin.
+
+<ScaffoldStep id="convex-functions" />
+
+## Next.js auth
+
+The Better Auth client and server helpers, the `/api/auth/*` route that forwards to Convex, and
+the sign-in and sign-up pages at `/auth/sign-in` and `/auth/sign-up`.
+
+<ScaffoldStep id="nextjs-auth" />
+
+## Admin route
+
+`/admin` checks the session and the `adminPanel.access` rule itself. It doesn't rely on your
+proxy or middleware. Signed-in users without access go to `/unauthorized`.
+
+<ScaffoldStep id="admin-route" />
+
+## Providers and styles
+
+These providers wrap every page. `ClientProviders` holds the Convex client, Better Auth and the
+VexCMS config. `ServerProviders` holds the theme and URL-state adapter.
+
+<ScaffoldStep id="root-providers" />
+
+Wrap your root layout's children in both, and add `suppressHydrationWarning` to `<html>` (the
+theme sets a class on it before React loads):
+
+```tsx title="src/app/layout.tsx" ins={1-2,8,10-12}
+import ClientProviders from "~/components/providers/client"
+import ServerProviders from "~/components/providers/server"
+
+// ...your imports, fonts and metadata
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <body>
+        <ServerProviders>
+          <ClientProviders>{children}</ClientProviders>
+        </ServerProviders>
+      </body>
+    </html>
+  )
+}
+```
+
+This is the root layout of a new project, for reference. It also mounts the optional pieces
+below:
+
+<ScaffoldFile path="src/app/layout.tsx" />
+
+The admin's components read shadcn-style theme variables (`--primary`, `--card`, ...). Your global
+CSS file needs the four imports at the top and the variables themselves. The VexCMS stylesheets
+tell Tailwind where their own classes are, wherever the packages are installed, so no `@source`
+line is needed. If your app already defines shadcn variables, keep yours: the admin uses them.
+Otherwise copy the `@custom-variant`, `@theme inline`, `:root`, `.dark` and `@layer base` blocks
+below. The `--font-sans` line in `:root` points at the Geist font the reference layout loads
+(`geist/font/sans` and `geist/font/mono`). To use it, install the `geist` package and add
+`GeistSans.variable` and `GeistMono.variable` to your `<html>` class. Otherwise leave the line
+out to keep your own font.
+
+<ScaffoldFile path="src/app/globals.css" />
+
+## Environment variables
+
+Create a Convex dev deployment if you don't have one. `convex dev` writes `CONVEX_DEPLOYMENT`,
+`NEXT_PUBLIC_CONVEX_URL` and `NEXT_PUBLIC_CONVEX_SITE_URL` to `.env.local`. Then add the rest
+to `.env.local`, using your app's own URL:
+
+<ScaffoldFile path=".env.example" lang="sh" />
+
+Generate the secret with `openssl rand -base64 32`. Better Auth runs inside the deployment and
+never reads `.env.local`, so set the same two values there too:
+
+<PmTabs
+	npm={`npx convex env set SITE_URL http://localhost:3000
+npx convex env set BETTER_AUTH_SECRET <the BETTER_AUTH_SECRET from .env.local>`}
+	pnpm={`pnpm convex env set SITE_URL http://localhost:3000
+pnpm convex env set BETTER_AUTH_SECRET <the BETTER_AUTH_SECRET from .env.local>`}
+	yarn={`yarn convex env set SITE_URL http://localhost:3000
+yarn convex env set BETTER_AUTH_SECRET <the BETTER_AUTH_SECRET from .env.local>`}
+	bun={`bunx convex env set SITE_URL http://localhost:3000
+bunx convex env set BETTER_AUTH_SECRET <the BETTER_AUTH_SECRET from .env.local>`}
+	deno={`deno x convex env set SITE_URL http://localhost:3000
+deno x convex env set BETTER_AUTH_SECRET <the BETTER_AUTH_SECRET from .env.local>`}
+/>
+
+A missing or different value on the deployment makes the first sign-in fail with a `403`.
+
+## Run it
+
+`vex dev` replaces `convex dev`. It generates the schema and types from your config, then runs
+`convex dev` and watches for changes. Run it beside `next dev`:
+
+<PmCommand type="run" args="vex:dev" />
+
+Open `/auth/sign-up` and create an account, then make it the admin. In a new project the welcome
+page does this; here, run `promoteFirstAdmin` once as that account, using the email you signed up
+with:
+
+<PmTabs
+	npm={`npx convex run vex/firstUser:promoteFirstAdmin --identity '{"email":"you@example.com"}'`}
+	pnpm={`pnpm convex run vex/firstUser:promoteFirstAdmin --identity '{"email":"you@example.com"}'`}
+	yarn={`yarn convex run vex/firstUser:promoteFirstAdmin --identity '{"email":"you@example.com"}'`}
+	bun={`bunx convex run vex/firstUser:promoteFirstAdmin --identity '{"email":"you@example.com"}'`}
+	deno={`deno x convex run vex/firstUser:promoteFirstAdmin --identity '{"email":"you@example.com"}'`}
+/>
+
+It does nothing once an admin exists. Then open `/admin`.
+
+## OAuth providers
+
+Choosing a provider when you create a project changes the files below. This is what they look like
+with Google; other providers follow the same pattern with their own variable names. Create the
+OAuth client in the provider's console with the callback URL
+`<your site URL>/api/auth/callback/google`, put both values in `.env.local`, and set them on the
+Convex deployment with `convex env set`.
+
+<ScaffoldFile path="convex/auth/options.ts" variant="google" />
+
+<ScaffoldFile path="src/auth/AuthViewProvider.tsx" variant="google" />
+
+<ScaffoldFile path="src/env.mjs" variant="google" />
+
+<ScaffoldFile path=".env.example" variant="google" lang="sh" />
+
+See [Authentication](/guides/auth/) for how providers reach the admin panel.
+
+## Optional pieces
+
+The admin works without these. `vex doctor` lists each one as optional.
+
+### Sign-in modal
+
+The `@auth` parallel route opens sign-in in a dialog over the current page instead of navigating
+away. Add the files, then take `auth` as a prop in the root layout and render `{auth}` after
+`{children}` (see the reference layout above).
+
+<ScaffoldStep id="auth-modal" />
+
+### Live preview
+
+[Live preview](/guides/live-preview/) turns on Next.js Draft Mode through this route:
+
+<ScaffoldStep id="live-preview" />
+
+A request with `?vexLivePreview=1` has to pass through that route once. A new project does this
+in `src/proxy.ts`. Don't copy that file as it is: besides the hand-off, it signs people out of
+every route except `/`, the auth pages and `/admin`. Instead, merge the parts that mention
+`LIVE_PREVIEW_QUERY_PARAM`, `hasPreviewHandOffCookies` and `redirectToDraftModeRoute` into your own
+`proxy.ts` (`middleware.ts` on Next.js 15), and wrap your layout's children in
+`LivePreviewProvider` from `@vexcms/react`:
+
+<ScaffoldFile path="src/proxy.ts" />
+
+### On-demand revalidation
+
+Revalidates cached pages when content is published. See
+[Caching and SEO](/guides/caching-and-seo/).
+
+<ScaffoldStep id="revalidate-route" />
+
+### Theme script
+
+Applies the saved light or dark theme, and restores the edit form's scroll position, before the
+first paint. Render both in the root layout's `<head>`.
+
+<ScaffoldStep id="theme-script" />
+
+### Global error page
+
+Shows the VexCMS config error banner when the config throws at runtime.
+
+<ScaffoldStep id="global-error" />
+
+### Access helpers
+
+Server and client helpers for checking VexCMS permissions in your own pages. See
+[Access control](/guides/access-control/).
+
+<ScaffoldStep id="access-helpers" />
+
+### Images from Convex storage
+
+A new project's `next.config.ts` lets `next/image` load uploads from your Convex deployment's host
+(`convexHost` and `images.remotePatterns`) and sets security headers in production (`headers()`,
+built from `src/lib/csp.ts`). Copy only those parts into your own config. Leave out
+`turbopack.root` and `findWorkspaceRoot`: they only pin the build root for a new project, and
+your app's config already builds from the right place.
+
+<ScaffoldFile path="next.config.ts" />
+
+<ScaffoldFile path="src/lib/csp.ts" />
+
+## Check your setup with `vex doctor`
+
+<PmCommand type="exec" pkg="vex" args="doctor" />
+
+Each line is one step of this guide:
+
+- `✔` — the step is in place.
+- `✖` — a required step is missing. `vex doctor` exits `1`.
+- `!` — doctor couldn't confirm the step, for example because an import was renamed. It doesn't
+  change the exit code.
+- `–` — an optional piece isn't set up, or the check couldn't run.
+
+Doctor only reads files. When `CONVEX_DEPLOYMENT` is set, it also runs `convex env list` to check
+the deployment's variables, and prints only their names. It exits `0` when every required step is
+in place, `1` when one is missing, and `2` when it can't read the project. `vex dev` runs the
+same checks, except the deployment one, every time it starts, and prints a single line when a
+required step is missing.
+
+For CI and agents, `--json` prints the full report:
+
+```json
+{
+  "schemaVersion": 1,
+  "ok": false,
+  "checks": [
+    {
+      "id": "admin-route",
+      "title": "Admin route",
+      "tier": "required",
+      "status": "fail",
+      "detail": "Missing: app/unauthorized/page.tsx",
+      "fix": "Add the files from the guide's \"Admin route\" step.",
+      "docsUrl": "https://docs.vexcms.dev/guides/add-to-existing-app/#admin-route"
+    }
+  ]
+}
+```
+
+Check `id`s are stable. Run it from another folder with `--cwd <dir>`.

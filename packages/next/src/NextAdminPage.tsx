@@ -45,12 +45,15 @@ import {
   MediaCollectionListView,
 } from "@vexcms/react/admin";
 import { dehydrate } from "@tanstack/react-query";
+import { recordRuntimeTelemetryEvents } from "@vexcms/telemetry/runtime";
 import { fetchQuery } from "convex/nextjs";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { after } from "next/server";
 
 import { HydrationBoundaryClient } from "./HydrationBoundaryClient";
 import { convexServerQueryKey, getServerQueryClient } from "./serverQueryClient";
+import { VEX_VERSIONS } from "./telemetry/vexVersions";
 
 /**
  * Wraps one branch's resolved view content with the shell every `NextAdminPage` branch shares:
@@ -279,6 +282,22 @@ export async function NextAdminPage(props: {
   // caller). Normalized to a promise that ALWAYS resolves (never `undefined`) so every
   // branch below can simply `await authPromise` without its own fallback.
   const authPromise: Promise<VexApiAuth> = props.authPromise ?? Promise.resolve({ user: null });
+
+  // Pseudonymous runtime telemetry (`server-init`/`admin-init`): `after` runs it once the response
+  // has been sent, so render never waits on it; a rejected `authPromise` is already handled by
+  // the branches below and only degrades this to an anonymous `admin-init`.
+  const host = (await headers()).get("host");
+  after(async () => {
+    const auth = await authPromise.catch((): VexApiAuth => ({ user: null }));
+    recordRuntimeTelemetryEvents({
+      config: props.config,
+      convexUrl: process.env.NEXT_PUBLIC_CONVEX_URL,
+      host,
+      user: auth.user,
+      vexVersions: VEX_VERSIONS,
+      schedule: after,
+    });
+  });
 
   if (path.length === 0) {
     const auth = await authPromise;

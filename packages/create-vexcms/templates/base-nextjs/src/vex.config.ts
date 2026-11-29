@@ -1,11 +1,15 @@
+import { authSchema } from "@convex/auth/schema"
 import { betterAuthCollections } from "@vexcms/better-auth/client"
 import { defineConfig } from "@vexcms/core"
 import { uploadFile } from "@vexcms/file-storage-convex/client"
-
-import { authSchema } from "@convex/auth/schema"
+import { plateEditor } from "@vexcms/richtext-plate"
 
 import { access } from "~/auth/access"
-import { images, users } from "~/vexcms/collections"
+import {
+  images,
+  posts, // Example: posts
+  users,
+} from "~/vexcms/collections"
 
 /**
  * VexCMS client-safe configuration for this project.
@@ -23,6 +27,8 @@ import { images, users } from "~/vexcms/collections"
 const vexConfig = defineConfig({
   access,
   authCollections: betterAuthCollections(authSchema),
+  // Editor for every `richtext()` field. Without one, a richtext field shows a config error in the admin.
+  editor: plateEditor(),
   admin: {
     sidebar: {
       side: "right",
@@ -31,7 +37,10 @@ const vexConfig = defineConfig({
   storage: {
     clientUploads: { convex: uploadFile },
   },
-  collections: [users],
+  collections: [
+    users,
+    posts, // Example: posts
+  ],
   mediaCollections: [images],
 })
 

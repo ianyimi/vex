@@ -10,6 +10,7 @@ import {
   images,
   jwks,
   pages,
+  posts, // Example: posts
   session,
   themes,
   user,
@@ -20,6 +21,7 @@ import {
 
 export default defineSchema({
   pages,
+  posts, // Example: posts
   headers,
   footers,
   themes,

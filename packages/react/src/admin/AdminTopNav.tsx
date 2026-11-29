@@ -7,14 +7,21 @@ import {
   IconName,
   vexConvexApi,
   buildGetArgs,
+  SLOT_IDS,
   type CollectionConfig,
+  type ComponentOverrideInput,
   type MediaCollectionConfig,
 } from "@vexcms/core";
+import type { ReactHKT } from "../adapter";
 import { adminHref } from "./adminHref";
+import { AdminConnectionStatus, type AdminConnectionStatusProps } from "./AdminConnectionStatus";
 import { useVexConfig, useVexAccess } from "../config/VexConfigContext";
 import { COVERING_ROUTE_LINK_ATTRIBUTE, useFrameworkComponents } from "../config/useFrameworkComponents";
 import { useLastUncoveredValue } from "../config/useLastUncoveredValue";
 import { useVexAuth } from "../auth/VexAuthContext";
+import { useBeforeUnloadGuard } from "../hooks/useBeforeUnloadGuard";
+import { useVexConnectionStatus } from "../hooks/useVexConnectionStatus";
+import { SlotOverrideOutlet } from "../slots/SlotOverrideOutlet";
 import { convexQuery } from "@convex-dev/react-query";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { cn } from "../utils/cn";
@@ -422,6 +429,35 @@ function AdminTopNavDocCrumb(props: {
 }
 
 /**
+ * Reads the Convex connection once for the whole bar, keeps the unsaved-writes `beforeunload`
+ * guard mounted, and renders the pill through the `shell.connectionStatus` override chain
+ * (`admin.components.connectionStatus`). With `admin.connectionStatus: false` the pill stays out
+ * of the bar while connecting or connected and appears only once the connection is reconnecting
+ * or offline. The guard runs in every case, including when an override renders `null`: it
+ * protects queued writes, not the pill. Its own component, so a connection change or a
+ * mutation's in-flight count re-renders only this, never the crumbs.
+ *
+ * @param props.className - Positioning classes for the pill.
+ * @returns The pill, or `null` while healthy when `admin.connectionStatus` is `false`.
+ */
+function ConnectionStatusOutlet(props: { className?: string }): ReactNode {
+  const config = useVexConfig();
+  const status = useVexConnectionStatus();
+  useBeforeUnloadGuard({ when: status.hasUnsavedWrites });
+  if (!config.admin.connectionStatus && (status.state === "connected" || status.state === "connecting")) {
+    return null;
+  }
+  return (
+    <SlotOverrideOutlet
+      slotId={SLOT_IDS.shell.connectionStatus}
+      overrides={config.admin.components.connectionStatus as ComponentOverrideInput<ReactHKT, AdminConnectionStatusProps>[]}
+      defaultComponent={AdminConnectionStatus}
+      props={{ status, className: props.className }}
+    />
+  );
+}
+
+/**
  * Admin top bar: breadcrumb trail, sidebar trigger, and "View site" link.
  *
  * Rendered by `NextAdminPage` itself — NOT by `AdminLayout` (which keeps only the sidebar
@@ -470,6 +506,10 @@ function AdminTopNavDocCrumb(props: {
  * instead of a hardcoded pixel guess that silently goes stale the next time this bar's own
  * height changes (measured regression: a prior height change left the peek's title row
  * clipped behind this bar until the hardcoded guess was manually, separately updated).
+ *
+ * Connection pill: {@link ConnectionStatusOutlet} sits beside `CurrentUserDisplay`, on the
+ * spacer's far side, and is part of the first paint (as "Connecting…") so it never pushes the
+ * user cluster in later.
  *
  * @param props.activeSlug - The active collection/media-collection slug, `"collections"` for
  *   the collections-only index route, `"globals"` for any globals route, or `undefined` on
@@ -573,6 +613,7 @@ export default function AdminTopNav(props: { activeSlug?: string; activeDocID?: 
     <header ref={topbarRef} className="bg-background sticky top-0 z-100 flex min-h-[67px] shrink-0 items-center gap-2 border-b px-6">
       {side === "right" && <AuthControl className="shrink-0" currentHref={currentHref} />}
       {side === "right" && <CurrentUserDisplay className="ml-2 shrink-0" />}
+      {side === "right" && <ConnectionStatusOutlet className="ml-2 shrink-0" />}
       {side === "right" && <div className="flex-1" />}
       {side === "right" ? (
         <>
@@ -592,6 +633,7 @@ export default function AdminTopNav(props: { activeSlug?: string; activeDocID?: 
         </>
       )}
       {side !== "right" && <div className="flex-1" />}
+      {side !== "right" && <ConnectionStatusOutlet className="mr-2 shrink-0" />}
       {side !== "right" && <CurrentUserDisplay className="mr-2 shrink-0" />}
       {side !== "right" && <AuthControl className="ml-2 shrink-0" currentHref={currentHref} />}
     </header>

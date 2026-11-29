@@ -145,7 +145,8 @@ catalogs:
     # Pre-1.0 and breaking on every release, so pinned to its current minor.
     "convex-test": ">=0.0.38 <0.1.0"
     lucide-react: ">=0.577.0 <1"
-    next: ">=15.0.0"
+    # `after` (next/server) became stable in 15.1.0 — the runtime telemetry sender needs it.
+    next: ">=15.1.0"
     nuqs: ">=2.8.0 <3"
     react: ">=18.0.0"
     react-dom: ">=18.0.0"

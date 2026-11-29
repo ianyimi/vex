@@ -1,6 +1,6 @@
 ---
 name: vexcms-project-init
-description: Scaffold a new VexCMS project (type-safe headless CMS built on Convex and Next.js) and get it running locally — create-vexcms, a Convex dev deployment, the auth environment variables, both dev servers and the first admin account — then offer to model the first content. Use when the user wants to start, create, set up or initialize a VexCMS project, or asks for a CMS on Convex.
+description: Scaffold a new VexCMS project (type-safe headless CMS built on Convex and Next.js), or add VexCMS to an existing Next.js + Convex app, and get it running locally — create-vexcms or the add-to-existing-app guide checked step by step with `vex doctor`, a Convex dev deployment, the auth environment variables, both dev servers and the first admin account — then offer to model the first content. Use when the user wants to start, create, set up or initialize a VexCMS project, add VexCMS to their app, or asks for a CMS on Convex.
 license: Apache-2.0
 ---
 
@@ -24,8 +24,7 @@ https://docs.vexcms.dev/llms-small.txt.
     that holds only `.agents/`, `.claude/` or `skills-lock.json` from installing this skill.
     `create-vexcms` refuses a target that isn't empty.
   - The folder already holds a Next.js or Convex app (`package.json` lists `next` or `convex`) →
-    stop and tell the user: this skill scaffolds new projects only, and it doesn't add VexCMS to
-    an existing app.
+    don't scaffold. Follow `references/existing-app.md` instead; it adds VexCMS to that app.
   - A `pnpm-workspace.yaml` exists here or in a parent folder → include the monorepo question in
     step 2.
 
@@ -142,6 +141,9 @@ pnpm seed
 
 Done when `curl -s -o /dev/null -w '%{http_code}' http://localhost:<port>/` prints `200`. The first
 request compiles the page and can take 15–30 seconds; allow for that before treating it as hung.
+
+Then run `pnpm vex doctor --json` and check that it prints `"ok": true`. It changes nothing; a
+check with `"status": "fail"` names what's missing in `detail` and links the fix in `docsUrl`.
 
 ## 8. Create the admin account — **User**
 

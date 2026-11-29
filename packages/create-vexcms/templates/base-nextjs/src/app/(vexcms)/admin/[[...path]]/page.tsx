@@ -1,9 +1,9 @@
-import { canAccessAdminPanel } from "@vexcms/core";
+import { canAccessAdminPanel, loadVexConfigModule } from "@vexcms/core";
+import { VexConfigErrorBanner } from "@vexcms/react";
 import { NextAdminPage } from "@vexcms/next/server";
 import { redirect } from "next/navigation";
 
 import { getToken, getUserOrgForVexApi } from "~/auth/server";
-import config from "~/vex.config.server";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +46,14 @@ export const dynamic = "force-dynamic";
  * `NextAdminPage` streams its own real chrome immediately once rendered and wraps only
  * its own data-dependent regions in their own `<Suspense>` boundaries — see its own doc
  * comment.
+ *
+ * Both configs load through `loadVexConfigModule`, never a static import: a config that throws
+ * while its module evaluates would otherwise fail this route before anything renders. The gate
+ * reads `access` from the client config (the server config spreads that same object), so a
+ * server-only failure — an unregistered storage adapter, auth collections that disagree with the
+ * adapter — still redirects signed-out callers as usual, and only admitted callers see its
+ * `VexConfigErrorBanner` inside the admin chrome. A client-config failure has nothing to gate
+ * with; the root layout already renders its banner in place of the whole app.
  */
 export default async function AdminPage({
   params,
@@ -56,6 +64,11 @@ export default async function AdminPage({
 }) {
   const [resolvedParams, resolvedSearchParams] = await Promise.all([params, searchParams]);
 
+  const clientConfig = await loadVexConfigModule({ load: () => import("~/vex.config") });
+  if (clientConfig.status === "invalid") {
+    return <VexConfigErrorBanner error={clientConfig.error} />;
+  }
+
   const session = await loadAdminSession();
   if (!session) {
     redirect("/unauthorized");
@@ -64,7 +77,7 @@ export default async function AdminPage({
 
   if (
     !canAccessAdminPanel({
-      access: config.access,
+      access: clientConfig.config.access,
       user: auth.user,
       organization: auth.organization,
     })
@@ -78,9 +91,14 @@ export default async function AdminPage({
     );
   }
 
+  const serverConfig = await loadVexConfigModule({ load: () => import("~/vex.config.server") });
+  if (serverConfig.status === "invalid") {
+    return <VexConfigErrorBanner error={serverConfig.error} />;
+  }
+
   return (
     <NextAdminPage
-      config={config}
+      config={serverConfig.config}
       params={params}
       searchParams={searchParams}
       tokenPromise={Promise.resolve(token)}

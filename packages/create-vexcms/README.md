@@ -225,8 +225,10 @@ with `--cmd '<your build command>'` (for example `pnpm vex:deploy --cmd 'pnpm bu
 
 ## Telemetry
 
-`create-vexcms` sends one anonymous event per run (template, options, ok or failed), the same
-opt-out telemetry the `vex` CLI uses. Disable it with `DO_NOT_TRACK=1`,
+`create-vexcms` sends one pseudonymous event per run (template, options, ok or failed), the same
+opt-out telemetry the `vex` CLI uses, and writes a random project id to
+`package.json#vexcms.projectId` so later `vex dev`/`vex deploy` runs and your deployed site's
+admin panel report under the same project — commit it. Disable it with `DO_NOT_TRACK=1`,
 `VEX_TELEMETRY_DISABLED=1`, or `vex telemetry disable` inside a scaffolded project; it is
 always off in CI. Every field sent is listed in the
 [Telemetry guide](https://docs.vexcms.dev/guides/telemetry/).

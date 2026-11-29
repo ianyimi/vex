@@ -22,7 +22,58 @@ export const user = defineTable({
   .index("by_email_name", ["email", "name"])
   .index("by_name", ["name"])
   .index("by_userId", ["userId"])
-  .index("by_email", ["email"]);
+  .index("by_email", ["email"])
+  .searchIndex("search_name", {
+    searchField: "name",
+
+    filterFields: [],
+  });
+
+export const posts = defineTable({
+  title: v.string(),
+  slug: v.string(),
+  author: v.optional(v.array(v.id("user"))),
+  publishedAt: v.optional(v.number()),
+  cover: v.optional(v.array(v.id("images"))),
+  featured: v.optional(v.boolean()),
+  featuredUntil: v.optional(v.number()),
+  excerpt: v.optional(v.string()),
+  body: v.optional(v.array(v.any())),
+  seo: v.optional(
+    v.object({
+      title: v.optional(v.string()),
+      description: v.optional(v.string()),
+    }),
+  ),
+  sources: v.optional(
+    v.array(
+      v.object({
+        id: v.optional(v.string()),
+        label: v.string(),
+        url: v.string(),
+      }),
+    ),
+  ),
+  updatedAt: v.optional(v.commitTs()),
+  vex_status: v.optional(v.union(v.literal("draft"), v.literal("published"))),
+  vex_publishedAt: v.optional(v.number()),
+  vex_publishedId: v.optional(v.id("posts")),
+  vex_activeVersion: v.optional(v.number()),
+})
+  .index("by_slug", ["slug"])
+  .index("by_author", ["author"])
+  .index("by_publishedAt", ["publishedAt"])
+  .index("by_updatedAt", ["updatedAt"])
+  .index("by_status", ["vex_status"])
+  .index("by_published", ["vex_publishedId"])
+  .searchIndex("search_posts_title", {
+    searchField: "title",
+    filterFields: [],
+  })
+  .searchIndex("search_posts_slug", {
+    searchField: "slug",
+    filterFields: [],
+  });
 
 export const session = defineTable({
   expiresAt: v.number(),

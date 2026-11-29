@@ -111,6 +111,7 @@ export {
 } from "./config";
 export type { NavigationBlockerAdapter, FrameworkAuthAdapter } from "./config";
 export { useVexNavigate, COVERING_ROUTE_LINK_ATTRIBUTE } from "./config";
+export { VexConfigErrorBanner } from "./config/VexConfigErrorBanner";
 export {
   useVexAuth,
   VexAuthProvider,
@@ -128,6 +129,10 @@ export {
   usePaginatedQuery,
   type UsePaginatedQueryProps,
   type UsePaginatedQueryReturn,
+  useVexConnectionStatus,
+  VEX_CONNECTION_STATES,
+  type VexConnectionState,
+  type VexConnectionStatus,
 } from "./hooks";
 export { usePermission } from "./access";
 

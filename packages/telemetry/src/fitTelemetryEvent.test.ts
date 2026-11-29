@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { TELEMETRY_MAX_BODY_BYTES, TELEMETRY_SCHEMA_VERSION } from "./constants";
 import { fitTelemetryEvent } from "./fitTelemetryEvent";
-import type { AnonymizedConfig, AnonymizedField, AnonymizedResource, TelemetryEvent } from "./types";
+import type { AnonymizedConfig, AnonymizedField, AnonymizedResource, CliTelemetryEvent } from "./types";
 
-function buildEnvironment(): TelemetryEvent["environment"] {
+function buildEnvironment(): CliTelemetryEvent["environment"] {
   return {
     vexVersions: {},
     nodeVersion: process.version,
@@ -14,12 +14,13 @@ function buildEnvironment(): TelemetryEvent["environment"] {
   };
 }
 
-function buildBaseEvent(config: AnonymizedConfig): TelemetryEvent {
+function buildBaseEvent(config: AnonymizedConfig): CliTelemetryEvent {
   return {
     schemaVersion: TELEMETRY_SCHEMA_VERSION,
     event: "dev",
     machineId: "machine-1",
     projectId: "project-1",
+    isCi: false,
     sentAt: new Date().toISOString(),
     environment: buildEnvironment(),
     outcome: { status: "ok" },
@@ -73,6 +74,7 @@ function buildSmallConfig(): AnonymizedConfig {
     fields: [{ path: "c1.f1", type: "text", required: true }],
     features: buildFeatures(),
     storageAdapterKinds: [],
+    idKind: "positional",
   };
 }
 
@@ -127,6 +129,7 @@ function buildOversizeConfig(): AnonymizedConfig {
     fields,
     features: buildFeatures(),
     storageAdapterKinds: [],
+    idKind: "positional",
   };
 }
 
@@ -164,7 +167,7 @@ describe("fitTelemetryEvent", () => {
     const event = buildBaseEvent(config);
     expect(Buffer.byteLength(JSON.stringify(event), "utf8")).toBeGreaterThan(TELEMETRY_MAX_BODY_BYTES);
 
-    const truncatedStillOversize: TelemetryEvent = {
+    const truncatedStillOversize: CliTelemetryEvent = {
       ...event,
       config: { ...config, resources: [], blocks: [], fields: [], truncated: true },
     };
@@ -177,7 +180,7 @@ describe("fitTelemetryEvent", () => {
 
   it("drops an oversize event with no config at all", () => {
     const hugeEnvironment = { ...buildEnvironment(), vexVersions: { "@vexcms/huge": "x".repeat(600_000) } };
-    const event: TelemetryEvent = { ...buildBaseEvent(buildSmallConfig()), config: undefined, environment: hugeEnvironment };
+    const event: CliTelemetryEvent = { ...buildBaseEvent(buildSmallConfig()), config: undefined, environment: hugeEnvironment };
     expect(Buffer.byteLength(JSON.stringify(event), "utf8")).toBeGreaterThan(TELEMETRY_MAX_BODY_BYTES);
 
     expect(fitTelemetryEvent({ event })).toBeUndefined();

@@ -1,6 +1,6 @@
 import { DEFAULT_TELEMETRY_ENDPOINT, TELEMETRY_ENV, TELEMETRY_TIMEOUT_MS } from "./constants";
 import { fitTelemetryEvent } from "./fitTelemetryEvent";
-import type { TelemetryEnv, TelemetryEvent } from "./types";
+import type { TelemetryEnv, CliTelemetryEvent } from "./types";
 
 /**
  * Whether `VEX_TELEMETRY_DEBUG` is set to a truthy value — shared by
@@ -27,7 +27,7 @@ export function isDebugEnabled(env: TelemetryEnv): boolean {
  * @param props.timeoutMs Milliseconds to wait before aborting the request;
  *   defaults to {@link TELEMETRY_TIMEOUT_MS}.
  */
-export async function sendTelemetryEvent(props: { event: TelemetryEvent; env: TelemetryEnv; timeoutMs?: number }): Promise<void> {
+export async function sendTelemetryEvent(props: { event: CliTelemetryEvent; env: TelemetryEnv; timeoutMs?: number }): Promise<void> {
   const fittedEvent = fitTelemetryEvent({ event: props.event });
   if (!fittedEvent) {
     return;

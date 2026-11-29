@@ -221,11 +221,63 @@ SLOT_IDS.field.afterInput   // "field.afterInput"
 SLOT_IDS.blocks.itemActions   // "blocks.item.actions"
 SLOT_IDS.blocks.headerActions // "blocks.header.actions"
 SLOT_IDS.array.itemActions    // "array.item.actions"
+SLOT_IDS.shell.connectionStatus // "shell.connectionStatus"
 ```
 
 Nested `admin.components` keys map 1:1 onto these: `admin.components.beforeInput`
 on a field resolves `SLOT_IDS.field.beforeInput`; `admin.components.itemActions`
 on a `blocks()` field resolves `SLOT_IDS.blocks.itemActions`.
+
+## Connection status
+
+The admin top bar shows a pill with the Convex client's connection: **Connecting…** until the
+first connection, **Connected**, **Reconnecting…** once the socket has been down for 2 seconds,
+and **Offline** after 10 seconds. A drop that recovers within 2 seconds keeps showing
+**Connected**, so brief reconnects do not flicker. While writes are waiting on a dropped socket,
+the dot turns into a warning icon whose tooltip gives the count, and reloading or closing the tab
+asks for confirmation first.
+
+The pill is in the server-rendered HTML as **Connecting…** and keeps the width of its longest
+label, so nothing in the bar moves when it changes.
+
+Set `admin.connectionStatus: false` to keep the bar quiet while the connection is healthy. The
+pill then stays out of the bar while connecting and connected, appears once the socket has been
+down for 2 seconds, and leaves again when it reconnects.
+
+```ts
+export default defineConfig({
+  admin: { connectionStatus: false },
+})
+```
+
+To replace or wrap the pill, add an override chain on `admin.components.connectionStatus`
+(`SLOT_IDS.shell.connectionStatus`). Each override receives `status` plus `renderDefault`, and
+returning `null` hides the pill:
+
+```tsx
+import { defineConfig } from "@vexcms/core"
+import type { AdminConnectionStatusProps, ReactHKT, SlotOverrideProps } from "@vexcms/react/admin"
+
+function ConnectionStatusWithHelp(props: SlotOverrideProps<ReactHKT, AdminConnectionStatusProps>) {
+  return (
+    <span className="inline-flex items-center gap-2">
+      <props.renderDefault {...props} />
+      {props.status.state === "offline" ? <a href="/help/offline">Why?</a> : null}
+    </span>
+  )
+}
+
+export default defineConfig({
+  admin: {
+    components: {
+      connectionStatus: [{ id: "acme.connectionStatusHelp", component: ConnectionStatusWithHelp }],
+    },
+  },
+})
+```
+
+The unload confirmation keeps running whether the pill is quiet, hidden or replaced. To read the same state
+elsewhere, call `useVexConnectionStatus()` from `@vexcms/react` under the app's `ConvexProvider`.
 
 ## Edit-view slots
 

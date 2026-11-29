@@ -6,7 +6,7 @@ import { plateEditor } from "@vexcms/richtext-plate";
 
 import { access } from "~/auth/access";
 import { resolvePagePath } from "~/lib/resolvePagePath";
-import { footers, headers, images, leads, pages, posts, products, testimonials, themes, users } from "~/vexcms/collections";
+import { footers, headers, images, leads, pages, posts, products, telemetryCliEvents, telemetryDeploymentDays, telemetryDeployments, telemetryProjects, testimonials, themes, users } from "~/vexcms/collections";
 import { siteSettings } from "~/vexcms/globals";
 
 import { TABLE_SLUG_PAGES } from "./db/constants";
@@ -66,7 +66,21 @@ const vexConfig = defineConfig({
   storage: {
     clientUploads: { convex: uploadFile },
   },
-  collections: [users, pages, posts, headers, footers, themes, testimonials, products, leads],
+  collections: [
+    users,
+    pages,
+    posts,
+    headers,
+    footers,
+    themes,
+    testimonials,
+    products,
+    leads,
+    telemetryCliEvents,
+    telemetryProjects,
+    telemetryDeployments,
+    telemetryDeploymentDays,
+  ],
   mediaCollections: [images],
   globals: [siteSettings],
   routes: {

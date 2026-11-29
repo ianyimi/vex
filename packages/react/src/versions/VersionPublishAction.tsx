@@ -128,17 +128,18 @@ export function VersionPublishAction(props: EditSlotProps) {
   async function handlePublish(): Promise<void> {
     try {
       const changes = resolveNullableSaveValues({ values: changedValues(form), fields });
-      const published = await publishMutation(
-        props.kind === "collection"
-          ? {
-              collection: props.slug,
-              id: document.id!,
-              data: changes,
-              version: runtime.viewedVersion?.version,
-            }
-          : { global: props.slug, data: changes, version: runtime.viewedVersion?.version },
-      );
-      if (props.kind === "collection") runtime.onDocumentIdChange?.(published);
+      const version = runtime.viewedVersion?.version;
+      const published = await runtime.staleWriteGuard.runWrite({
+        changes,
+        write: (base) =>
+          publishMutation(
+            props.kind === "collection"
+              ? { collection: props.slug, id: document.id!, data: changes, version, base }
+              : { global: props.slug, data: changes, version, base },
+          ),
+        retry: handlePublish,
+      });
+      if (props.kind === "collection") runtime.onDocumentIdChange?.(published.id);
       runtime.onViewVersion(null);
       runtime.onSaved(changes);
     } catch (error) {

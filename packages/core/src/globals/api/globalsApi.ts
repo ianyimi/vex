@@ -16,6 +16,7 @@ import { resolveGetAuth } from "../../server";
 import { getGlobal } from "./get/server";
 import { findGlobals } from "./find/server";
 import { upsertGlobal } from "./upsert/server";
+import { VEX_WRITE_BASE_SCHEMA, VEX_WRITE_RESULT_SCHEMA } from "../../db/staleWrite";
 
 /**
  * Registers `globals.get`, `globals.find`, and `globals.upsert` as Convex
@@ -77,8 +78,9 @@ export function globalsApi<
       args: {
         slug: v.string(),
         data: v.any(),
+        base: VEX_WRITE_BASE_SCHEMA,
       },
-      returns: v.string(),
+      returns: VEX_WRITE_RESULT_SCHEMA,
       handler: async (ctx, args) => {
         const auth = await resolveGetAuth({ ctx, config, getAuth });
         return await upsertGlobal({
@@ -87,6 +89,7 @@ export function globalsApi<
           config,
           slug: args.slug as GlobalSlug,
           data: args.data as Record<string, unknown>,
+          base: args.base,
         });
       },
     }),

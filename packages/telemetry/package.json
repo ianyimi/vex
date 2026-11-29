@@ -21,6 +21,10 @@
     "./config": {
       "import": "./dist/config.js",
       "types": "./dist/config.d.ts"
+    },
+    "./runtime": {
+      "import": "./dist/runtime/index.js",
+      "types": "./dist/runtime/index.d.ts"
     }
   },
   "main": "./dist/index.js",

@@ -24,6 +24,7 @@ import {
   type VexMediaDocument,
 } from "@vexcms/core";
 import { getFunctionName } from "convex/server";
+import { ConvexProvider, type ConvexReactClient } from "convex/react";
 import schema, { testModules, type TestDoc } from "./convex/schema";
 import type { ConvexTestInstance } from "./convex/bridge";
 import { renderWithVexProviders, testAccess, testCollection } from "./harness/accessFixtures";
@@ -2329,6 +2330,90 @@ function describeAdminTopNav(options: { access?: VexAccessConfig }): void {
       expect(utils.getByText("My Post Title")).toBeInTheDocument();
       await waitFor(() => expect(document.title).toBe("My Post Title · Admin"));
       expect(document.title).not.toBe("Posts · Admin");
+    });
+
+    it("renders the connection pill as Connected beside the user cluster", () => {
+      const utils = renderView(
+        withSidebarProvider(createElement(AdminTopNav, { activeSlug: "posts" })),
+        { convex: t, access: options.access },
+      );
+      expect(utils.getByRole("status")).toHaveTextContent("Connected");
+      expect(utils.container.querySelector('[data-slot="connection-status"]')).toHaveAttribute("data-state", "connected");
+    });
+
+    it("keeps the pill out of the bar while connected when admin.connectionStatus is false", () => {
+      const config = {
+        ...testClientConfig,
+        admin: { ...testClientConfig.admin, connectionStatus: false },
+      };
+      const utils = renderView(
+        withSidebarProvider(createElement(AdminTopNav, { activeSlug: "posts" })),
+        { convex: t, access: options.access, config },
+      );
+      expect(utils.queryByRole("status")).toBeNull();
+      expect(utils.container.querySelector('[data-slot="connection-status"]')).toBeNull();
+    });
+
+    it("shows the pill once offline when admin.connectionStatus is false", () => {
+      vi.useFakeTimers();
+      try {
+        const neverConnected = {
+          connectionState: () => ({
+            hasInflightRequests: false,
+            isWebSocketConnected: false,
+            timeOfOldestInflightRequest: null,
+            hasEverConnected: false,
+            connectionCount: 0,
+            connectionRetries: 3,
+            inflightMutations: 0,
+            inflightActions: 0,
+          }),
+          subscribeToConnectionState: () => () => {},
+        } as unknown as ConvexReactClient;
+        const config = {
+          ...testClientConfig,
+          admin: { ...testClientConfig.admin, connectionStatus: false },
+        };
+        const utils = renderView(
+          withSidebarProvider(
+            createElement(ConvexProvider, { client: neverConnected }, createElement(AdminTopNav, { activeSlug: "posts" })),
+          ),
+          { convex: t, access: options.access, config },
+        );
+        expect(utils.container.querySelector('[data-slot="connection-status"]')).toBeNull();
+        act(() => {
+          vi.advanceTimersByTime(10_000);
+        });
+        expect(utils.container.querySelector('[data-slot="connection-status"]')).toHaveAttribute("data-state", "offline");
+        expect(utils.getByRole("status")).toHaveTextContent("Offline");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("renders an admin.components.connectionStatus override in place of the pill", () => {
+      const config = {
+        ...testClientConfig,
+        admin: {
+          ...testClientConfig.admin,
+          components: {
+            ...testClientConfig.admin.components,
+            connectionStatus: [
+              {
+                id: "app.connectionStatus",
+                component: (props: { status: { state: string } }) =>
+                  createElement("span", { "data-testid": "custom-pill" }, `custom:${props.status.state}`),
+              },
+            ],
+          },
+        },
+      };
+      const utils = renderView(
+        withSidebarProvider(createElement(AdminTopNav, { activeSlug: "posts" })),
+        { convex: t, access: options.access, config },
+      );
+      expect(utils.getByTestId("custom-pill")).toHaveTextContent("custom:connected");
+      expect(utils.queryByRole("status")).toBeNull();
     });
 
     /**

@@ -1,0 +1,80 @@
+---
+/**
+ * Renders the `pnpm add`-style command (via `PmCommand`) for the packages an
+ * adopter must install, read from the `default` scaffold's `package.json`.
+ * Excludes what `create-next-app` already installs, `geist` (the scaffold's
+ * layout fonts) and the scaffold's own formatting/lint tooling — see the
+ * `EXCLUDED_*` sets.
+ */
+import PmCommand from './PmCommand.astro';
+import { getScaffold } from '../lib/scaffold';
+
+interface Props {
+  /** List `devDependencies` instead of `dependencies`. */
+  dev?: boolean;
+}
+
+const { dev = false } = Astro.props as Props;
+
+/** Already installed by `create-next-app`. */
+const EXCLUDED_DEPENDENCIES = new Set(['next', 'react', 'react-dom']);
+
+/** Already installed by `create-next-app --tailwind --eslint --typescript`. */
+const EXCLUDED_DEV_DEPENDENCIES = new Set(['typescript', 'eslint', 'eslint-config-next', 'tailwindcss', '@tailwindcss/postcss']);
+
+/** Only the scaffold's own root layout uses it (fonts); an existing app keeps its layout. */
+const EXCLUDED_OPTIONAL_DEPENDENCIES = new Set(['geist']);
+
+/** Dev tooling the guide doesn't need (the app's own formatting/lint stack, not VexCMS's). */
+const EXCLUDED_OPTIONAL_DEV_DEPENDENCIES = new Set([
+  'prettier',
+  'typescript-eslint',
+  '@convex-dev/eslint-plugin',
+  'babel-plugin-react-compiler',
+]);
+
+/**
+ * Whether `name` matches one of `create-next-app`'s `@types/*` packages.
+ *
+ * @param name - Dependency package name.
+ * @returns `true` for any `@types/*` package.
+ */
+function isTypesPackage(name: string): boolean {
+  return name.startsWith('@types/');
+}
+
+/**
+ * Whether `name` matches an ESLint plugin (`eslint-plugin-*`), excluded from
+ * the guide's dev install because they lint the app's own code style, not
+ * anything VexCMS requires.
+ *
+ * @param name - Dependency package name.
+ * @returns `true` for any `eslint-plugin-*` package.
+ */
+function isEslintPlugin(name: string): boolean {
+  return name.startsWith('eslint-plugin-');
+}
+
+const scaffold = await getScaffold();
+const packageJsonRaw = scaffold.default.get('package.json');
+if (packageJsonRaw === undefined) {
+  throw new Error('<ScaffoldDependencies>: package.json not found in the "default" scaffold');
+}
+const packageJson = JSON.parse(packageJsonRaw) as {
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+};
+
+const source = (dev ? packageJson.devDependencies : packageJson.dependencies) ?? {};
+const excludedExact = dev ? EXCLUDED_DEV_DEPENDENCIES : EXCLUDED_DEPENDENCIES;
+const excludedOptional = dev ? EXCLUDED_OPTIONAL_DEV_DEPENDENCIES : EXCLUDED_OPTIONAL_DEPENDENCIES;
+
+const pkg = Object.entries(source)
+  .filter(([name]) => !excludedExact.has(name) && !excludedOptional.has(name))
+  .filter(([name]) => !isTypesPackage(name))
+  .filter(([name]) => !(dev && isEslintPlugin(name)))
+  .map(([name, version]) => `${name}@${version}`)
+  .join(' ');
+---
+
+<PmCommand type="add" pkg={pkg} dev={dev} />

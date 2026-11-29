@@ -1,12 +1,11 @@
 import { api } from "@convex/_generated/api";
-import { LIVE_PREVIEW_COOKIE, LIVE_PREVIEW_QUERY_PARAM } from "@vexcms/core";
+import { LIVE_PREVIEW_COOKIE, LIVE_PREVIEW_QUERY_PARAM, loadVexConfigModule } from "@vexcms/core";
 import { DRAFT_MODE_BYPASS_COOKIE } from "@vexcms/next/livePreview";
 import { getSessionCookie } from "better-auth/cookies";
 import { fetchQuery } from "convex/nextjs";
 import { type NextRequest, NextResponse } from "next/server";
 
 import { AUTH_COOKIE_PREFIX } from "~/db/constants";
-import vexConfig from "~/vex.config";
 
 /**
  * Both names Better Auth may give this app's session cookie: `__Secure-` over
@@ -86,7 +85,9 @@ export async function proxy(request: NextRequest) {
   const isPreviewHandOff =
     request.nextUrl.searchParams.get(LIVE_PREVIEW_QUERY_PARAM) === "1" &&
     !hasPreviewHandOffCookies(request);
-  const expiredSessionsDeny = vexConfig.admin.livePreview.expiredSessions === "deny";
+  const clientConfig = await loadVexConfigModule({ load: () => import("~/vex.config") });
+  const expiredSessionsDeny =
+    clientConfig.status === "loaded" && clientConfig.config.admin.livePreview.expiredSessions === "deny";
 
   if (isAlwaysAllowed && !isPreviewHandOff && !(expiredSessionsDeny && hasPreviewMarker)) {
     return NextResponse.next();

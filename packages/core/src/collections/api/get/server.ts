@@ -10,6 +10,7 @@ import { hasPermission, resolveFieldPermissions, stripDeniedFields } from "../..
 import { convertCommitTsFieldsToMs, findCollectionConfig } from "../../../db/documents";
 import { ADMIN_FIELDS } from "../../../fields";
 import { resolveReadCall } from "../../../access/resolveReadCall";
+import { mergeDraftCounterparts } from "../../query/mergeDraftCounterparts";
 import { requiresPublishedOnly, VERSION_STATUSES } from "../../../versions";
 
 /**
@@ -33,7 +34,12 @@ export interface GetServerArgs<
   id: GenericId<TCollectionSlug>;
   /** The collection slug to patch this document. */
   collection: TCollectionSlug;
-  /** Same contract as `FindServerArgs.drafts` — see `find/server.ts`. */
+  /**
+   * Same contract as `FindServerArgs.drafts` — see `find/server.ts`. When the caller may read
+   * drafts and `id` is a published row with a readable draft, the DRAFT row is returned (its
+   * own `_id`, `hasUnpublishedChanges: true`), exactly as `find` merges a draft over its
+   * published row.
+   */
   drafts?: boolean;
 }
 
@@ -132,6 +138,25 @@ export async function get<
     if (commitTsKeys.length > 0) {
       doc = convertCommitTsFieldsToMs({ doc, keys: commitTsKeys });
     }
+  }
+
+  if (
+    doc &&
+    wantsDrafts &&
+    collection?.versions?.drafts === true &&
+    (doc as Record<string, unknown>).vex_status !== VERSION_STATUSES.draft.key
+  ) {
+    const [merged] = await mergeDraftCounterparts({
+      ctx: args.ctx,
+      collection: args.collection,
+      docs: [doc],
+      access,
+      auth: args.auth,
+      resource,
+      action,
+      fields: collection.fields,
+    });
+    doc = merged ?? doc;
   }
 
   // Resolve slug for buildDepthPopulate from the Id (D12).

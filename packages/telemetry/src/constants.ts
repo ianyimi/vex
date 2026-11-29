@@ -1,11 +1,11 @@
-/** Current shape version stamped on every outgoing `TelemetryEvent`. */
-export const TELEMETRY_SCHEMA_VERSION = 1;
+/** Current shape version stamped on every outgoing `CliTelemetryEvent`/`RuntimeTelemetryEvent`. */
+export const TELEMETRY_SCHEMA_VERSION = 2;
 
 /** Public docs page explaining what telemetry collects and how to disable it. */
 export const TELEMETRY_DOCS_URL = "https://docs.vexcms.dev/guides/telemetry/";
 
-/** HTTP endpoint telemetry events are POSTed to unless overridden by `VEX_TELEMETRY_ENDPOINT`. */
-export const DEFAULT_TELEMETRY_ENDPOINT = "https://telemetry.vexcms.dev/events";
+/** HTTP endpoint telemetry events are POSTed to unless overridden by `VEX_TELEMETRY_ENDPOINT`. Vercel routes this host to `vexcms.dev/api/telemetry`. */
+export const DEFAULT_TELEMETRY_ENDPOINT = "https://telemetry.vexcms.dev";
 
 /** Maximum time, in milliseconds, a telemetry send is allowed to block the caller. */
 export const TELEMETRY_TIMEOUT_MS = 1500;
@@ -15,6 +15,9 @@ export const TELEMETRY_DEV_TIMEOUT_MS = 10_000;
 
 /** Maximum serialized event body size, in bytes, before `fitTelemetryEvent` truncates or drops the payload. */
 export const TELEMETRY_MAX_BODY_BYTES = 524_288;
+
+/** Hex characters kept from a sha256 digest produced by `hashTelemetryValue` — 64 bits, short enough to keep `fields` paths and hashed resource ids compact. */
+export const TELEMETRY_HASH_LENGTH = 16;
 
 /** Environment variable names telemetry reads, keyed by their purpose. */
 export const TELEMETRY_ENV = {
@@ -27,3 +30,6 @@ export const TELEMETRY_ENV = {
 
 /** CLI commands that each emit at most one telemetry event per invocation. */
 export const TELEMETRY_EVENTS = ["dev", "deploy", "create"] as const;
+
+/** Runtime (deployed-admin) events each server process emits at most once per dedupe key. */
+export const TELEMETRY_RUNTIME_EVENTS = ["server-init", "admin-init"] as const;

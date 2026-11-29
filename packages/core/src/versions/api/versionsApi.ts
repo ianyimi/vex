@@ -24,6 +24,7 @@ import { unpublish } from "./unpublish/server";
 import { listVersions } from "./listVersions/server";
 import { getVersionSnapshot } from "./getVersionSnapshot/server";
 import { deleteVersion } from "./deleteVersion/server";
+import { VEX_WRITE_BASE_SCHEMA, VEX_WRITE_RESULT_SCHEMA } from "../../db/staleWrite";
 
 /**
  * Registers the draft/version workflow as bare-named Convex endpoints under
@@ -74,7 +75,9 @@ export function versionsApi<
         data: v.any(),
         restoredFrom: v.optional(v.number()),
         environmentId: v.optional(v.string()),
+        base: VEX_WRITE_BASE_SCHEMA,
       },
+      returns: VEX_WRITE_RESULT_SCHEMA,
       handler: async (ctx, args) => {
         const isCollection = args.collection !== undefined && args.id !== undefined;
         const isGlobal = args.global !== undefined;
@@ -93,6 +96,7 @@ export function versionsApi<
             id: args.id as GenericId<CollectionSlug>,
             data: args.data,
             restoredFrom: args.restoredFrom,
+            base: args.base,
           });
         }
         return saveDraft({
@@ -102,6 +106,7 @@ export function versionsApi<
           global: args.global as GlobalSlug,
           data: args.data,
           restoredFrom: args.restoredFrom,
+          base: args.base,
         });
       },
     }),
@@ -114,7 +119,9 @@ export function versionsApi<
         environmentId: v.optional(v.string()),
         data: v.optional(v.any()),
         version: v.optional(v.number()),
+        base: VEX_WRITE_BASE_SCHEMA,
       },
+      returns: VEX_WRITE_RESULT_SCHEMA,
       handler: async (ctx, args) => {
         const isCollection = args.collection !== undefined && args.id !== undefined;
         const isGlobal = args.global !== undefined;
@@ -133,6 +140,7 @@ export function versionsApi<
             id: args.id as GenericId<CollectionSlug>,
             data: args.data as Record<string, unknown> | undefined,
             version: args.version,
+            base: args.base,
           });
         }
         return publish({
@@ -142,6 +150,7 @@ export function versionsApi<
           global: args.global as GlobalSlug,
           data: args.data as Record<string, unknown> | undefined,
           version: args.version,
+          base: args.base,
         });
       },
     }),

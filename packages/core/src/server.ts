@@ -17,6 +17,7 @@ import type {
   VexApiAuth,
 } from "./db/types";
 import type { DocReturnItem, GetReturn } from "./collections/api/types";
+import type { VexWriteResult } from "./db/staleWrite";
 import { VexAccessConfigError } from "./access";
 
 import {
@@ -325,7 +326,7 @@ export interface VexServerApi<DataModel extends GenericDataModel> {
   ) => Promise<string>;
   update: <TCollectionSlug extends CollectionSlug>(
     args: BoundServerArgs<UpdateServerArgs<DataModel, TCollectionSlug>>,
-  ) => Promise<void>;
+  ) => Promise<VexWriteResult>;
   remove: <TCollectionSlug extends CollectionSlug>(
     args: BoundServerArgs<RemoveServerArgs<DataModel, TCollectionSlug>>,
   ) => Promise<void>;
@@ -345,7 +346,7 @@ export interface VexServerApi<DataModel extends GenericDataModel> {
     ) => Promise<VexDocumentGlobal[]>;
     upsert: <TSlug extends GlobalSlug = GlobalSlug>(
       args: BoundServerArgs<UpsertGlobalServerArgs<DataModel, TSlug>>,
-    ) => Promise<string>;
+    ) => Promise<VexWriteResult>;
   };
 }
 

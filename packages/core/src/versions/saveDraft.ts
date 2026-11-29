@@ -3,7 +3,7 @@ import { ConvexError } from "convex/values";
 
 import type { VexConfig } from "../config";
 import type { AccessCallOptions, VexApiAuth } from "../db/types";
-import { DRAFT_ACTIONS } from "../access";
+import { CRUD_ACTIONS, DRAFT_ACTIONS } from "../access";
 import { valuesEqual } from "../utils/valuesEqual";
 import { prepareEdit } from "../db/prepareEdit";
 import { stampCommitTsFields } from "../db/documents";
@@ -12,6 +12,16 @@ import { VERSION_STATUSES } from "./constants";
 import { createVersion, getLatestVersion, getVersion, listVersions } from "./model";
 import { removeVexFields } from "./removeVexFields";
 import type { VersionedTargetRows } from "./resolveVersionedTarget";
+import {
+  assertDraftReadable,
+  assertFreshBase,
+  fieldsSetByPatch,
+  fieldsSetByReplace,
+  fingerprintWrittenFields,
+  readableBase,
+  type VexWriteBase,
+  type VexWriteResult,
+} from "../db/staleWrite";
 
 /**
  * Kind-agnostic `saveDraft` implementation shared by both versioned
@@ -38,10 +48,19 @@ import type { VersionedTargetRows } from "./resolveVersionedTarget";
  * fields are untouched; an autosave tick is not a real edit of the live
  * document.
  *
+ * **Stale-write guard.** With `base`, runs `assertFreshBase` against the
+ * draft row (or the published row a new draft would copy) after
+ * `prepareEdit` has authorized and resolved the write, before patching. A
+ * restore replaces the whole draft, so every key it would change is
+ * checked, cleared keys included. A rejection rolls back the draft bootstrap
+ * with the rest of the mutation.
+ *
  * @typeParam DataModel - The Convex data model (inferred from `ctx`).
  * @param props - Resolved target + merge inputs.
- * @returns The draft row's `_id`, as a string.
+ * @returns The draft row's `_id` and the stored-value fingerprints for every
+ *   key of `data` (see `VexWriteResult`).
  * @throws {ConvexError} Propagated from `prepareEdit` on validation failure.
+ * @throws {VexError} `code: "STALE_WRITE"` when `base` is stale for a key this write changes.
  * @throws {VexAccessError} When the caller is not permitted to save this draft.
  */
 export async function saveDraftShared<DataModel extends GenericDataModel>(props: {
@@ -52,12 +71,31 @@ export async function saveDraftShared<DataModel extends GenericDataModel>(props:
   auth?: VexApiAuth;
   data: Record<string, unknown>;
   restoredFrom?: number;
+  base?: VexWriteBase;
   rows: VersionedTargetRows<DataModel>;
-}): Promise<string> {
-  const data = removeVexFields({ doc: props.data, fields: props.target.config.fields });
+}): Promise<VexWriteResult> {
+  const fields = props.target.config.fields;
+  const data = removeVexFields({ doc: props.data, fields });
 
   let draftRow = props.rows.draftRow;
   const publishedRow = props.rows.publishedRow;
+
+  const baseVersion =
+    props.restoredFrom === undefined
+      ? null
+      : await getVersion({
+          ctx: props.ctx,
+          collection: props.rows.historyCollection,
+          documentId: props.rows.documentId,
+          version: props.restoredFrom,
+        });
+  if (props.restoredFrom !== undefined && baseVersion === null) {
+    throw new ConvexError(`Version ${props.restoredFrom} does not exist`);
+  }
+
+  const storedRow = draftRow ?? publishedRow;
+  const storedFields = storedRow ? props.rows.toUserFields(storedRow) : {};
+
 
   if (draftRow === null) {
     if (publishedRow !== null) {
@@ -67,7 +105,7 @@ export async function saveDraftShared<DataModel extends GenericDataModel>(props:
       // this write remains for legacy documents predating that invariant).
       const publishedFields = removeVexFields({
         doc: props.rows.toUserFields(publishedRow),
-        fields: props.target.config.fields,
+        fields,
       });
       const existing = await listVersions({
         ctx: props.ctx,
@@ -98,19 +136,6 @@ export async function saveDraftShared<DataModel extends GenericDataModel>(props:
     draftRow = (await props.ctx.db.get(props.rows.table, draftRowId)) as Record<string, unknown>;
   }
 
-  const baseVersion =
-    props.restoredFrom === undefined
-      ? null
-      : await getVersion({
-          ctx: props.ctx,
-          collection: props.rows.historyCollection,
-          documentId: props.rows.documentId,
-          version: props.restoredFrom,
-        });
-  if (props.restoredFrom !== undefined && baseVersion === null) {
-    throw new ConvexError(`Version ${props.restoredFrom} does not exist`);
-  }
-
   const { patch, transformedFields } = await prepareEdit({
     ctx: props.ctx,
     config: props.config,
@@ -123,6 +148,31 @@ export async function saveDraftShared<DataModel extends GenericDataModel>(props:
     changes: data,
     partial: true,
     validateKeys: "changed",
+  });
+
+  const readCheck = {
+    config: props.config,
+    access: props.access,
+    auth: props.auth,
+    resource: props.target.config.slug,
+    stored: storedFields,
+  };
+  if (props.rows.draftRow !== null) assertDraftReadable(readCheck);
+  assertFreshBase({
+    fields,
+    stored: storedFields,
+    next: baseVersion
+      ? fieldsSetByReplace({
+          stored: storedFields,
+          replacement: removeVexFields({ doc: transformedFields, fields }),
+        })
+      : fieldsSetByPatch({ keys: Object.keys(data), resolved: transformedFields }),
+    base: readableBase({
+      ...readCheck,
+      readAction: props.rows.draftRow !== null ? DRAFT_ACTIONS.readDrafts : CRUD_ACTIONS.read,
+      base: props.base,
+    }),
+    documentId: storedRow ? String(storedRow._id) : undefined,
   });
 
   const stampedPatch = stampCommitTsFields({
@@ -173,5 +223,8 @@ export async function saveDraftShared<DataModel extends GenericDataModel>(props:
   }
   await props.ctx.db.patch(draftRow._id as never, { vex_activeVersion: activeVersion } as never);
 
-  return String(draftRow._id);
+  return {
+    id: String(draftRow._id),
+    base: fingerprintWrittenFields({ fields, doc: transformedFields, keys: Object.keys(data) }),
+  };
 }

@@ -113,7 +113,6 @@ export const PROHIBITED_PATTERNS = [
   { label: 'ui(', test: (source) => /\bui\(/.test(source) },
   { label: 'tabs(', test: (source) => /\btabs\(/.test(source) },
   { label: 'imageUrl(', test: (source) => /\bimageUrl\(/.test(source) },
-  { label: 'richtext(', test: (source) => /\brichtext\(/.test(source) },
   { label: 'blockStyles', test: (source) => /\bblockStyles\b/.test(source) },
   { label: '_vexDrafts', test: (source) => /_vexDrafts/.test(source) },
   {
@@ -299,6 +298,7 @@ async function scaffoldToTemp({ mode, monorepo }) {
     oauthProviders: [],
     initGit: false,
     installDependencies: false,
+    packageManager: { name: 'pnpm', version: null },
   });
 
   return { targetDir, tmpRoot };

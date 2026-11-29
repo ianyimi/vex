@@ -1,6 +1,7 @@
 import { type Doc, type Id } from "@convex/_generated/dataModel"
 
 export * from "./auth"
+export * from "./telemetry"
 
 // Better Auth
 export const TABLE_SLUG_USERS = "user" as const

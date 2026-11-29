@@ -77,6 +77,7 @@ const runtimeState: DocumentEditRuntimeState = {
   viewedVersion: null,
   onViewVersion: vi.fn(),
   onSaved: vi.fn(),
+  staleWriteGuard: { conflict: null, runWrite: vi.fn(), reload: vi.fn(), overwrite: vi.fn(), isOverwriting: false },
 };
 
 /**

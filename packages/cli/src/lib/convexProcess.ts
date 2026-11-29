@@ -282,6 +282,31 @@ export function deployToProduction(props: { cwd: string; convexArgs?: string[] }
 }
 
 /**
+ * Names of the environment variables set on the project's Convex deployment (`convex env
+ * list`). Accepts both `NAME=value` lines and the bare `NAME` lines the Convex CLI prints when
+ * it detects an agent terminal; values never leave this function.
+ * @param props.cwd - Directory to run `convex env list` in.
+ * @returns The variable names, or `undefined` when the command fails (no deployment, offline, not logged in).
+ */
+export function listConvexEnvNames(props: { cwd: string }): string[] | undefined {
+  const pm = detectPackageManager(props.cwd);
+  try {
+    const output = execFileSync(pm.cmd, [...pm.args, "convex", "env", "list"], {
+      cwd: props.cwd,
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 30_000,
+      encoding: "utf-8",
+    });
+    return output
+      .split("\n")
+      .map((line) => /^([A-Za-z_][A-Za-z0-9_]*)(?:=|$)/.exec(line.trim())?.[1])
+      .filter((name): name is string => name !== undefined);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Remove the given value-taking flags (and their values) from `convexArgs`,
  * preserving the order of everything else. Handles both `--flag value` and
  * `--flag=value`. Used for interim schema pushes, so a flag that triggers

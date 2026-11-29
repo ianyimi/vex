@@ -393,13 +393,19 @@ async function grantPreviewIfRequested(request: NextRequest) {
 ```ts
 // app/api/vex/live-preview/route.ts
 import { createVexDraftModeRoute } from "@vexcms/next/livePreview"
-import { getToken } from "~/auth/server"
+import { getToken, getUserOrgForVexApi } from "~/auth/server"
+import config from "~/vex.config.server"
 
-export const { GET } = createVexDraftModeRoute({ getToken })
+export const { GET } = createVexDraftModeRoute({ getToken, getRequestAuth: getUserOrgForVexApi, config })
 ```
 
 `createVexDraftModeRoute` re-verifies the session with your own `getToken` (the same
-accessor `createVexRevalidateRoute` takes), calls `(await draftMode()).enable()`, sets
+accessor `createVexRevalidateRoute` takes). It then resolves the caller with `getRequestAuth` and
+requires that they could preview at least one collection or global with live preview
+configured: `readDrafts` on one with drafts, `read` on one without (`canAccessLivePreview`
+from `@vexcms/core`). A signed-in caller who can't, such as an anonymous demo session, is
+sent back to the page without `vexLivePreview=1` and Draft Mode stays off. Otherwise it
+calls `(await draftMode()).enable()`, sets
 `LIVE_PREVIEW_COOKIE` itself, and redirects to the validated `redirect` target — the
 middleware's cookie check above then lets that second pass straight through. A page
 that already has a published row never needs this hand-off at all; it only matters for

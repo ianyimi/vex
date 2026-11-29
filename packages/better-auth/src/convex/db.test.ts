@@ -254,6 +254,67 @@ describe("db handlers (direct)", () => {
     });
   });
 
+  describe("deleteMany", () => {
+    test("a range-only where deletes only the rows inside the range", async () => {
+      const t = convexTest(schema, modules);
+
+      await t.run(async (ctx: GenericMutationCtx<TestDataModel>) => {
+        const now = Date.now();
+        const row = (identifier: string, expiresAt: number) => ({
+          identifier,
+          value: "v",
+          expiresAt,
+          createdAt: now,
+          updatedAt: now,
+        });
+        await ctx.db.insert("verification", row("expired", now - 1000));
+        const liveId = await ctx.db.insert("verification", row("live", now + 600_000));
+
+        const deleted = await DB.deleteMany.handler(
+          ctx,
+          {
+            betterAuthSchema: JSON.stringify({}),
+            model: "verification",
+            where: [{ field: "expiresAt", operator: "lt", value: now }],
+          },
+          schema,
+        );
+
+        expect(deleted).toBe(1);
+        expect(await ctx.db.get(liveId)).not.toBeNull();
+      });
+    });
+  });
+
+  describe("update", () => {
+    test("a null value unsets an optional field instead of failing validation", async () => {
+      const t = convexTest(schema, modules);
+
+      await t.run(async (ctx: GenericMutationCtx<TestDataModel>) => {
+        const id = await ctx.db.insert("posts", {
+          title: "Draft",
+          slug: "null-clear",
+          content: "body",
+          authorId: "author-1",
+          createdAt: Date.now(),
+        });
+
+        await DB.update.handler(
+          ctx,
+          {
+            betterAuthSchema: JSON.stringify({}),
+            model: "posts",
+            update: { content: null },
+            where: [{ field: "_id", operator: "eq", value: id }],
+          },
+          schema,
+        );
+
+        expect((await ctx.db.get(id))?.content).toBeUndefined();
+      });
+    });
+  });
+
   describe("auth-specific tables", () => {
     test("creates a user with all better-auth fields", async () => {
       const t = convexTest(schema, modules);

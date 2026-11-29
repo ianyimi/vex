@@ -66,6 +66,18 @@ a `--bare` project, or "Sign in" → "Sign up" in the marketing site's header. T
 first user to sign up on a fresh project is automatically promoted to admin and
 sent to `/admin` — see `convex/vex/firstUser.ts`.
 
+Everyone who signs up after that gets the `user` role: no admin panel. To let
+someone in, edit their user in `/admin` and add `editor` (creates, edits and
+publishes content) or `viewer` (read-only). Roles and their permissions live in
+`src/db/constants/auth.ts` and `src/auth/access.ts`.
+
+### 6. Read the example collection
+
+`src/vexcms/collections/posts.ts` is an example: drafts, a lifecycle hook,
+relationships, uploads, groups, arrays, a conditional field and rich text, each
+with a short comment. Its header lists the lines to delete when you no longer
+need it.
+
 <!-- {{OAUTH_SETUP_GUIDE}} -->
 
 ## Project Structure

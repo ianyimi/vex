@@ -10,6 +10,7 @@ import type {
 import type { CollectionSlug } from "../../types/generated";
 import type { VexConfig } from "../../config";
 import type { AccessCallOptions, MutationCallActionFor, VexApiAuth } from "../../db/types";
+import type { VexWriteBase } from "../../db/staleWrite";
 
 /**
  * Base server-side args shared by every versions **mutation** function scoped
@@ -81,6 +82,7 @@ export type VexSaveDraftArgs = {
   data: Record<string, unknown>;
   restoredFrom?: number;
   environmentId?: string;
+  base?: VexWriteBase;
 } & (
   | { collection: CollectionSlug; id: string }
   | {
@@ -98,6 +100,7 @@ export type VexPublishArgs =
       data?: Record<string, unknown>;
       version?: number;
       environmentId?: string;
+      base?: VexWriteBase;
     }
   | {
       [key: string]: unknown;
@@ -106,6 +109,7 @@ export type VexPublishArgs =
       data?: Record<string, unknown>;
       version?: number;
       environmentId?: string;
+      base?: VexWriteBase;
     };
 
 /** Args for `api.vex.versions.unpublish`. */

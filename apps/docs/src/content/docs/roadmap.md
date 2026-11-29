@@ -44,6 +44,7 @@ and what isn't planned. This page is the source of truth for the roadmap; the
 - ✅ Responsive pass across the admin panel and marketing site
 - ✅ Accessibility statement — the admin panel and marketing template's accessibility commitments and known gaps, at [/accessibility](/accessibility/)
 - ✅ Opt-out build-time telemetry — anonymous, aggregate scaffold telemetry collected at `create-vexcms` build time, documented and opt-out in one step. See the [telemetry guide](/guides/telemetry/)
+- ✅ Stale-write guard — when two editors change the same field, the second save is rejected instead of silently overwriting the first; the edit view names the field and offers reload or overwrite, and edits to different fields still merge. See [concurrent edits](/guides/versioning-and-drafts/#concurrent-edits)
 
 ## After 0.1.0
 

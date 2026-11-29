@@ -66,6 +66,7 @@ function jsonDepth(value: unknown): number {
 }
 
 const GENERATED_PATH_PATTERN = /^(c|g|m|k)\d+(\.(f\d+|t\d+|b\d+|i))*$/;
+const HASHED_PATH_PATTERN = /^(c|g|m|k)_[0-9a-f]{16}(\.(f\d+|t\d+|b\d+|i))*$/;
 const ALLOWED_FIELD_TYPES = new Set(Object.values(ADMIN_FIELDS).map((entry) => entry.type as string));
 const ALLOWED_ENUM_VALUES = new Set([
   "dropdown",
@@ -91,6 +92,8 @@ const ALLOWED_ENUM_VALUES = new Set([
   "collection",
   "global",
   "media",
+  "hashed",
+  "positional",
 ]);
 
 describe("anonymizeConfig — exact shape", () => {
@@ -184,9 +187,10 @@ describe("anonymizeConfig — exact shape", () => {
         hookCount: 0,
       },
       storageAdapterKinds: [],
+      idKind: "positional",
     };
 
-    expect(anonymizeConfig({ config })).toEqual(expected);
+    expect(anonymizeConfig({ config, ids: { kind: "positional" } })).toEqual(expected);
   });
 });
 
@@ -199,7 +203,7 @@ describe("anonymizeConfig — unknown keys", () => {
     });
     const config = defineServerConfig({ config: defineConfig({ collections: [collection] }) });
 
-    const output = anonymizeConfig({ config });
+    const output = anonymizeConfig({ config, ids: { kind: "positional" } });
 
     expect(Object.keys(output.fields[0]!)).not.toContain("meta");
     expect(JSON.stringify(output)).not.toContain("unknownKeyCollection");
@@ -217,7 +221,7 @@ describe("anonymizeConfig — injected updatedAt", () => {
     });
     const config = defineServerConfig({ config: defineConfig({ collections: [collection] }) });
 
-    const output = anonymizeConfig({ config });
+    const output = anonymizeConfig({ config, ids: { kind: "positional" } });
 
     expect(output.resources[0]!.timestamps).toBe(true);
     expect(output.fields).toHaveLength(2);
@@ -236,7 +240,7 @@ describe("anonymizeConfig — injected updatedAt", () => {
     });
     const config = defineServerConfig({ config: defineConfig({ collections: [collection] }) });
 
-    const output = anonymizeConfig({ config });
+    const output = anonymizeConfig({ config, ids: { kind: "positional" } });
     const commitTsField = output.fields.find((field) => field.type === "commitTs")!;
 
     expect(commitTsField).toBeDefined();
@@ -269,7 +273,7 @@ describe("anonymizeConfig — lifecycle hooks", () => {
       config: defineConfig({ collections: [collection], globals: [global] }),
     });
 
-    const output = anonymizeConfig({ config });
+    const output = anonymizeConfig({ config, ids: { kind: "positional" } });
     const collectionResource = output.resources.find((resource) => resource.kind === "collection")!;
     const globalResource = output.resources.find((resource) => resource.kind === "global")!;
 
@@ -322,7 +326,7 @@ describe("anonymizeConfig — access detail", () => {
       } as unknown as VexConfig["access"],
     };
 
-    const output = anonymizeConfig({ config });
+    const output = anonymizeConfig({ config, ids: { kind: "positional" } });
 
     expect(output.features.access).toEqual({
       enabled: true,
@@ -355,7 +359,7 @@ describe("anonymizeConfig — block definitions", () => {
       config: defineConfig({ collections: [collectionA, collectionB] }),
     });
 
-    const output = anonymizeConfig({ config });
+    const output = anonymizeConfig({ config, ids: { kind: "positional" } });
 
     expect(output.blocks).toHaveLength(1);
     expect(output.blockCount).toBe(1);
@@ -384,7 +388,7 @@ describe("anonymizeConfig — block definitions", () => {
     });
     const config = defineServerConfig({ config: defineConfig({ collections: [collection] }) });
 
-    const output = anonymizeConfig({ config });
+    const output = anonymizeConfig({ config, ids: { kind: "positional" } });
 
     const outerDefinition = output.blocks.find((block) => block.paths.includes("c1.f1.b1"))!;
     expect(outerDefinition.id).toBe("k1");
@@ -411,7 +415,7 @@ describe("anonymizeConfig — block definitions", () => {
     });
     const config = defineServerConfig({ config: defineConfig({ collections: [collection] }) });
 
-    const output = anonymizeConfig({ config });
+    const output = anonymizeConfig({ config, ids: { kind: "positional" } });
 
     expect(output.blocks).toHaveLength(1);
     expect(output.blocks[0]!.paths).toEqual(["c1.f1.i.f2.b1"]);
@@ -430,7 +434,7 @@ describe("anonymizeConfig — array and tabs paths", () => {
     });
     const config = defineServerConfig({ config: defineConfig({ collections: [collection] }) });
 
-    const output = anonymizeConfig({ config });
+    const output = anonymizeConfig({ config, ids: { kind: "positional" } });
 
     const primitiveItem = output.fields.find((field) => field.path === "c1.f1.i")!;
     expect(primitiveItem).toBeDefined();
@@ -457,7 +461,7 @@ describe("anonymizeConfig — array and tabs paths", () => {
     });
     const config = defineServerConfig({ config: defineConfig({ collections: [collection] }) });
 
-    const output = anonymizeConfig({ config });
+    const output = anonymizeConfig({ config, ids: { kind: "positional" } });
 
     expect(output.fields.find((field) => field.path === "c1.f1.t1.f1" && field.type === "textarea")).toBeDefined();
     expect(output.fields.find((field) => field.path === "c1.f1.t2.f1" && field.type === "text")).toBeDefined();
@@ -473,7 +477,7 @@ describe("anonymizeConfig — keyValue", () => {
     });
     const config = defineServerConfig({ config: defineConfig({ collections: [collection] }) });
 
-    const output = anonymizeConfig({ config });
+    const output = anonymizeConfig({ config, ids: { kind: "positional" } });
 
     const keyValueField = output.fields.find((field) => field.path === "c1.f1")!;
     expect(keyValueField.type).toBe("keyValue");
@@ -494,7 +498,7 @@ describe("anonymizeConfig — keyValue", () => {
     });
     const config = defineServerConfig({ config: defineConfig({ collections: [collection] }) });
 
-    const output = anonymizeConfig({ config });
+    const output = anonymizeConfig({ config, ids: { kind: "positional" } });
 
     expect(output.fields.find((field) => field.path === "c1.f1")!.keyKind).toBe("id");
   });
@@ -526,13 +530,14 @@ describe("anonymizeConfig — depth budget", () => {
       },
     });
     const config = defineServerConfig({ config: defineConfig({ collections: [collection] }) });
-    const anonymized = anonymizeConfig({ config });
+    const anonymized = anonymizeConfig({ config, ids: { kind: "positional" } });
     const settings: TelemetrySettings = { machineId: "machine-1", salt: "salt-1" };
     const event = buildTelemetryEvent({
       event: "dev",
       projectDir: "/tmp/deep-config-project",
       settings,
       outcome: { status: "ok" },
+      isCi: false,
       config: anonymized,
     });
 
@@ -556,7 +561,7 @@ describe("anonymizeConfig — select schema.validator", () => {
     });
     const config = defineServerConfig({ config: defineConfig({ collections: [collection] }) });
 
-    const fields = anonymizeConfig({ config }).fields;
+    const fields = anonymizeConfig({ config, ids: { kind: "positional" } }).fields;
     expect(fields.find((f) => f.path === "c1.f1")?.schemaValidator).toBeUndefined();
     expect(fields.find((f) => f.path === "c1.f2")?.schemaValidator).toBe("literal");
   });
@@ -574,7 +579,7 @@ describe("anonymizeConfig — bytes", () => {
     });
     const config = defineServerConfig({ config: defineConfig({ collections: [collection] }) });
 
-    const fields = anonymizeConfig({ config }).fields;
+    const fields = anonymizeConfig({ config, ids: { kind: "positional" } }).fields;
     const plainField = fields.find((f) => f.path === "c1.f1")!;
     expect(plainField.max).toBe(524_288);
     expect(plainField.hasAccept).toBe(false);
@@ -602,7 +607,7 @@ describe("anonymizeConfig — variant", () => {
     });
     const config = defineServerConfig({ config: defineConfig({ collections: [collection] }) });
 
-    const fields = anonymizeConfig({ config }).fields;
+    const fields = anonymizeConfig({ config, ids: { kind: "positional" } }).fields;
     const variantField = fields.find((f) => f.path === "c1.f1")!;
     expect(variantField.hasDiscriminator).toBe(true);
     expect(variantField.variantCount).toBe(2);
@@ -622,7 +627,7 @@ describe("anonymizeConfig — variant", () => {
     });
     const config = defineServerConfig({ config: defineConfig({ collections: [collection] }) });
 
-    const fields = anonymizeConfig({ config }).fields;
+    const fields = anonymizeConfig({ config, ids: { kind: "positional" } }).fields;
     const variantField = fields.find((f) => f.path === "c1.f1")!;
     expect(variantField.hasDiscriminator).toBe(false);
     expect(variantField.variantCount).toBe(2);
@@ -799,7 +804,7 @@ describe("anonymizeConfig — leak test", () => {
   };
 
   it("maps relationship and upload targets to the generated resource paths", () => {
-    const output = anonymizeConfig({ config });
+    const output = anonymizeConfig({ config, ids: { kind: "positional" } });
     const relationshipField = output.fields.find((field) => field.type === "relationship")!;
     const uploadField = output.fields.find((field) => field.type === "upload")!;
 
@@ -808,7 +813,7 @@ describe("anonymizeConfig — leak test", () => {
   });
 
   it("records schemaValidator for a scalar relationship/upload field, and omits it when unset", () => {
-    const output = anonymizeConfig({ config });
+    const output = anonymizeConfig({ config, ids: { kind: "positional" } });
     const relationshipField = output.fields.find((field) => field.type === "relationship")!;
     expect(relationshipField.schemaValidator).toBeUndefined();
 
@@ -830,13 +835,13 @@ describe("anonymizeConfig — leak test", () => {
           : collection,
       ),
     };
-    const scalarOutput = anonymizeConfig({ config: scalarConfig });
+    const scalarOutput = anonymizeConfig({ config: scalarConfig, ids: { kind: "positional" } });
     const scalarRelationshipField = scalarOutput.fields.find((field) => field.type === "relationship")!;
     expect(scalarRelationshipField.schemaValidator).toBe("id");
   });
 
   it("never includes a collection, field, block, or role name — every string is a generated path or an allowlisted literal", () => {
-    const output = anonymizeConfig({ config });
+    const output = anonymizeConfig({ config, ids: { kind: "positional" } });
     const serialized = JSON.stringify(output);
 
     for (const secret of SECRETS) {
@@ -847,6 +852,102 @@ describe("anonymizeConfig — leak test", () => {
     for (const value of strings) {
       const allowed =
         GENERATED_PATH_PATTERN.test(value) || ALLOWED_FIELD_TYPES.has(value) || ALLOWED_ENUM_VALUES.has(value);
+      expect(allowed).toBe(true);
+    }
+  });
+});
+
+describe("anonymizeConfig — id modes", () => {
+  const alphaCollection = defineCollection({
+    slug: "alpha",
+    timestamps: false,
+    fields: { title: text({ required: true }) },
+  });
+  const betaCollection = defineCollection({
+    slug: "beta",
+    timestamps: false,
+    fields: { title: text({ required: true }) },
+  });
+
+  it("hashed ids are stable across declaration reorder", () => {
+    const configForward = defineServerConfig({
+      config: defineConfig({ collections: [alphaCollection, betaCollection] }),
+    });
+    const configReversed = defineServerConfig({
+      config: defineConfig({ collections: [betaCollection, alphaCollection] }),
+    });
+    const ids = { kind: "hashed" as const, projectSecret: "reorder-secret" };
+
+    const forward = anonymizeConfig({ config: configForward, ids });
+    const reversed = anonymizeConfig({ config: configReversed, ids });
+
+    const forwardAlpha = forward.resources.find((resource) => resource.path.startsWith("c_"))!;
+    const reversedAlpha = reversed.resources.find(
+      (resource) => resource.path === forwardAlpha.path,
+    );
+
+    expect(reversedAlpha).toBeDefined();
+  });
+
+  it("two different project secrets produce different hashed ids for the same config", () => {
+    const config = defineServerConfig({ config: defineConfig({ collections: [alphaCollection] }) });
+
+    const outputA = anonymizeConfig({
+      config,
+      ids: { kind: "hashed", projectSecret: "secret-a" },
+    });
+    const outputB = anonymizeConfig({
+      config,
+      ids: { kind: "hashed", projectSecret: "secret-b" },
+    });
+
+    expect(outputA.resources[0]!.path).not.toBe(outputB.resources[0]!.path);
+  });
+
+  it("hashed mode sets idKind and generates c_/g_/m_/k_ paths; positional mode keeps c1/g1/m1/k1", () => {
+    const widgetBlock = defineBlock({ slug: "widget", label: "Widget", fields: { heading: text() } });
+    const collectionWithBlocks = defineCollection({
+      slug: "alpha",
+      timestamps: false,
+      fields: { title: text({ required: true }), sections: blocks({ blocks: [widgetBlock] }) },
+    });
+    const config = defineServerConfig({
+      config: defineConfig({
+        collections: [collectionWithBlocks],
+        globals: [defineGlobal({ slug: "settings", label: "Settings", fields: { tagline: text() } })],
+      }),
+    });
+
+    const positional = anonymizeConfig({ config, ids: { kind: "positional" } });
+    const hashed = anonymizeConfig({ config, ids: { kind: "hashed", projectSecret: "mode-secret" } });
+
+    expect(positional.idKind).toBe("positional");
+    expect(hashed.idKind).toBe("hashed");
+    expect(positional.resources[0]!.path).toBe("c1");
+    expect(hashed.resources[0]!.path).toMatch(/^c_[0-9a-f]{16}$/);
+  });
+
+  it("leak test runs in hashed mode too — no secret slug ever appears, and every string is a generated path or an allowlisted literal", () => {
+    const secretCollection = defineCollection({
+      slug: "leakTestHashedSecretSlug",
+      timestamps: false,
+      fields: { title: text({ required: true, label: "Leak test hashed secret label" }) },
+    });
+    const config = defineServerConfig({ config: defineConfig({ collections: [secretCollection] }) });
+
+    const output = anonymizeConfig({
+      config,
+      ids: { kind: "hashed", projectSecret: "leak-test-secret" },
+    });
+    const serialized = JSON.stringify(output);
+
+    expect(serialized).not.toContain("leakTestHashedSecretSlug");
+    expect(serialized).not.toContain("Leak test hashed secret label");
+
+    const strings = collectStrings(output);
+    for (const value of strings) {
+      const allowed =
+        HASHED_PATH_PATTERN.test(value) || ALLOWED_FIELD_TYPES.has(value) || ALLOWED_ENUM_VALUES.has(value);
       expect(allowed).toBe(true);
     }
   });
@@ -863,7 +964,7 @@ describe("number field schemaValidator", () => {
     });
     const config = defineServerConfig({ config: defineConfig({ collections: [collection] }) });
 
-    const output = anonymizeConfig({ config });
+    const output = anonymizeConfig({ config, ids: { kind: "positional" } });
     const countField = output.fields.find((field) => field.path === "c1.f1")!;
     const viewsField = output.fields.find((field) => field.path === "c1.f2")!;
 

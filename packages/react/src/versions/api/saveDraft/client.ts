@@ -1,7 +1,7 @@
 import type { GenericId } from "convex/values";
 
 import { vexConvexApi } from "@vexcms/core";
-import type { CollectionSlug, GlobalSlug } from "@vexcms/core";
+import type { CollectionSlug, GlobalSlug, VexWriteBase } from "@vexcms/core";
 import type { GenericMutationClientParams } from "@vexcms/core";
 import { useConvexMutation } from "@convex-dev/react-query";
 
@@ -36,20 +36,25 @@ export type SaveDraftClientArgs<TCollectionSlug extends CollectionSlug = Collect
           data: Record<string, unknown>;
           /** The version number this save restores from, when reverting to an older snapshot. */
           restoredFrom?: number;
+          /** Fingerprints of the values this edit started from; omit to skip the stale-write check. */
+          base?: VexWriteBase;
         }
       | {
           /** The versioned global slug. */
           global: GlobalSlug;
           /** Partial field values to merge into the draft row. Unspecified fields are left unchanged. */
           data: Record<string, unknown>;
+          /** Fingerprints of the values this edit started from; omit to skip the stale-write check. */
+          base?: VexWriteBase;
         }
     );
 
 /**
  * Returns a `mutationFn` for saving a draft in a VexCMS versioned collection.
- * The mutation resolves to the draft row's id — which differs from the `id`
- * passed in on the first edit of a published document, when the server
- * bootstraps a new draft row.
+ * The mutation resolves to `{ id, base }`: the draft row's id — which differs
+ * from the `id` passed in on the first edit of a published document, when the
+ * server bootstraps a new draft row — and the stored-value fingerprints to send
+ * as `base` on the next save of the same fields.
  *
  * Wraps `useConvexMutation(vexConvexApi.versions.saveDraft)`. A React hook
  * (the `use` prefix is REQUIRED, not just convention — a non-`use`-prefixed

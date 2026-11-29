@@ -7,6 +7,7 @@ import type { AccessCallOptions, VexApiAuth } from "../../../db/types";
 import type { CollectionOrGlobal } from "../../../types/utils";
 import { resolveVersionedTarget } from "../../resolveVersionedTarget";
 import { saveDraftShared } from "../../saveDraft";
+import type { VexWriteBase, VexWriteResult } from "../../../db/staleWrite";
 
 /**
  * Server-side args for `saveDraft`. A discriminated union: the
@@ -38,6 +39,13 @@ export type SaveDraftServerArgs<DataModel extends GenericDataModel> = {
    * Recorded on the emitted `vex_versions` row for lineage; otherwise unused.
    */
   restoredFrom?: number;
+  /**
+   * Fingerprints of the values this edit started from (`fingerprintValue`),
+   * per field key. When set, the save is rejected with a `STALE_WRITE`
+   * `VexError` if another write changed one of those fields since; omit it
+   * to skip the check (last write wins).
+   */
+  base?: VexWriteBase;
 } & (
   | {
       /** The versioned collection slug this call targets. */
@@ -71,12 +79,14 @@ export type SaveDraftServerArgs<DataModel extends GenericDataModel> = {
  * Import from `@vexcms/core/server`.
  *
  * @typeParam DataModel - Convex data model (inferred from `args.ctx`).
- * @param args - `{ ctx, config, data, restoredFrom? } & ({ collection, id } | { global })`.
+ * @param args - `{ ctx, config, data, restoredFrom?, base? } & ({ collection, id } | { global })`.
  *   `ctx` must be a mutation context.
- * @returns Promise resolving to the draft row's `_id` as a string.
+ * @returns Promise resolving to the draft row's `_id` and the stored-value
+ *   fingerprints for every key of `data` — the `base` for the caller's next save.
  * @throws {ConvexError} When the collection/global cannot be resolved, or
  *   does not declare `versions.drafts: true`, or (collection only) when `id`
  *   does not resolve to a document.
+ * @throws {VexError} `code: "STALE_WRITE"` when `base` is stale for a field this save changes.
  * @throws {VexAccessError} When the caller is not permitted to save this draft.
  * @example
  * ```ts
@@ -91,7 +101,7 @@ export type SaveDraftServerArgs<DataModel extends GenericDataModel> = {
  */
 export async function saveDraft<DataModel extends GenericDataModel>(
   args: SaveDraftServerArgs<DataModel>,
-): Promise<string> {
+): Promise<VexWriteResult> {
   let target: CollectionOrGlobal;
 
   if ("collection" in args) {
@@ -118,6 +128,7 @@ export async function saveDraft<DataModel extends GenericDataModel>(
       auth: args.auth,
       data: args.data,
       restoredFrom: args.restoredFrom,
+      base: args.base,
       rows,
     });
   }
@@ -141,6 +152,7 @@ export async function saveDraft<DataModel extends GenericDataModel>(
     auth: args.auth,
     data: args.data,
     restoredFrom: args.restoredFrom,
+    base: args.base,
     rows,
   });
 }

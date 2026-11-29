@@ -4,12 +4,15 @@ import type { TelemetryEnv, TelemetrySettings } from "./types";
 
 function buildNoticeText(): string {
   return [
-    "vex collects anonymous build-time telemetry: config shape (field types and",
-    "enabled features, never collection/field/block names), environment (OS, Node,",
-    "package manager, @vexcms/* versions) and a random per-machine, per-project id.",
-    "No personal data, file contents, or project names are ever sent.",
+    "vex collects pseudonymous telemetry: config shape (field types and enabled",
+    "features, never collection/field/block names), environment (OS, Node,",
+    "package manager, @vexcms/* versions), one event per `vex dev`/`vex deploy`",
+    "run, and once deployed, from the running admin: one event per server start",
+    "and at most one per editor per day (a one-way hash, never the user).",
+    "No names, emails, IP addresses, file contents, domains, or project names are ever sent.",
     `Docs: ${TELEMETRY_DOCS_URL}`,
-    `Disable with "vex telemetry disable" or by setting ${TELEMETRY_ENV.doNotTrack}=1.`,
+    `Disable the CLI's events with "vex telemetry disable"; disable everything with ${TELEMETRY_ENV.doNotTrack}=1,`,
+    `${TELEMETRY_ENV.disabled}=1, or server: { telemetry: false } in vex.config.server.ts.`,
   ].join("\n");
 }
 

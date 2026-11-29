@@ -5,14 +5,27 @@ import {
   TABLE_SLUG_USERS,
   USER_ROLES,
 } from "~/db/constants"
-import { images, users } from "~/vexcms/collections"
+import {
+  images,
+  posts, // Example: posts
+  users,
+} from "~/vexcms/collections"
 
 /**
  * Access control (RBAC) for the admin panel and every registered collection.
  *
- * `admin` gets unrestricted access. `user` can read and update only their own
- * profile row, cannot reach the admin panel, and can read `images`. Add a
- * resource here whenever you register a new collection in `vex.config.ts`.
+ * Roles (`~/db/constants/auth.ts`):
+ * - `admin` — unrestricted.
+ * - `editor` — admin panel; full control of posts and images.
+ * - `viewer` — admin panel, read-only.
+ * - `user` — every new sign-up. Own profile and `images` read; no admin panel.
+ *   An admin promotes people to `editor`/`viewer` from the Users list.
+ *
+ * Each subject (collection, global, `adminPanel`) takes `true`/`false` or a
+ * per-action map; `"*"` sets the default for whatever isn't named. A check can
+ * also be a constraint (`where`/`withIndex`) or a function returning a
+ * field map, which allows or denies individual fields. Add a resource here
+ * whenever you register a new collection in `vex.config.ts`.
  *
  * `anonRole: user` also covers every unauthenticated public-site request,
  * including the build-time metadata fetch. `images.read` is what lets the
@@ -20,7 +33,9 @@ import { images, users } from "~/vexcms/collections"
  * `src/lib/metadata.ts` resolve uploads through the RBAC-gated
  * `vex/media:getUrl`, so without it anonymous visitors get no images and the
  * page ships no `og:image`. Narrow it with a `constraints` rule if some media
- * must stay private; do not remove it.
+ * must stay private; do not remove it. To render posts on the public site,
+ * give `user` `posts: { "*": false, read: true }` (published posts only;
+ * drafts need `readDrafts`).
  *
  * @see https://docs.vexcms.dev/guides/access-control/
  */
@@ -30,10 +45,66 @@ export const access = defineAccess({
   userRolesField: "roles",
   userCollectionSlug: TABLE_SLUG_USERS,
   orgCollectionSlug: TABLE_SLUG_ORGANIZATIONS,
-  resources: [images, users],
+  resources: [
+    images,
+    users,
+    posts, // Example: posts
+  ],
   permissions: {
     [USER_ROLES.admin]: {
       "*": true,
+    },
+    [USER_ROLES.editor]: {
+      "*": false,
+      adminPanel: {
+        access: true,
+      },
+      images: true,
+      // Example: posts
+      posts: {
+        "*": true,
+        // Field-level rule: editors can change every field except `author`.
+        // Only `update`/`saveDraft` carry it; a create (including Duplicate) may
+        // set `author`, and the `beforeChange` hook fills it in when empty.
+        // A changed value is what gets denied: the admin form sends only edited
+        // fields, but an API call sending `author: []` for an empty author counts
+        // as a change and is rejected.
+        update: () => ({ "*": true, author: false }),
+        saveDraft: () => ({ "*": true, author: false }),
+      },
+      user: {
+        "*": false,
+        // Field-level rule: their own row in full, other users' names only
+        // (enough to show a post's author).
+        read: ({ user, data }) => (data?.email === user.email ? { "*": true } : { "*": false, name: true }),
+        update: {
+          where: ({ user, q }) => q.eq("email", user.email),
+        },
+      },
+    },
+    [USER_ROLES.viewer]: {
+      "*": false,
+      adminPanel: {
+        access: true,
+      },
+      images: {
+        "*": false,
+        read: true,
+      },
+      // Example: posts
+      posts: {
+        "*": false,
+        read: true,
+        readDrafts: true,
+        readViews: true,
+      },
+      user: {
+        "*": false,
+        read: ({ user, data }) => (data?.email === user.email ? { "*": true } : { "*": false, name: true }),
+        update: {
+          where: ({ user, q }) => q.eq("email", user.email),
+        },
+      },
     },
     [USER_ROLES.user]: {
       "*": false,
