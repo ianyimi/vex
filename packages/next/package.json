@@ -91,7 +91,6 @@
   "dependencies": {
     "@vexcms/core": "workspace:*",
     "@vexcms/react": "workspace:*",
-    "@vexcms/telemetry": "workspace:*",
     "lucide-react": "catalog:"
   },
   "devDependencies": {
@@ -103,6 +102,7 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "@vexcms/telemetry": "workspace:*",
     "@vexcms/tsconfig": "workspace:*",
     "@vitest/coverage-v8": "catalog:",
     "convex": "catalog:",
