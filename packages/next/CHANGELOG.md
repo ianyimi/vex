@@ -1,5 +1,52 @@
 # @vexcms/admin-next
 
+## 0.1.0-alpha.43
+
+### Patch Changes
+
+- ba4f320: Bumped `patch` despite being breaking, per the `alpha` pre-release convention.
+
+  **Breaking: `createVexDraftModeRoute` now requires `getRequestAuth` and `config`.** A session alone no
+  longer turns on Draft Mode. The route resolves the caller and requires that they could preview at
+  least one collection or global with live preview configured: `readDrafts` on one with drafts,
+  `read` on one without. A signed-in caller who can't, such as an anonymous demo session, is sent
+  back to the page without `vexLivePreview=1` and Draft Mode stays off, so they can no longer make
+  public pages skip the static cache for an hour. The check is the new `canAccessLivePreview()` in
+  `@vexcms/core`.
+
+  Update `app/api/vex/live-preview/route.ts`:
+
+  ```ts
+  import { createVexDraftModeRoute } from "@vexcms/next/livePreview";
+  import { getToken, getUserOrgForVexApi } from "~/auth/server";
+  import config from "~/vex.config.server";
+
+  export const { GET } = createVexDraftModeRoute({
+    getToken,
+    getRequestAuth: getUserOrgForVexApi,
+    config,
+  });
+  ```
+
+- 7293bf5: `@vexcms/next` no longer lists `@vexcms/telemetry` as a dependency. That package is not
+  published, so installing `@vexcms/next` failed with a 404 from npm. The runtime telemetry
+  code is now bundled into `@vexcms/next` itself.
+- ba4f320: `NextAdminPage` now sends pseudonymous `server-init` and `admin-init` runtime telemetry events
+  (deployment id, Node/framework versions, host kind, and, for `admin-init`, a hashed editor
+  id), scheduled with `after()` so the send survives the response finishing. Disable with
+  `DO_NOT_TRACK=1`, `VEX_TELEMETRY_DISABLED=1`, or `telemetry: false` in `defineServerConfig`.
+  See https://docs.vexcms.dev/guides/telemetry/.
+
+  Requires `next` 15.1.0 or later (the peer range moved from `>=15.0.0`): `after()` became stable in 15.1.
+
+- Updated dependencies [ba4f320]
+- Updated dependencies [ba4f320]
+- Updated dependencies [ba4f320]
+- Updated dependencies [ba4f320]
+- Updated dependencies [ba4f320]
+  - @vexcms/core@0.1.0-alpha.43
+  - @vexcms/react@0.1.0-alpha.43
+
 ## 0.1.0-alpha.42
 
 ### Patch Changes

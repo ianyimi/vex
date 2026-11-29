@@ -1,5 +1,110 @@
 # @vexcms/core
 
+## 0.1.0-alpha.43
+
+### Patch Changes
+
+- ba4f320: **Connection status in the admin top bar.** A pill beside the signed-in user shows the Convex
+  client's connection: Connecting…, Connected, Reconnecting… (after 2 s down) or Offline (after
+  10 s). It is server-rendered and keeps a fixed width, so the bar never shifts. While writes wait on
+  a dropped socket it shows a warning with the count, and a reload or tab close asks for
+  confirmation. Set `admin.connectionStatus: false` to show it only while reconnecting or offline,
+  or replace it through the new `admin.components.connectionStatus` override chain
+  (`SLOT_IDS.shell.connectionStatus`). The state
+  is available as `useVexConnectionStatus()` from `@vexcms/react`.
+
+  **Config errors render a banner instead of crashing.** `loadVexConfigModule({ load })` from
+  `@vexcms/core` loads a config module through a dynamic import and turns anything thrown while it
+  evaluates into a serializable summary. `VexConfigErrorBanner` from `@vexcms/react` renders it. The
+  scaffolded root layout and admin page now load `vex.config.ts` and `vex.config.server.ts` this way,
+  and new `global-error.tsx` and admin `error.tsx` files catch the rest. Development shows the error
+  and its message; production shows only the category and a link to
+  https://docs.vexcms.dev/guides/config-errors/, and logs the full error on the server.
+  `isVexConfigError()` and `summarizeVexConfigError()` are exported for your own error files.
+
+  Existing projects: copy the root `layout.tsx`, `proxy.ts`, admin `page.tsx`, admin `error.tsx` and
+  `global-error.tsx` changes from a fresh scaffold. Without them the pill still appears, but a config
+  error still crashes the route. `proxy.ts` matters most in production, where a proxy that imports
+  `~/vex.config` statically fails every request.
+
+  `defineConfig` now throws `VexConfigError` (was a plain `Error`) for an invalid
+  `admin.livePreview.expiredSessions` and for `schema.autoMigrate`.
+
+- ba4f320: New `server.telemetry` option on `defineServerConfig`: `false` disables telemetry entirely
+  (runtime events and every CLI event sent after the config loads); `{ hideLogs: true }` keeps
+  telemetry on but hides the CLI's two-line per-run reminder. The resolved
+  `VexConfig.telemetry: { enabled, hideLogs }` is always present.
+- ba4f320: Bumped `patch` despite being breaking, per the `alpha` pre-release convention.
+
+  **Breaking: `createVexDraftModeRoute` now requires `getRequestAuth` and `config`.** A session alone no
+  longer turns on Draft Mode. The route resolves the caller and requires that they could preview at
+  least one collection or global with live preview configured: `readDrafts` on one with drafts,
+  `read` on one without. A signed-in caller who can't, such as an anonymous demo session, is sent
+  back to the page without `vexLivePreview=1` and Draft Mode stays off, so they can no longer make
+  public pages skip the static cache for an hour. The check is the new `canAccessLivePreview()` in
+  `@vexcms/core`.
+
+  Update `app/api/vex/live-preview/route.ts`:
+
+  ```ts
+  import { createVexDraftModeRoute } from "@vexcms/next/livePreview";
+  import { getToken, getUserOrgForVexApi } from "~/auth/server";
+  import config from "~/vex.config.server";
+
+  export const { GET } = createVexDraftModeRoute({
+    getToken,
+    getRequestAuth: getUserOrgForVexApi,
+    config,
+  });
+  ```
+
+- ba4f320: **Live preview is hidden from callers who cannot read the document.** Opening an edit view for a
+  collection or global with a `{ server }` preview URL no longer fails with a 500 when the caller
+  lacks `read` on it. The server resolver returns no URL without running, instead of throwing
+  `VexAccessError`. The collection and global edit views check the same `read` permission before
+  offering preview: the button, the panel, and a panel left open in a cookie all stay hidden, and
+  the cookie is reset to closed.
+- ba4f320: **Stale-write guard.** When two editors change the same field, the second save is now rejected
+  instead of silently overwriting the first. The check runs inside the writing mutation, on
+  `saveDraft`, autosave, `publish`, restoring or publishing a history version, `update` and
+  `globals.upsert`. Edits to different fields still merge. A field counts as one unit: two editors
+  changing different blocks of the same `blocks` field conflict, and nothing is lost.
+
+  The collection, global and media edit views send the check and, on a conflict, show a one-line bar
+  under the header (two lines on narrow screens) naming the fields; it pushes the form down rather
+  than covering it. Each name jumps to its field, opening the tab or collapsible it sits in. **Reload their version** takes the
+  current values for those fields and keeps your other unsaved edits. **Overwrite** asks you to
+  confirm, then saves yours on top of theirs, with a spinner until it lands. Autosave pauses until
+  you choose.
+
+  From your own code, pass the optional `base` argument: for each field you change, the
+  `fingerprintValue` of its value when you read it. A stale write throws a `VexError` with
+  `code: "STALE_WRITE"`, `fields` and `documentId`; `readStaleWrite(error)` reads them. The check
+  runs after the permission check, and never covers a field or row the caller can't read. Two
+  writes that store the same value, including two clears of the same field, never conflict.
+  Without `base`, writes are unchecked, as before. See
+  https://docs.vexcms.dev/guides/versioning-and-drafts/#concurrent-edits.
+
+  **Drafts the caller can't read.** `saveDraft` and `publish` now reject with
+  `code: "DRAFT_NOT_READABLE"` when the document has a draft the caller may not read, instead of
+  overwriting or publishing changes they can't see. The edit view offers to discard their changes.
+
+  **`get({ drafts: true })` follows the draft.** On a published document's id it now returns the
+  document's draft (its own `_id`) when one exists and the caller may read drafts, matching
+  `find({ drafts: true })`. An edit view open on the published version shows a new draft as soon
+  as another editor starts one.
+
+  `update` on a deleted document now throws "No document found" instead of failing at the patch.
+
+  **Breaking: return values.** `saveDraft`, `publish`, `update` and `globals.upsert` (the server
+  functions, `vexServerApi`, and the registered `api.vex.*` mutations) now resolve to
+  `{ id, base }` instead of a bare id (`update` returned nothing). `base` holds the fingerprints of
+  what was stored for each field you sent; pass it on your next write of those fields. Replace
+  `const id = await saveDraft(...)` with `const { id } = await saveDraft(...)`.
+
+  `DocumentEditRuntimeState` gains a required `staleWriteGuard`; only code that provides
+  `DocumentEditRuntimeProvider` itself (tests, custom edit views) has to pass one.
+
 ## 0.1.0-alpha.42
 
 ## 0.1.0-alpha.41
