@@ -48,6 +48,8 @@ import {
 } from "../../documents/useUnsavedChangesGuard";
 import { useVexDocQuery, useVexMutation } from "../../hooks";
 import { changedValues } from "../../forms/changedValues";
+import { useStaleWriteGuard } from "../../documents/useStaleWriteGuard";
+import { StaleWriteBanner } from "../../documents/StaleWriteBanner";
 import { applyVexFieldErrors } from "../../utils/errors";
 import { useVexConfig } from "../../config/VexConfigContext";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "../../ui/resizable";
@@ -298,11 +300,17 @@ function CollectionEditForm(
       if (isVersioned) {
         const changes = resolveNullableSaveValues({ values: changedValues(form), fields: collection.fields });
         try {
-          const draftId = await saveDraftMutation({
-            collection: collection.slug,
-            id: activeDocumentId,
-            data: changes,
-            ...restoredFrom,
+          const { id: draftId } = await staleWriteGuard.runWrite({
+            changes,
+            write: (base) =>
+              saveDraftMutation({
+                collection: collection.slug,
+                id: activeDocumentId,
+                data: changes,
+                ...restoredFrom,
+                base,
+              }),
+            retry: () => form.handleSubmit(),
           });
           setActiveDocumentId(draftId as VexDocument["_id"]);
           setViewedVersion(null);
@@ -316,10 +324,16 @@ function CollectionEditForm(
       const changes = resolveNullableSaveValues({ values: changedValues(form), fields: collection.fields });
       if (Object.keys(changes).length === 0) return;
       try {
-        await plainUpdateMutation.mutateAsync({
-          id: currentDocument._id,
-          collection: collection.slug,
-          data: changes,
+        await staleWriteGuard.runWrite({
+          changes,
+          write: (base) =>
+            plainUpdateMutation.mutateAsync({
+              id: currentDocument._id,
+              collection: collection.slug,
+              data: changes,
+              base,
+            }),
+          retry: () => form.handleSubmit(),
         });
       } catch (error) {
         applyVexFieldErrors(form, error);
@@ -351,6 +365,13 @@ function CollectionEditForm(
   });
 
   const resetWhenSaved = useResetWhenSaved({ form, document: currentDocument, fields: collection.fields });
+  const staleWriteGuard = useStaleWriteGuard({
+    form,
+    document: currentDocument,
+    fieldKeys: readableFieldKeys,
+    isViewingVersion: viewedVersion !== null,
+    onLeaveVersion: () => setViewedVersion(null),
+  });
 
   const isVersioned = collection.versions.drafts;
   const editAction = isVersioned ? DRAFT_ACTIONS.saveDraft : CRUD_ACTIONS.update;
@@ -383,17 +404,22 @@ function CollectionEditForm(
   const { hasUnsavedChanges: autosaveHasUnsavedChanges } = useAutosave({
     values: resolveNullableSaveValues({ values: changedValues(form), fields: collection.fields }),
     onSave: async (changes) => {
-      const draftId = await saveDraftMutation({
-        collection: collection.slug,
-        id: activeDocumentId,
-        data: changes,
-        ...restoredFrom,
+      const { id: draftId } = await staleWriteGuard.runWrite({
+        changes,
+        write: (base) =>
+          saveDraftMutation({
+            collection: collection.slug,
+            id: activeDocumentId,
+            data: changes,
+            ...restoredFrom,
+            base,
+          }),
       });
-      setActiveDocumentId(draftId);
+      setActiveDocumentId(draftId as VexDocument["_id"]);
       setViewedVersion(null);
       resetWhenSaved(changes);
     },
-    enabled: autosaveEnabled,
+    enabled: autosaveEnabled && staleWriteGuard.conflict === null,
   });
 
   const {
@@ -407,12 +433,19 @@ function CollectionEditForm(
   });
 
   const isMobile = useIsMobile();
-  const livePreview = resolveLivePreviewSettings({
-    config: config.admin.livePreview,
-    kind: "collection",
-    slug: collection.slug,
-    admin: collection.admin.livePreview,
+  const canPreview = usePermission({
+    resource: collection.slug,
+    action: CRUD_ACTIONS.read,
+    data: currentDocument,
   });
+  const livePreview = canPreview
+    ? resolveLivePreviewSettings({
+        config: config.admin.livePreview,
+        kind: "collection",
+        slug: collection.slug,
+        admin: collection.admin.livePreview,
+      })
+    : undefined;
   const previewPanel = useLivePreviewPanelState({
     basePath: config.basePath,
     slug: collection.slug,
@@ -562,6 +595,7 @@ function CollectionEditForm(
             onViewVersion: setViewedVersion,
             onDocumentIdChange: (id) => setActiveDocumentId(id as VexDocument["_id"]),
             onSaved: resetWhenSaved,
+            staleWriteGuard,
             livePreview: livePreview && {
               isOpen: previewPanel.isOpen,
               toggle: previewPanel.toggle,
@@ -693,6 +727,7 @@ function CollectionEditForm(
                 />
               </div>
             </div>
+            <StaleWriteBanner guard={staleWriteGuard} fields={collection.fields} className="-mx-6 border-b" />
             {isSplit ? (
               <div ref={splitRef} className="-mr-6 flex min-h-0 flex-1">
                 <ResizablePanelGroup

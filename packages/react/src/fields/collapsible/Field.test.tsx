@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useForm } from "@tanstack/react-form";
 import { collapsible, defineCollection, defineConfig, text } from "@vexcms/core";
 import { VexConfigProvider } from "../../config/VexConfigContext";
 import { AppForm, type AnyFormApi } from "../../forms";
 import { FormCollapsible } from "./Field";
+import { useRevealField } from "../../forms/AppForm";
 
 const testConfig = defineConfig();
 
@@ -123,5 +124,38 @@ describe("FormCollapsible", () => {
     });
     renderHarness({ field, defaultValues: { enabled: false, secret: "" } });
     expect(screen.queryByText("Details")).not.toBeInTheDocument();
+  });
+
+  it("opens when a field inside it is revealed, then focuses that field", async () => {
+    const field = collapsible({
+      label: "Details",
+      fields: { title: text({ label: "Title" }) },
+      admin: { defaultCollapsed: true },
+    });
+    function RevealTitle() {
+      const reveal = useRevealField();
+      return (
+        <button type="button" onClick={() => reveal("title")}>
+          Jump to title
+        </button>
+      );
+    }
+    function Harness() {
+      const form = useForm({ defaultValues: { title: "" } });
+      return (
+        <VexConfigProvider config={testConfig}>
+          <AppForm form={form}>
+            <RevealTitle />
+            <FormCollapsible field={field} fieldKey="section" context={{ collection: baseCollection }} />
+          </AppForm>
+        </VexConfigProvider>
+      );
+    }
+    render(<Harness />);
+    expect(screen.queryByLabelText("Title")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Jump to title" }));
+
+    await waitFor(() => expect(screen.getByLabelText("Title")).toHaveFocus());
   });
 });

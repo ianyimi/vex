@@ -350,12 +350,12 @@ someone else has changed. Three pieces:
 2. **Review-before-save banner.** While any field is conflicted, show a document-level
    banner and block **Save** until each one is resolved. Resolution is per field, so the
    banner needs a count and ideally jump-to-field.
-3. **Optimistic-concurrency guard**, to close the window the UI cannot: two editors
-   resolving simultaneously still ends in last-write-wins. A compare-and-swap is
-   feasible for collections, which already carry an auto-maintained `updatedAt`
-   (`defineCollection` injects it, `create`/`update` stamp it), and would need a new
-   field for globals, which deliberately have none (`upsert.server.ts` docstring).
-   Rejecting a stale write turns the race into a retry the banner can drive.
+3. **Optimistic-concurrency guard** — **shipped** (spec `2026-11-27-stale-write-guard`), as
+   per-field base fingerprints rather than an `updatedAt` compare-and-swap: every write path
+   takes an optional `base` (field key → `fingerprintValue`) and rejects a changed key whose
+   stored value moved past it, inside the writing mutation; the edit views send it and show a
+   Reload / Overwrite banner. Pieces 1 and 2 build on it; the banner is document-level and names
+   the fields, so piece 2's "count and jump-to-field" is what remains of it.
 
 **Why.** Without this, two editors saving the same field at nearly the same time
 silently overwrite each other with no signal to either.
@@ -2154,3 +2154,62 @@ public demo.
 
 **Detail.** Local clone `~/Documents/Projects/vex-examples`; private GitHub repo
 `vexcms/examples`; spec `.agent/docs/specs/2026-11-09-golden-use-cases/`.
+
+---
+
+## Convex in a separate workspace package
+
+**What.** Run `vex dev` / `vex deploy` / `vex doctor` for a monorepo where the Next.js app and
+its Convex functions live in different packages (e.g. `apps/web` + `packages/backend/convex`),
+a common Convex monorepo template layout.
+
+**Why.** Existing Convex monorepos can't adopt VexCMS without moving `convex/` into the app
+package. The add-to-existing-app guide documents the layout as unsupported, and `vex doctor`'s
+`convex-folder` check fails it.
+
+**Lift.** Unassessed, at least medium. The CLI hardcodes `convex/schema.ts`,
+`convex/vex.schema.ts` and `convex/tsconfig.json` under cwd (`generateSchema.ts`,
+`loadConfig.ts`, `dev.ts`). `convex dev` has to run from the backend package while
+`vex.config.ts` sits in the app. The template's cross imports (`~/vex.config.server` from
+`convex/vex.ts`, `@convex/auth/schema` from `vex.config.ts`) cross package boundaries in both
+directions, so path aliases and `types.outputPath` need a two-root model. `vex init` would need
+the same.
+
+**Blockers.** None technical. It needs a config surface (e.g. a `convexDir` option, or reading
+`convex.json#functions`) and a decision on which package owns `vex.config.ts`.
+
+**Why deferred.** INIT (2026-11-28) scoped 0.1.0 to same-package layouts, which includes
+`create-vexcms --monorepo` (developer, 2026-11-28).
+
+**Detail.** Spec `.agent/docs/specs/2026-11-28-init-existing-app/` (Design Decision 12).
+
+---
+
+## Re-export the Convex token bridge from `@vexcms/better-auth` (if time before launch)
+
+**What.** Re-export the five `@convex-dev/better-auth` pieces every VexCMS app imports directly
+(`/auth-config` `getAuthConfigProvider`, `/plugins` `convex()`, `/client/plugins`
+`convexClient()`, `/nextjs` `convexBetterAuthNextJs`, `/react` `ConvexBetterAuthProvider`) from
+matching subpaths of `@vexcms/better-auth`, with `@convex-dev/better-auth` as a pinned dependency
+instead of something each app installs itself.
+
+**Why.** Apps would get one auth import surface and a token-bridge version VexCMS pins and tests
+against the adapter. If VexCMS owns `/nextjs`, it could also ship the `x-forwarded-host` fix that
+`patches/@convex-dev__better-auth@0.13.0.patch` applies only inside this monorepo (scaffolds and
+adopters get the unpatched package today).
+
+**Lift.** Small to medium. One subpath per runtime (Convex, Better Auth server, browser, Next.js
+server, React with `"use client"` kept); the template, both auth guides and the custom-adapter page
+switch imports; the docs embed picks the template change up automatically. Decide whether
+`/nextjs` belongs in `@vexcms/next` instead (`@vexcms/better-auth` is framework-neutral).
+Not `@vexcms/auth`: that name implies any provider.
+
+**Blockers.** None. Open question to test first: whether the patch matters for app-schema projects
+at all, since nothing in VexCMS's `convex/http.ts` reads the `x-better-auth-forwarded-*` headers the
+patch sets (they are for the component's `registerRoutes`).
+
+**Why deferred.** Developer, 2026-11-28: do it if there's time in the launch window, otherwise after
+0.1.0. Not needed for INIT; the component vs. app-schema storage difference doesn't block it.
+
+**Detail.** Template imports: `convex/auth.config.ts`, `convex/auth/plugins/index.ts`,
+`src/auth/client.tsx`, `src/auth/server.ts`, `src/components/providers/convex.tsx`.

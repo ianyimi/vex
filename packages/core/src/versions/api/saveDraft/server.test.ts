@@ -38,7 +38,7 @@ describe("saveDraft (server)", () => {
         vex_status: "published",
       });
 
-      const returnedId = await saveDraft({
+      const { id: returnedId } = await saveDraft({
         ctx,
         config: fixtureConfig,
         collection: "posts",
@@ -138,7 +138,7 @@ describe("saveDraft (server)", () => {
         updatedAt: resolvedNs,
       });
 
-      const firstDraftId = await saveDraft({
+      const { id: firstDraftId } = await saveDraft({
         ctx,
         config: fixtureConfig,
         collection: "posts",
@@ -177,14 +177,14 @@ describe("saveDraft (server)", () => {
         vex_status: "published",
       });
 
-      const firstId = await saveDraft({
+      const { id: firstId } = await saveDraft({
         ctx,
         config: fixtureConfig,
         collection: "posts",
         id: publishedId,
         data: { title: "Edit one" },
       });
-      const secondId = await saveDraft({
+      const { id: secondId } = await saveDraft({
         ctx,
         config: fixtureConfig,
         collection: "posts",
@@ -218,14 +218,14 @@ describe("saveDraft (server)", () => {
       // Written before `versions.drafts` was enabled: no `vex_status` at all.
       const legacyId = await ctx.db.insert("posts", { title: "Legacy", slug: "legacy" });
 
-      const firstId = await saveDraft({
+      const { id: firstId } = await saveDraft({
         ctx,
         config: fixtureConfig,
         collection: "posts",
         id: legacyId,
         data: { title: "Edit one" },
       });
-      const secondId = await saveDraft({
+      const { id: secondId } = await saveDraft({
         ctx,
         config: fixtureConfig,
         collection: "posts",
@@ -253,7 +253,7 @@ describe("saveDraft (server)", () => {
         vex_status: "draft",
       });
 
-      const returnedId = await saveDraft({
+      const { id: returnedId } = await saveDraft({
         ctx,
         config: fixtureConfig,
         collection: "posts",
@@ -306,7 +306,7 @@ describe("saveDraft (server)", () => {
         vex_status: "published",
       });
 
-      const draftId = await saveDraft({
+      const { id: draftId } = await saveDraft({
         ctx,
         config: guardedConfig,
         collection: "posts",
@@ -346,7 +346,7 @@ describe("saveDraft (server)", () => {
         vex_status: "published",
       });
 
-      const draftId = await saveDraft({
+      const { id: draftId } = await saveDraft({
         ctx,
         config: fixtureConfig,
         collection: "posts",
@@ -396,7 +396,7 @@ describe("saveDraft (server)", () => {
       });
 
       // Caller holds the published id — published row already loaded.
-      const draftId = await saveDraft({
+      const { id: draftId } = await saveDraft({
         ctx,
         config: fixtureConfig,
         collection: "posts",
@@ -464,7 +464,7 @@ describe("saveDraft (server)", () => {
         vex_status: "published",
       });
 
-      const draftId = await saveDraft({
+      const { id: draftId } = await saveDraft({
         ctx,
         config: requiredSlugConfig,
         collection: "posts",
@@ -487,7 +487,7 @@ describe("saveDraft (server)", () => {
         slug: "s",
         vex_status: "published",
       });
-      const draftId = await saveDraft({
+      const { id: draftId } = await saveDraft({
         ctx,
         config: fixtureConfig,
         collection: "posts",
@@ -573,7 +573,7 @@ describe("saveDraft (server) — commitTs on-policy", () => {
         slug: "original",
         vex_status: "published",
       });
-      const draftId = await saveDraft({
+      const { id: draftId } = await saveDraft({
         ctx,
         config,
         collection: "posts",
@@ -611,7 +611,7 @@ const globalFixtureConfig = { collections: [], globals: [versionedBanner] } as u
 describe("saveDraft (server) — global target", () => {
   test("a global with no rows at all gets a draft-only row", async () => {
     const t = convexTest(schema, modules);
-    const draftId = await t.run((ctx) =>
+    const { id: draftId } = await t.run((ctx) =>
       saveDraft({
         ctx,
         config: globalFixtureConfig,
@@ -644,7 +644,7 @@ describe("saveDraft (server) — global target", () => {
       }),
     );
 
-    const draftId = await t.run((ctx) =>
+    const { id: draftId } = await t.run((ctx) =>
       saveDraft({
         ctx,
         config: globalFixtureConfig,
@@ -673,10 +673,10 @@ describe("saveDraft (server) — global target", () => {
 
   test("repeated saves reuse the one draft row — bootstrap fires exactly once", async () => {
     const t = convexTest(schema, modules);
-    const firstDraftId = await t.run((ctx) =>
+    const { id: firstDraftId } = await t.run((ctx) =>
       saveDraft({ ctx, config: globalFixtureConfig, global: "banner", data: { message: "First" } }),
     );
-    const secondDraftId = await t.run((ctx) =>
+    const { id: secondDraftId } = await t.run((ctx) =>
       saveDraft({ ctx, config: globalFixtureConfig, global: "banner", data: { message: "Second" } }),
     );
 
@@ -724,7 +724,7 @@ describe("saveDraft (server) — global target", () => {
         vex_status: "published",
       }),
     );
-    const draftId = await t.run((ctx) =>
+    const { id: draftId } = await t.run((ctx) =>
       saveDraft({ ctx, config: globalFixtureConfig, global: "banner", data: { message: "Edited" } }),
     );
 

@@ -57,7 +57,9 @@ const schema = defineSchema({
     expiresAt: v.number(),
     createdAt: v.number(),
     updatedAt: v.number(),
-  }).index("by_identifier", ["identifier"]),
+  })
+    .index("by_identifier", ["identifier"])
+    .index("by_expiresAt", ["expiresAt"]),
 
   apikey: defineTable({
     key: v.string(),

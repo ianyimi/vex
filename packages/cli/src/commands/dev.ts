@@ -2,7 +2,7 @@
 import { performance } from "node:perf_hooks";
 import { resolve } from "node:path";
 
-import { classifyTelemetryError, recordTelemetryEvent, TELEMETRY_DEV_TIMEOUT_MS } from "@vexcms/telemetry";
+import { classifyTelemetryError, recordTelemetryEvent, resolveConvexDeploymentName, TELEMETRY_DEV_TIMEOUT_MS } from "@vexcms/telemetry";
 import { anonymizeConfig } from "@vexcms/telemetry/config";
 
 import { generateAndWrite, getOutputPath } from "../lib/generateSchema.js";
@@ -14,8 +14,10 @@ import {
   waitForDeploy,
 } from "../lib/convexProcess.js";
 import { loadConfig, patchConvexTsconfig } from "../lib/loadConfig.js";
+import { runDoctor } from "../lib/doctor/runDoctor.js";
 import { logger } from "../lib/logger.js";
 import { isServerConfigPath, resolveConfigPath } from "../lib/resolveConfigPath.js";
+import { resolveConvexUrl } from "../lib/resolveConvexUrl.js";
 import { traceImports } from "../lib/traceImports.js";
 import { createWatcher } from "../lib/watcher.js";
 
@@ -43,6 +45,8 @@ export interface DevOptions {
 export async function devCommand(options: DevOptions = {}) {
   const cwd = options.cwd ? resolve(process.cwd(), options.cwd) : process.cwd();
   const convexArgs = options.convexArgs ?? [];
+  const convexUrl = resolveConvexUrl(cwd);
+  const deploymentName = convexUrl ? resolveConvexDeploymentName({ convexUrl }) : undefined;
   const interimPush = (pushCwd: string) =>
     waitForDeploy({ cwd: pushCwd, convexArgs: stripConvexFlags({ convexArgs, flags: DEV_FINAL_ONLY_FLAGS }) });
   let configPath: string;
@@ -52,6 +56,8 @@ export async function devCommand(options: DevOptions = {}) {
     await recordTelemetryEvent({
       event: "dev",
       projectDir: cwd,
+      projectSecretMode: "ensure",
+      deploymentName,
       outcome: { status: "failed", stage: "resolveConfig", errorCode: classifyTelemetryError({ error }) },
     });
     throw error;
@@ -63,6 +69,7 @@ export async function devCommand(options: DevOptions = {}) {
     process.exit(1);
   }
   logger.info(`Config found: ${configPath}`);
+  await warnFailedSetupChecks(cwd);
 
   // Initial generation
   const configLoadStart = performance.now();
@@ -73,6 +80,8 @@ export async function devCommand(options: DevOptions = {}) {
     await recordTelemetryEvent({
       event: "dev",
       projectDir: cwd,
+      projectSecretMode: "ensure",
+      deploymentName,
       outcome: { status: "failed", stage: "loadConfig", errorCode: classifyTelemetryError({ error }) },
     });
     throw error;
@@ -88,6 +97,9 @@ export async function devCommand(options: DevOptions = {}) {
     await recordTelemetryEvent({
       event: "dev",
       projectDir: cwd,
+      projectSecretMode: "ensure",
+      deploymentName,
+      isConfigDisabled: config.telemetry.enabled === false,
       outcome: { status: "failed", stage: "generateSchema", errorCode: classifyTelemetryError({ error }) },
       hideRunNotice: config.telemetry.hideLogs,
     });
@@ -118,7 +130,11 @@ export async function devCommand(options: DevOptions = {}) {
       await recordTelemetryEvent({
         event: "dev",
         projectDir: cwd,
-        config: () => anonymizeConfig({ config }),
+        projectSecretMode: "ensure",
+        deploymentName,
+        isConfigDisabled: config.telemetry.enabled === false,
+        config: ({ projectSecret }) =>
+          anonymizeConfig({ config, ids: projectSecret ? { kind: "hashed", projectSecret } : { kind: "positional" } }),
         timings: { configLoadMs, schemaGenMs, schemaChanged: result.written },
         outcome: { status: "ok" },
         hideRunNotice: config.telemetry.hideLogs,
@@ -128,7 +144,11 @@ export async function devCommand(options: DevOptions = {}) {
     await recordTelemetryEvent({
       event: "dev",
       projectDir: cwd,
-      config: () => anonymizeConfig({ config }),
+      projectSecretMode: "ensure",
+      deploymentName,
+      isConfigDisabled: config.telemetry.enabled === false,
+      config: ({ projectSecret }) =>
+        anonymizeConfig({ config, ids: projectSecret ? { kind: "hashed", projectSecret } : { kind: "positional" } }),
       timings: { configLoadMs, schemaGenMs, schemaChanged: result.written },
       outcome: { status: "ok" },
       timeoutMs: TELEMETRY_DEV_TIMEOUT_MS,
@@ -138,7 +158,8 @@ export async function devCommand(options: DevOptions = {}) {
   }
 
   // Patch convex/tsconfig.json BEFORE starting Convex dev.
-  patchConvexTsconfig(cwd);
+  const patchTsconfig = () => patchConvexTsconfig({ cwd, typesOutputPath: config.types.outputPath });
+  patchTsconfig();
 
   // Watch convex/tsconfig.json for changes — if Convex overwrites it
   // during project provisioning, patch it back immediately.
@@ -150,7 +171,7 @@ export async function devCommand(options: DevOptions = {}) {
     ? watchFs(convexTsconfigPath, () => {
         if (patchDebounce) clearTimeout(patchDebounce);
         patchDebounce = setTimeout(() => {
-          patchConvexTsconfig(cwd);
+          patchTsconfig();
         }, 100);
       })
     : null;
@@ -172,7 +193,11 @@ export async function devCommand(options: DevOptions = {}) {
       void recordTelemetryEvent({
         event: "dev",
         projectDir: cwd,
-        config: () => anonymizeConfig({ config }),
+        projectSecretMode: "ensure",
+        deploymentName,
+        isConfigDisabled: config.telemetry.enabled === false,
+        config: ({ projectSecret }) =>
+          anonymizeConfig({ config, ids: projectSecret ? { kind: "hashed", projectSecret } : { kind: "positional" } }),
         timings: { configLoadMs, schemaGenMs, schemaChanged: result.written },
         outcome: { status: "ok" },
         timeoutMs: TELEMETRY_DEV_TIMEOUT_MS,
@@ -181,13 +206,13 @@ export async function devCommand(options: DevOptions = {}) {
 
       if (!deployed) {
         // Patch one more time in case the watcher missed it
-        patchConvexTsconfig(cwd);
+        patchTsconfig();
         return;
       }
     })
     .catch(() => {
       tsconfigWatcher?.close();
-      patchConvexTsconfig(cwd);
+      patchTsconfig();
     });
 
   // Trace the import tree
@@ -260,4 +285,21 @@ export async function devCommand(options: DevOptions = {}) {
 
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
+}
+
+/**
+ * Run the doctor's offline checks and, when a required one fails, print one line pointing at
+ * `vex doctor`. Silent when everything passes; never throws.
+ * @param cwd - Project directory.
+ */
+async function warnFailedSetupChecks(cwd: string): Promise<void> {
+  try {
+    const report = await runDoctor({ cwd, includeNetwork: false });
+    const failed = report.checks.filter((check) => check.tier === "required" && check.status === "fail").length;
+    if (failed > 0) {
+      logger.warn(`${failed} setup ${failed === 1 ? "check" : "checks"} failed — run \`vex doctor\` for details`);
+    }
+  } catch {
+    return;
+  }
 }

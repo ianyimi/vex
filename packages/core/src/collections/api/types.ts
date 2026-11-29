@@ -18,6 +18,7 @@ import type {
 import type { VexWhereNodeOf } from "../../access/queryConstraintTypes";
 import type { VexViewConfig } from "../types";
 import type { VexVersionStatus } from "../../versions/constants";
+import type { VexWriteBase } from "../../db/staleWrite";
 
 // ── Generic args base types ─────────────────────────────────────────────────
 //
@@ -576,6 +577,8 @@ export interface VexUpdateArgs {
   collection: string;
   id: string;
   data: Record<string, unknown>;
+  /** Fingerprints of the values this edit started from; omit to skip the stale-write check. */
+  base?: VexWriteBase;
 }
 
 /** Args for `api.vex.remove`. */

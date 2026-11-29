@@ -64,4 +64,15 @@ describe("parseCliArgs", () => {
     expect(telemetry.json).toBe(true);
     expect(telemetry.convexArgs).toEqual([]);
   });
+
+  it("owns --json and --cwd on doctor", () => {
+    expect(parseCliArgs(["doctor", "--json", "--cwd", "apps/web"])).toEqual({
+      command: "doctor",
+      once: false,
+      json: true,
+      cwd: "apps/web",
+      telemetryAction: undefined,
+      convexArgs: [],
+    });
+  });
 });

@@ -1,6 +1,15 @@
 export const USER_ROLES = {
+  /** Unrestricted. The first account to sign up is promoted to this (`convex/vex/firstUser.ts`). */
   admin: "admin",
+  /**
+   * Every new sign-up and every signed-out visitor (`access.anonRole`). Own
+   * profile and public media only; no admin panel. Promote people from here.
+   */
   user: "user",
+  /** Admin panel; creates, edits and publishes content. Assigned by an admin. */
+  editor: "editor",
+  /** Admin panel, read-only. Assigned by an admin. */
+  viewer: "viewer",
 } as const
 export type UserRole = (typeof USER_ROLES)[keyof typeof USER_ROLES]
 

@@ -91,6 +91,7 @@
   "dependencies": {
     "@vexcms/core": "workspace:*",
     "@vexcms/react": "workspace:*",
+    "@vexcms/telemetry": "workspace:*",
     "lucide-react": "catalog:"
   },
   "devDependencies": {

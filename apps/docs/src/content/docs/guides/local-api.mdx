@@ -152,6 +152,11 @@ hand. Crossing from one collection into a populated target's OWN relationships c
 level; descending through a `blocks()`/`array()`/`group()` boundary within the SAME
 collection costs nothing.
 
+On a versioned collection, `get({ …, drafts: true })` on a published document's id returns
+its draft (with the draft's own `_id`) whenever a draft exists and the caller may read
+drafts, the same way `find({ drafts: true })` lists the draft in the published row's place.
+A caller without `readDrafts` gets the published row.
+
 ## Full-text search: `search`
 
 ```ts
@@ -211,6 +216,11 @@ validate the shape against your Convex schema at build time, not at the network 
 `update`'s `data` is a partial patch: only the keys you pass are written; everything else on
 the document is left alone. `remove` accepts one or many ids in the same call — pass a
 single-element array for one document, or a longer array for a bulk delete.
+
+`update` resolves to `{ id, base }`, and so do `globals.upsert`, `saveDraft` and `publish`.
+Each also takes an optional `base`, which rejects the write when another write has
+changed one of your fields since you read it. See
+[Concurrent edits](/guides/versioning-and-drafts/#concurrent-edits).
 
 A top-level `null` in `data` is an explicit unset signal, not a stored value, for a plain
 (non-nullable) field: sending `null` for an optional field removes its key entirely, the same

@@ -20,6 +20,10 @@ import { useVisibleFields } from "../fields/useVisibleFields";
 import { useFieldPermissions, usePermission } from "../access";
 import { useVexDocQuery, useVexMutation } from "../hooks";
 import { changedValues } from "../forms/changedValues";
+import { useStaleWriteGuard } from "../documents/useStaleWriteGuard";
+import { StaleWriteBanner } from "../documents/StaleWriteBanner";
+import { applyVexFieldErrors } from "../utils/errors";
+import { useResetWhenSaved } from "../versions/useResetWhenSaved";
 import { useVexConfig } from "../config/VexConfigContext";
 
 /**
@@ -169,12 +173,23 @@ function MediaCollectionEditForm(props: {
     onSubmit: async () => {
       const changes = resolveNullableSaveValues({ values: changedValues(form), fields: collection.fields });
       if (Object.keys(changes).length === 0) return;
-      await mutateAsync({
-        id: currentDocument._id,
-        collection: collection.slug,
-        data: changes,
-      });
-      form.reset();
+      try {
+        await staleWriteGuard.runWrite({
+          changes,
+          write: (base) =>
+            mutateAsync({
+              id: currentDocument._id,
+              collection: collection.slug,
+              data: changes,
+              base,
+            }),
+          retry: () => form.handleSubmit(),
+        });
+      } catch (error) {
+        applyVexFieldErrors(form, error);
+        throw error;
+      }
+      resetWhenSaved(changes);
     },
   });
 
@@ -183,6 +198,13 @@ function MediaCollectionEditForm(props: {
     document: currentDocument,
     fields: collection.fields,
     fieldKeys: readableFieldKeys,
+  });
+  const resetWhenSaved = useResetWhenSaved({ form, document: currentDocument, fields: collection.fields });
+  const staleWriteGuard = useStaleWriteGuard({
+    form,
+    document: currentDocument,
+    fieldKeys: readableFieldKeys,
+    isViewingVersion: false,
   });
 
   const canEdit = usePermission({
@@ -229,6 +251,11 @@ function MediaCollectionEditForm(props: {
               </Button>
             </div>
           )}
+        />
+        <StaleWriteBanner
+          guard={staleWriteGuard}
+          fields={collection.fields}
+          className="basis-full rounded-md border px-3"
         />
       </div>
       <div className="space-y-4">

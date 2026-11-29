@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defineAccess, defineGlobal, text, type GlobalConfig } from "@vexcms/core";
+import { defineAccess, defineGlobal, fingerprintValue, text, type GlobalConfig } from "@vexcms/core";
 import { ConvexError } from "convex/values";
 import type * as ConvexReactQuery from "@convex-dev/react-query";
 import type * as Documents from "../documents";
@@ -36,7 +36,7 @@ describe("GlobalEditView — diff submit", () => {
   const t = convexTest(schema, testModules);
 
   beforeEach(() => {
-    convexMutationMock.mockReset().mockResolvedValue("settings");
+    convexMutationMock.mockReset().mockResolvedValue({ id: "settings", base: {} });
   });
 
   it("submits only the changed field once the global has been saved before", async () => {
@@ -198,7 +198,7 @@ describe("GlobalEditView — draft toolbar", () => {
   const t = convexTest(schema, testModules);
 
   beforeEach(() => {
-    convexMutationMock.mockReset().mockResolvedValue("g1");
+    convexMutationMock.mockReset().mockResolvedValue({ id: "g1", base: {} });
   });
 
   it("shows Save Draft and a StatusBadge for a versioned global with a saved row", async () => {
@@ -252,6 +252,7 @@ describe("GlobalEditView — draft toolbar", () => {
     expect(convexMutationMock.mock.calls[0]?.[0]).toEqual({
       global: versionedGlobal.slug,
       data: { siteName: "draft name" },
+      base: { siteName: fingerprintValue("x") },
     });
   });
 
@@ -329,7 +330,7 @@ describe("GlobalEditView — draft toolbar", () => {
   });
 
   it("swaps Unpublish out for an enabled Publish once a published global is edited, sending the edit as data in one mutation call", async () => {
-    convexMutationMock.mockReset().mockResolvedValue("g1");
+    convexMutationMock.mockReset().mockResolvedValue({ id: "g1", base: {} });
     const stored = {
       _creationTime: 1,
       _id: "g1",
@@ -356,11 +357,12 @@ describe("GlobalEditView — draft toolbar", () => {
     expect(convexMutationMock.mock.calls[0]?.[0]).toEqual({
       global: versionedGlobal.slug,
       data: { siteName: "new name" },
+      base: { siteName: fingerprintValue("x") },
     });
   });
 
   it("calls versions.publish with an empty data object when Publish is clicked with no unsaved changes", async () => {
-    convexMutationMock.mockReset().mockResolvedValue("g1");
+    convexMutationMock.mockReset().mockResolvedValue({ id: "g1", base: {} });
     const draft = { _creationTime: 1, _id: "g1", siteName: "x", tagline: "y", vex_status: "draft" };
     const utils = renderView(
       createElement(GlobalEditView, { global: versionedGlobal.slug, initialData: draft as never }),
@@ -370,11 +372,11 @@ describe("GlobalEditView — draft toolbar", () => {
     fireEvent.click(utils.getByRole("button", { name: "Publish" }));
 
     await waitFor(() => expect(convexMutationMock).toHaveBeenCalledTimes(1));
-    expect(convexMutationMock.mock.calls[0]?.[0]).toEqual({ global: versionedGlobal.slug, data: {} });
+    expect(convexMutationMock.mock.calls[0]?.[0]).toEqual({ global: versionedGlobal.slug, data: {}, base: {} });
   });
 
   it("sends a pending edit as publish data in a single mutation call when the form has unsaved changes", async () => {
-    convexMutationMock.mockReset().mockResolvedValue("g1");
+    convexMutationMock.mockReset().mockResolvedValue({ id: "g1", base: {} });
     const draft = { _creationTime: 1, _id: "g1", siteName: "x", tagline: "y", vex_status: "draft" };
     const utils = renderView(
       createElement(GlobalEditView, { global: versionedGlobal.slug, initialData: draft as never }),
@@ -390,6 +392,7 @@ describe("GlobalEditView — draft toolbar", () => {
     expect(convexMutationMock.mock.calls[0]?.[0]).toEqual({
       global: versionedGlobal.slug,
       data: { siteName: "new name" },
+      base: { siteName: fingerprintValue("x") },
     });
   });
 

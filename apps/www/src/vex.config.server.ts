@@ -21,6 +21,7 @@ const config = defineServerConfig({
     storage: {
       adapters: [convexFileStorage()],
     },
+    telemetry: false,
   },
 })
 

@@ -871,8 +871,8 @@ file headings below — resolve under `packages/create-vexcms/templates/base-nex
 | `apps/test/src/vex.config.ts` | `src/vex.config.ts` | full rewrite — see below |
 | `apps/test/src/lib/utils.ts` | `src/lib/utils.ts` | verbatim |
 | `apps/test/src/db/constants/index.ts` | `src/db/constants/index.ts` | full rewrite — see below |
-| `apps/test/src/db/constants/auth.ts` | `src/db/constants/auth.ts` | full rewrite — see below |
-| `apps/test/src/auth/access.ts` | `src/auth/access.ts` | full rewrite — see below |
+| `apps/test/src/db/constants/auth.ts` | `src/db/constants/auth.ts` | full rewrite — see below. Roles `admin`/`user`/`editor`/`viewer` (2026-11-27); `viewer` is mirrored into apps/test, whose `editor` predates the template's and keeps its own matrix |
+| `apps/test/src/auth/access.ts` | `src/auth/access.ts` | full rewrite — see below. Template-authored `editor`/`viewer` blocks and `posts` resource (2026-11-27, spec `2026-11-27-template-posts-example`); apps/test carries the same `viewer` block |
 | `apps/test/src/auth/hasPermission.ts` | `src/auth/hasPermission.ts` | verbatim |
 | `apps/test/src/auth/server.ts` | `src/auth/server.ts` | verbatim |
 | `apps/test/src/auth/serverUtils.ts` | `src/auth/serverUtils.ts` | verbatim |
@@ -889,7 +889,9 @@ file headings below — resolve under `packages/create-vexcms/templates/base-nex
 | `apps/test/src/components/ui/{input,accordion,badge,textarea,dropdown-menu,separator,select,input-group,field,dialog,combobox,card,button,alert-dialog,label}.tsx` | `src/components/ui/*.tsx` | verbatim, zero delta — stock shadcn output |
 | `apps/test/src/vexcms/collections/users.ts` | `src/vexcms/collections/users.ts` | drop the `newUserFieldTest` field — see below |
 | `apps/test/src/vexcms/collections/images.ts` | `src/vexcms/collections/images.ts` | verbatim |
-| n/a (apps/test's is a marketing barrel) | `src/vexcms/collections/index.ts` | new 2-line barrel — see below |
+| n/a — template-authored | `src/vexcms/collections/posts.ts` | example collection, NOT translated from apps/test (its `posts` is the draft-workflow test surface with fixtures, tests and a `/posts/[slug]` route). Every wiring line in `index.ts`, `vex.config.ts`, `access.ts`, `convex/schema.ts` (base and marketing overlay) is marked `// Example: posts`. `template-diff` reports it CHANGED against apps/test by design |
+| base `src/auth/access.ts` + site resources | marketing-site `src/auth/access.ts` | overlay copy of base's access config plus `pages`/`headers`/`footers`/`themes`/`siteSettings` for `editor` (full) and `viewer` (read). Shared role blocks must stay identical to base's (2026-11-28) |
+| n/a (apps/test's is a marketing barrel) | `src/vexcms/collections/index.ts` | new 3-line barrel (`images`, `posts`, `users`) — see below |
 | `apps/test/src/app/layout.tsx` | `src/app/layout.tsx` | drop `ThemeScript`, `<ThemeStyle />`, `<ThemeLive />` (CMS theme system) — keep fonts/`ServerProviders`/`ClientProviders` — see below |
 | `apps/test/src/app/globals.css` | `src/app/globals.css` | verbatim |
 | `apps/test/src/app/(vexcms)/admin/layout.tsx` | `src/app/(vexcms)/admin/layout.tsx` | drop `<ThemeStyle scope="admin" />`, `<ThemeLive scope="admin" />` — see below |

@@ -15,12 +15,19 @@
   "type": "module",
   "exports": {
     ".": {
+      "source": "./src/index.ts",
       "import": "./dist/index.js",
       "types": "./dist/index.d.ts"
     },
     "./config": {
+      "source": "./src/config.ts",
       "import": "./dist/config.js",
       "types": "./dist/config.d.ts"
+    },
+    "./runtime": {
+      "source": "./src/runtime/index.ts",
+      "import": "./dist/runtime/index.js",
+      "types": "./dist/runtime/index.d.ts"
     }
   },
   "main": "./dist/index.js",

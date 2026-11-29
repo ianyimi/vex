@@ -8,6 +8,6 @@ import { TELEMETRY_DOCS_URL, TELEMETRY_ENV } from "./constants";
  */
 export function showTelemetryRunNotice(): void {
   process.stderr.write(
-    `[vex] VexCMS collects anonymous telemetry to help improve the project.\n[vex] Disable with "vex telemetry disable" or ${TELEMETRY_ENV.doNotTrack}=1: ${TELEMETRY_DOCS_URL}\n`,
+    `[vex] VexCMS collects pseudonymous telemetry to help improve the project.\n[vex] Disable with "vex telemetry disable" or ${TELEMETRY_ENV.doNotTrack}=1: ${TELEMETRY_DOCS_URL}\n`,
   );
 }

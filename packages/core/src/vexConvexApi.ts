@@ -37,6 +37,7 @@ import type {
   VexGetVersionSnapshotArgs,
   VexDeleteVersionArgs,
 } from "./versions/api/types";
+import type { VexWriteResult } from "./db/staleWrite";
 
 /**
  * Typed `anyApi` references to the VexCMS generic Convex collection functions.
@@ -130,9 +131,10 @@ export const vexConvexApi = {
   >,
 
   /**
-   * Patches an existing document — unspecified fields are left unchanged.
+   * Patches an existing document — unspecified fields are left unchanged. Resolves to the
+   * document id and the stored-value fingerprints of every key of `data`.
    */
-  update: anyApi.vex.update as FunctionReference<"mutation", "public", VexUpdateArgs, void>,
+  update: anyApi.vex.update as FunctionReference<"mutation", "public", VexUpdateArgs, VexWriteResult>,
 
   /**
    * Permanently deletes a document.
@@ -237,7 +239,7 @@ export const vexConvexApi = {
       "mutation",
       "public",
       VexGlobalsUpdateArgs,
-      string
+      VexWriteResult
     >,
   },
 
@@ -246,13 +248,13 @@ export const vexConvexApi = {
       "mutation",
       "public",
       VexSaveDraftArgs,
-      string
+      VexWriteResult
     >,
     publish: anyApi.vex.versions.publish as FunctionReference<
       "mutation",
       "public",
       VexPublishArgs,
-      string
+      VexWriteResult
     >,
     unpublish: anyApi.vex.versions.unpublish as FunctionReference<
       "mutation",

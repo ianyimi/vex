@@ -1,5 +1,6 @@
 import { deployCommand } from "./commands/deploy.js";
 import { devCommand } from "./commands/dev.js";
+import { doctorCommand } from "./commands/doctor.js";
 import { generateCommand } from "./commands/generate.js";
 import { telemetryCommand } from "./commands/telemetry.js";
 import { logger } from "./lib/logger.js";
@@ -36,6 +37,15 @@ switch (command) {
     });
     break;
 
+  case "doctor":
+    doctorCommand({ cwd, json })
+      .then((code) => process.exit(code))
+      .catch((err) => {
+        logger.error("Fatal error", err);
+        process.exit(2);
+      });
+    break;
+
   default:
     console.log(`
 Usage: vex <command>
@@ -52,13 +62,16 @@ Commands:
                       forwards straight through to the final \`convex
                       deploy\` call.
   generate [options]  Regenerate vex.types.ts from the vex config.
-  telemetry <action>  Manage anonymous CLI telemetry: enable, disable, or
+  doctor [--json]     Check that this app has every piece VexCMS needs and
+                      print what's missing. Changes nothing. Exits 1 when a
+                      required step is missing.
+  telemetry <action>  Manage pseudonymous CLI telemetry: enable, disable, or
                       status [--json].
 
 Options:
   --once              (dev) Generate schema, push to Convex, and exit
   --cwd <dir>         Run as if started from <dir>
-  --json              (telemetry status) Print the exact payload
+  --json              (telemetry status, doctor) Print JSON
 `);
     process.exit(command ? 1 : 0);
 }

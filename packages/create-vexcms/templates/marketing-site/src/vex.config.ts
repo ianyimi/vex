@@ -1,12 +1,20 @@
+import { authSchema } from "@convex/auth/schema"
 import { betterAuthCollections } from "@vexcms/better-auth/client"
 import { defineConfig } from "@vexcms/core"
 import { uploadFile } from "@vexcms/file-storage-convex/client"
-
-import { authSchema } from "@convex/auth/schema"
+import { plateEditor } from "@vexcms/richtext-plate"
 
 import { access } from "~/auth/access"
 import { resolvePagePath } from "~/lib/resolvePagePath"
-import { footers, headers, images, pages, themes, users } from "~/vexcms/collections"
+import {
+  footers,
+  headers,
+  images,
+  pages,
+  posts, // Example: posts
+  themes,
+  users,
+} from "~/vexcms/collections"
 import { siteSettings } from "~/vexcms/globals"
 
 import { TABLE_SLUG_PAGES } from "./db/constants"
@@ -15,15 +23,17 @@ import { TABLE_SLUG_PAGES } from "./db/constants"
  * VexCMS client-safe configuration for the marketing site.
  *
  * Replaces `templates/base-nextjs`'s bare config wholesale (overlay copy is
- * file-level, not a merge): carries base's `users`/`images` forward unchanged
- * and adds the four marketing collections plus `siteSettings`. Imported
- * directly by the browser via `VexConfigProvider`.
+ * file-level, not a merge): carries base's `users`/`images` and the example
+ * `posts` collection forward and adds the four marketing collections plus
+ * `siteSettings`. Imported directly by the browser via `VexConfigProvider`.
  *
  * @see ./vex.config.server for the auth adapter and storage adapter wiring
  */
 const vexConfig = defineConfig({
   access,
   authCollections: betterAuthCollections(authSchema),
+  // Editor for every `richtext()` field. Without one, a richtext field shows a config error in the admin.
+  editor: plateEditor(),
   admin: {
     sidebar: {
       side: "right",
@@ -65,7 +75,14 @@ const vexConfig = defineConfig({
   storage: {
     clientUploads: { convex: uploadFile },
   },
-  collections: [users, pages, headers, footers, themes],
+  collections: [
+    users,
+    pages,
+    posts, // Example: posts
+    headers,
+    footers,
+    themes,
+  ],
   mediaCollections: [images],
   globals: [siteSettings],
   routes: {

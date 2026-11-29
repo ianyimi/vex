@@ -2,7 +2,6 @@ import { convexTest } from "convex-test";
 import type { GenericDataModel, GenericMutationCtx } from "convex/server";
 import { describe, expect, test } from "vitest";
 
-import { VexAccessError } from "../../../access";
 import { defineAccess } from "../../../access/config";
 import type { VexConfig } from "../../../config";
 import * as _generatedApi from "../../../db/test/convex/_generated/api";
@@ -118,7 +117,7 @@ describe("resolveLivePreviewUrlOnServer", () => {
     expect(results).toEqual(["none", "none"]);
   });
 
-  test("refuses a caller without read permission on the collection", async () => {
+  test("returns no URL to a caller without read permission, without running the resolver", async () => {
     const t = convexTest(schema, modules);
     const access = defineAccess({
       roles: ["denied"] as const,
@@ -127,24 +126,28 @@ describe("resolveLivePreviewUrlOnServer", () => {
       userRolesField: "roles",
       permissions: { denied: { posts: {} } } as never,
     });
-    await expect(
-      t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
-        const id = await ctx.db.insert("posts", { title: "Secret", slug: "secret" });
-        return resolveLivePreviewUrlServer({
-          ctx,
-          config: makeConfig({
-            access: access as never,
-            url: { server: ({ doc }: { doc: Record<string, unknown> }) => `/${String(doc.slug)}` },
-          }),
-          auth: { user: { _id: "u1", roles: "denied" } } as never,
-          kind: "collection",
-          slug: "posts",
-          documentId: id,
-          values: {},
-        });
-      }),
-      // Otherwise this endpoint is a read oracle: the caller controls `values`,
-      // the resolver can read anything, and the URL can encode what it read.
-    ).rejects.toBeInstanceOf(VexAccessError);
+    let resolverCalls = 0;
+    const result = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      const id = await ctx.db.insert("posts", { title: "Secret", slug: "secret" });
+      return resolveLivePreviewUrlServer({
+        ctx,
+        config: makeConfig({
+          access: access as never,
+          url: {
+            server: ({ doc }: { doc: Record<string, unknown> }) => {
+              resolverCalls += 1;
+              return `/${String(doc.slug)}`;
+            },
+          },
+        }),
+        auth: { user: { _id: "u1", roles: "denied" } } as never,
+        kind: "collection",
+        slug: "posts",
+        documentId: id,
+        values: {},
+      });
+    });
+    expect(result ?? null).toBeNull();
+    expect(resolverCalls).toBe(0);
   });
 });

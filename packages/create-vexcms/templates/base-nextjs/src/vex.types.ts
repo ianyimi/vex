@@ -8,9 +8,13 @@
 /* eslint-disable @typescript-eslint/no-empty-object-type */
 
 import type { DataModel, Id } from "@convex/_generated/dataModel";
-import type { VexDocument, VexDocumentGlobal } from "@vexcms/core";
+import type {
+  VexDocumentShape,
+  VexDocumentGlobal,
+  RichTextDocument,
+} from "@vexcms/core";
 
-export interface UserDocument extends VexDocument {
+export interface UserDocument extends VexDocumentShape {
   _id: Id<"user">;
   name: string;
   email: string;
@@ -27,7 +31,33 @@ export interface UserDocument extends VexDocument {
   roles: string[];
 }
 
-export interface SessionDocument extends VexDocument {
+export interface Post extends VexDocumentShape {
+  _id: Id<"posts">;
+  vex_status?: "draft" | "published";
+  title: string;
+  /**
+   * URL path, e.g. hello-world. Unique among published posts.
+   */
+  slug: string;
+  author?: Id<"user">[];
+  publishedAt?: number;
+  cover?: Id<"images">[];
+  featured?: boolean;
+  featuredUntil?: number;
+  /**
+   * One or two sentences for post lists and link previews.
+   */
+  excerpt?: string;
+  body?: RichTextDocument;
+  seo?: {
+    title?: string;
+    description?: string;
+  };
+  sources?: { id?: string; label: string; url: string }[];
+  updatedAt?: number;
+}
+
+export interface SessionDocument extends VexDocumentShape {
   _id: Id<"session">;
   expiresAt: number;
   token: string;
@@ -39,7 +69,7 @@ export interface SessionDocument extends VexDocument {
   impersonatedBy?: string;
 }
 
-export interface AccountDocument extends VexDocument {
+export interface AccountDocument extends VexDocumentShape {
   _id: Id<"account">;
   accountId: string;
   providerId: string;
@@ -55,7 +85,7 @@ export interface AccountDocument extends VexDocument {
   updatedAt: number;
 }
 
-export interface VerificationDocument extends VexDocument {
+export interface VerificationDocument extends VexDocumentShape {
   _id: Id<"verification">;
   identifier: string;
   value: string;
@@ -64,7 +94,7 @@ export interface VerificationDocument extends VexDocument {
   updatedAt: number;
 }
 
-export interface ApikeyDocument extends VexDocument {
+export interface ApikeyDocument extends VexDocumentShape {
   _id: Id<"apikey">;
   configId: string;
   name?: string;
@@ -89,7 +119,7 @@ export interface ApikeyDocument extends VexDocument {
   metadata?: string;
 }
 
-export interface JwksDocument extends VexDocument {
+export interface JwksDocument extends VexDocumentShape {
   _id: Id<"jwks">;
   publicKey: string;
   privateKey: string;
@@ -99,13 +129,13 @@ export interface JwksDocument extends VexDocument {
   crv?: string;
 }
 
-export interface Image extends VexDocument {
+export interface Image extends VexDocumentShape {
   _id: Id<"images">;
   filename: string;
   alt: string;
   mimeType: string;
   size: number;
-  storageId: string;
+  storageId: Id<"_storage">;
   deleted?: boolean;
   src: string;
   width?: number;
@@ -115,6 +145,7 @@ export interface Image extends VexDocument {
 
 export type CollectionSlug =
   | "user"
+  | "posts"
   | "session"
   | "account"
   | "verification"
@@ -130,6 +161,7 @@ export type StorageAdapterSlug = "convex";
 
 export type DocumentBySlug = {
   user: UserDocument;
+  posts: Post;
   session: SessionDocument;
   account: AccountDocument;
   verification: VerificationDocument;
@@ -142,6 +174,7 @@ declare module "@vexcms/core" {
   interface GeneratedVexTypes {
     CollectionSlug:
       | "user"
+      | "posts"
       | "session"
       | "account"
       | "verification"
@@ -153,6 +186,7 @@ declare module "@vexcms/core" {
     StorageAdapterSlug: "convex";
     DocumentBySlug: {
       user: UserDocument;
+      posts: Post;
       session: SessionDocument;
       account: AccountDocument;
       verification: VerificationDocument;
@@ -168,20 +202,33 @@ declare module "@vexcms/core" {
         date: "createdAt" | "updatedAt" | "banExpires";
         array: "roles";
       };
+      posts: {
+        text: "title" | "slug";
+        relationship: "author";
+        date: "publishedAt" | "featuredUntil";
+        upload: "cover";
+        checkbox: "featured";
+        textarea: "excerpt";
+        richtext: "body";
+        group: "seo";
+        array: "sources";
+        commitTs: "updatedAt";
+      };
       session: {
         date: "expiresAt" | "createdAt" | "updatedAt";
-        text: "token" | "ipAddress" | "userAgent" | "userId" | "impersonatedBy";
+        text: "token" | "ipAddress" | "userAgent" | "impersonatedBy";
+        relationship: "userId";
       };
       account: {
         text:
           | "accountId"
           | "providerId"
-          | "userId"
           | "accessToken"
           | "refreshToken"
           | "idToken"
           | "scope"
           | "password";
+        relationship: "userId";
         date:
           | "accessTokenExpiresAt"
           | "refreshTokenExpiresAt"
@@ -228,6 +275,23 @@ declare module "@vexcms/core" {
         commitTs: "updatedAt";
       };
     };
+    CollectionsPopulateMap: {
+      user: {};
+      posts: {
+        author: { kind: "relationship"; target: "user" };
+        cover: { kind: "upload"; target: "images" };
+      };
+      session: {
+        userId: { kind: "relationship"; target: "user"; scalar: true };
+      };
+      account: {
+        userId: { kind: "relationship"; target: "user"; scalar: true };
+      };
+      verification: {};
+      apikey: {};
+      jwks: {};
+      images: {};
+    };
     GlobalsFieldTypeMap: {};
     IndexFieldsBySlug: {
       user: {
@@ -235,6 +299,12 @@ declare module "@vexcms/core" {
         by_name: readonly ["name"];
         by_userId: readonly ["userId"];
         by_email: readonly ["email"];
+      };
+      posts: {
+        by_slug: readonly ["slug"];
+        by_author: readonly ["author"];
+        by_publishedAt: readonly ["publishedAt"];
+        by_updatedAt: readonly ["updatedAt"];
       };
       session: {
         by_expiresAt: readonly ["expiresAt"];

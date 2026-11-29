@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
@@ -77,6 +77,44 @@ export default defineSchema({
     writeFileSync(schemaPath, source);
     syncSchemaImports(schemaPath, generated({ account: "defineTable({})" }), OUTPUT, CONFIG);
     expect(readFileSync(schemaPath, "utf-8")).toBe(source);
+  });
+
+  it("matches whole identifiers in the fallback, so a userId field doesn't hide the user table", () => {
+    writeFileSync(
+      schemaPath,
+      `import { defineSchema, defineTable } from "convex/server";
+
+export default defineSchema({
+  [TABLES.account]: defineTable({ userId: v.string() }),
+});
+`,
+    );
+    syncSchemaImports(schemaPath, generated({ user: "defineTable({})" }), OUTPUT, CONFIG);
+
+    expect(readFileSync(schemaPath, "utf-8")).toContain('import { user } from "./vex.schema"');
+  });
+
+  it("resolves a computed key through the project's tsconfig alias before convex/tsconfig.json has it", () => {
+    mkdirSync(join(dir, "src", "db"), { recursive: true });
+    mkdirSync(join(dir, "convex"));
+    writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({ compilerOptions: { paths: { "~/*": ["./src/*"] } } }));
+    writeFileSync(join(dir, "convex", "tsconfig.json"), JSON.stringify({ compilerOptions: {} }));
+    writeFileSync(join(dir, "src", "db", "constants.ts"), 'export const TABLE_SLUG_ACCOUNTS = "account" as const;\n');
+    const convexSchemaPath = join(dir, "convex", "schema.ts");
+    writeFileSync(
+      convexSchemaPath,
+      `import { defineSchema, defineTable } from "convex/server";
+import { TABLE_SLUG_ACCOUNTS } from "~/db/constants";
+
+export default defineSchema({
+  [TABLE_SLUG_ACCOUNTS]: defineTable({ userId: v.string() }),
+  userProfiles: defineTable({ user: v.string() }),
+});
+`,
+    );
+    syncSchemaImports(convexSchemaPath, generated({ user: "defineTable({})" }), OUTPUT, CONFIG);
+
+    expect(readFileSync(convexSchemaPath, "utf-8")).toContain('import { user } from "./vex.schema"');
   });
 
   it("warns once per table, again only when the difference changes", () => {

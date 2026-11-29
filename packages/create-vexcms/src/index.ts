@@ -303,6 +303,7 @@ async function main() {
   await recordTelemetryEvent({
     event: 'create',
     projectDir: targetDir,
+    projectSecretMode: 'ensure',
     outcome: { status: 'ok' },
     create: {
       framework: options.framework,

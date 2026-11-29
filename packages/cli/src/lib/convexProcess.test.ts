@@ -15,6 +15,7 @@ import {
   DEPLOY_FINAL_ONLY_FLAGS,
   deployToProduction,
   DEV_FINAL_ONLY_FLAGS,
+  listConvexEnvNames,
   stripConvexFlags,
   waitForDeploy,
 } from "./convexProcess";
@@ -141,5 +142,24 @@ describe("runner for a Deno project (deno.lock)", () => {
 
     const [cmd, argv] = execFileSync.mock.calls.at(-1)!;
     expect([cmd, ...argv.slice(0, 2)]).toEqual(["npx", "convex", "deploy"]);
+  });
+});
+
+describe("listConvexEnvNames", () => {
+  it("reads names from NAME=value lines and from the names-only output agents get", () => {
+    execFileSync.mockReturnValueOnce("SITE_URL=http://localhost:3000\nBETTER_AUTH_SECRET=s3cret\n");
+    expect(listConvexEnvNames({ cwd: tmpdir() })).toEqual(["SITE_URL", "BETTER_AUTH_SECRET"]);
+
+    execFileSync.mockReturnValueOnce(
+      "Listed names only because an AI agent (claude) appears to be running this command.\nSITE_URL\nBETTER_AUTH_SECRET\n",
+    );
+    expect(listConvexEnvNames({ cwd: tmpdir() })).toEqual(["SITE_URL", "BETTER_AUTH_SECRET"]);
+  });
+
+  it("returns undefined when the command fails", () => {
+    execFileSync.mockImplementationOnce(() => {
+      throw new Error("not logged in");
+    });
+    expect(listConvexEnvNames({ cwd: tmpdir() })).toBeUndefined();
   });
 });

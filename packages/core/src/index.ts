@@ -58,6 +58,7 @@ export * from "./globals/api/types";
 export * from "./versions/api/types";
 export * from "./db/types";
 export { isHiddenDocument } from "./db/isHiddenDocument";
+export * from "./db/staleWrite";
 export { vexConvexApi } from "./vexConvexApi";
 export type { GetGlobalReturn } from "./globals/api";
 export type { VersionSnapshotResult } from "./versions/api";

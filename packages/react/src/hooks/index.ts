@@ -7,3 +7,4 @@ export * from "./useTableSelection";
 export * from "./useVexListQuery";
 export * from "./useVexDocQuery";
 export * from "./useAriaControlsCleanup";
+export * from "./useVexConnectionStatus";

@@ -13,6 +13,13 @@ export const USER_ROLES = {
    */
   reviewer: "reviewer",
   /**
+   * Read-only admin access: posts (drafts included), images, and other users'
+   * names. Mirrors `create-vexcms`'s base template `viewer` role.
+   */
+  viewer: "viewer",
+  /** May save and publish post drafts but not read them — the hidden-draft guard demo. */
+  blindDrafter: "blindDrafter",
+  /**
    * Anonymous demo sessions from the header's Admin button. Mirrors `apps/www`'s
    * `user` role exactly: read-only admin browsing plus switching the admin theme.
    */

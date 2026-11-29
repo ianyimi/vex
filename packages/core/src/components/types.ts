@@ -105,6 +105,10 @@ export const SLOT_IDS = {
      */
     bulkActions: "list.bulkActions",
   },
+  shell: {
+    /** Override chain for the admin top bar's connection-status pill. Built-in: `AdminConnectionStatus`; an override receives `{ status }` and may render `null` to hide it. */
+    connectionStatus: "shell.connectionStatus",
+  },
 } as const;
 
 /** Union of every flat slot id {@link SLOT_IDS} declares. */
@@ -113,7 +117,8 @@ export type SlotId =
   | (typeof SLOT_IDS.blocks)[keyof typeof SLOT_IDS.blocks]
   | (typeof SLOT_IDS.array)[keyof typeof SLOT_IDS.array]
   | (typeof SLOT_IDS.edit)[keyof typeof SLOT_IDS.edit]
-  | (typeof SLOT_IDS.list)[keyof typeof SLOT_IDS.list];
+  | (typeof SLOT_IDS.list)[keyof typeof SLOT_IDS.list]
+  | (typeof SLOT_IDS.shell)[keyof typeof SLOT_IDS.shell];
 
 /**
  * Context passed to a contribution's `access` predicate — a thin RBAC checker bound to the

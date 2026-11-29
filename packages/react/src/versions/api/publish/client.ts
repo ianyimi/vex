@@ -1,7 +1,7 @@
 import type { GenericId } from "convex/values";
 
 import { vexConvexApi } from "@vexcms/core";
-import type { CollectionSlug, GlobalSlug } from "@vexcms/core";
+import type { CollectionSlug, GlobalSlug, VexWriteBase } from "@vexcms/core";
 import type { GenericMutationClientParams } from "@vexcms/core";
 import { useConvexMutation } from "@convex-dev/react-query";
 
@@ -33,6 +33,8 @@ export type PublishClientArgs<TCollectionSlug extends CollectionSlug = Collectio
           data?: Record<string, unknown>;
           /** Publish this history version's snapshot instead of the draft. */
           version?: number;
+          /** Fingerprints of the values this edit started from; omit to skip the stale-write check. */
+          base?: VexWriteBase;
         }
       | {
           /** The versioned global slug. */
@@ -41,6 +43,8 @@ export type PublishClientArgs<TCollectionSlug extends CollectionSlug = Collectio
           data?: Record<string, unknown>;
           /** Publish this history version's snapshot instead of the draft. */
           version?: number;
+          /** Fingerprints of the values this edit started from; omit to skip the stale-write check. */
+          base?: VexWriteBase;
         }
     );
 

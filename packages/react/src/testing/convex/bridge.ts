@@ -283,6 +283,10 @@ export const findPaginatedQuery = anyApi.vex.find as FunctionReference<
  * render. A future step that needs live-update assertions must replace this
  * stub with one that actually re-queries and calls `onUpdate`.
  *
+ * `.connectionState()` always reports an open, idle socket and
+ * `.subscribeToConnectionState()` never fires, so the admin top bar's
+ * connection pill renders "Connected".
+ *
  * `.mutation(func, args)` dispatches through {@link MUTATION_HANDLERS}, so a
  * component's real write path (`useVexMutation` → `useConvexMutation` →
  * `client.mutation`) lands in convex-test's tables and can be asserted by
@@ -327,5 +331,16 @@ export function createFakeConvexClient(t: ConvexTestInstance): unknown {
       onUpdate: () => () => {},
       localQueryResult: () => undefined,
     }),
+    connectionState: () => ({
+      hasInflightRequests: false,
+      isWebSocketConnected: true,
+      timeOfOldestInflightRequest: null,
+      hasEverConnected: true,
+      connectionCount: 1,
+      connectionRetries: 0,
+      inflightMutations: 0,
+      inflightActions: 0,
+    }),
+    subscribeToConnectionState: () => () => {},
   };
 }

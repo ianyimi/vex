@@ -370,10 +370,11 @@ describe('overlay merge behavior (Contract 2 — template split)', () => {
 
   it('overlay replaces vex.config.ts with the marketing-site version (overwrite: true)', () => {
     const bareConfig = fs.readFileSync(path.join(bareDir, 'src/vex.config.ts'), 'utf-8');
-    expect(bareConfig).toContain('collections: [users]');
+    expect(bareConfig).not.toMatch(/\bpages\b/);
+    expect(bareConfig).not.toContain('globals:');
 
     const fullConfig = fs.readFileSync(path.join(fullDir, 'src/vex.config.ts'), 'utf-8');
-    expect(fullConfig).toContain('collections: [users, pages, headers, footers, themes]');
+    expect(fullConfig).toMatch(/collections: \[[^\]]*\bpages,/);
     expect(fullConfig).toContain('globals: [siteSettings]');
   });
 });

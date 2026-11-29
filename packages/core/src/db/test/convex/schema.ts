@@ -42,6 +42,9 @@ const schema = defineSchema({
     // integration test (`collections/api/update/server.test.ts`) patches
     // this with `null` and expects Convex's `ctx.db.patch` to remove it.
     payload: v.optional(v.bytes()),
+    sections: v.optional(
+      v.array(v.object({ id: v.string(), blockType: v.string(), heading: v.optional(v.string()) })),
+    ),
     // Versioning columns, matching what `versionFieldsToVexSchema` emits for a
     // collection declaring `versions.drafts: true`. Optional, so every
     // pre-existing suite that inserts plain posts stays valid.

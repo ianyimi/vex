@@ -1581,6 +1581,12 @@ export const testimonials = defineTable({
               status: ["future"],
             },
             {
+              feature: "Stale-Write Guard",
+              description:
+                "When two editors change the same field, the second save is rejected instead of silently overwriting the first. The edit view names the field and offers reload or overwrite. Edits to different fields still merge.",
+              status: ["shipped"],
+            },
+            {
               feature: "vex init",
               description:
                 "After 0.1.0, phase 1: one command adds VexCMS to an existing Next.js + Convex app. It never changes your existing Convex tables.",
@@ -1690,7 +1696,7 @@ export const testimonials = defineTable({
           badgeText: "Privacy",
           heading: "What this site collects, and what it doesn't.",
           subheading:
-            "VexCMS runs the analytics, the live demo, and the CLI telemetry described below. This page lists exactly what each one sends.",
+            "VexCMS runs the analytics, the live demo, and the CLI and admin telemetry described below. This page lists exactly what each one sends.",
         },
         {
           blockType: BLOCK_SLUG_FAQ,
@@ -1728,7 +1734,12 @@ export const testimonials = defineTable({
             {
               question: "Does the CLI send telemetry?",
               answer:
-                "create-vexcms and vex collect anonymous usage telemetry by default — no personal data, no IP address, no project content. Opt out at any time with vex telemetry disable, DO_NOT_TRACK=1, or VEX_TELEMETRY_DISABLED=1. Full field list: https://docs.vexcms.dev/guides/telemetry/.",
+                "create-vexcms and vex collect pseudonymous usage telemetry by default: events carry a random project id committed to package.json, so we can follow one project over time without knowing whose it is. No name, email, IP address, file path or project content is sent. Opt out at any time with vex telemetry disable, DO_NOT_TRACK=1, or VEX_TELEMETRY_DISABLED=1. Full field list: https://docs.vexcms.dev/guides/telemetry/.",
+            },
+            {
+              question: "Does a deployed VexCMS site send telemetry?",
+              answer:
+                "Yes. Every deployed VexCMS admin panel sends two pseudonymous runtime events: one per server process, and at most one per editor per day, tied to a hash of your Convex deployment name, never the deployment itself. Each editor appears only as a one-way hash, so we can count distinct and returning editors but never tell who they are; no domain, IP address, or raw user id is ever sent. We collect this on the basis of legitimate interest (deciding what to build next), keep it to the maintainers, and delete it on request: email hello@vexcms.dev with the project id vex telemetry status prints. Turn it off with telemetry: false in your server config, or DO_NOT_TRACK=1 or VEX_TELEMETRY_DISABLED=1 in the site's environment. Full field list: https://docs.vexcms.dev/guides/telemetry/.",
             },
             {
               question: "Do you send email?",

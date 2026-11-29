@@ -23,6 +23,17 @@ const getBetterAuthSchema = (schemaJson: string): BetterAuthDBSchema => {
   return JSON.parse(schemaJson);
 };
 
+/**
+ * Better Auth writes `null` to clear an optional field (e.g. `twoFactor.lockedUntil` after a
+ * successful 2FA check), but the generated schema declares optional fields as `v.optional(...)`,
+ * which rejects `null`. Unsetting the field (`undefined`) means the same in Convex.
+ *
+ * @param data - Field values as Better Auth sent them.
+ * @returns A copy with every `null` value replaced by `undefined`.
+ */
+const nullsToUndefined = (data: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(data).map(([key, value]) => [key, value === null ? undefined : value]));
+
 interface CreateArgs {
   betterAuthSchema: string;
   data: any;
@@ -46,7 +57,7 @@ export const create = {
 
     await checkUniqueFields(ctx, schema, authSchema, model, data as any);
 
-    const id = await ctx.db.insert(model as any, data as any);
+    const id = await ctx.db.insert(model as any, nullsToUndefined(data) as any);
     const doc = await ctx.db.get(id);
     if (!doc) {
       throw new Error(`Failed to create ${model}`);
@@ -260,7 +271,7 @@ export const update = {
     // Check unique fields before update
     await checkUniqueFields(ctx, schema, authSchema, model, update as any, doc);
 
-    await ctx.db.patch(doc._id as GenericId<any>, update as any);
+    await ctx.db.patch(doc._id as GenericId<any>, nullsToUndefined(update) as any);
     return await ctx.db.get(doc._id as GenericId<any>);
   },
 };
@@ -309,7 +320,7 @@ export const updateMany = {
         update as any,
         doc,
       );
-      await ctx.db.patch(doc._id as GenericId<any>, update as any);
+      await ctx.db.patch(doc._id as GenericId<any>, nullsToUndefined(update) as any);
     }
 
     return result.page.length;

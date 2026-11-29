@@ -29,7 +29,9 @@ describe("showTelemetryNotice", () => {
 
     expect(writeSpy).toHaveBeenCalledTimes(1);
     const printed = writeSpy.mock.calls[0]?.[0] as string;
-    expect(printed).toContain("anonymous build-time telemetry");
+    expect(printed).toContain("pseudonymous telemetry");
+    expect(printed).toContain("once deployed");
+    expect(printed).toContain("telemetry: false");
     expect(printed).toContain(TELEMETRY_DOCS_URL);
     expect(printed).toContain("vex telemetry disable");
     expect(printed).toContain("DO_NOT_TRACK");

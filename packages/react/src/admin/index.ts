@@ -5,6 +5,8 @@ export type { AdminUser, AdminLayoutProps } from "./AdminLayout";
 export { AppSidebar } from "./AdminSidebar";
 export type { AppSidebarProps } from "./AdminSidebar";
 export { default as AdminTopNav } from "./AdminTopNav";
+export { AdminConnectionStatus } from "./AdminConnectionStatus";
+export type { AdminConnectionStatusProps } from "./AdminConnectionStatus";
 export { DashboardView } from "./DashboardView";
 export { CollectionsIndexView } from "./CollectionsIndexView";
 export { AdminCardSection } from "./AdminCardSection";

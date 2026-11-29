@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "generated_at_sha": "7c362ccd22407f1203129cfee2fc3cbf4fb4217e",
+  "generated_at_sha": "ba4f32013bc65579c83392cbfec1ea0e68a6d4d9",
   "entries": [
     {
       "path": ".agent/context-rules.yaml",
       "kind": "generated",
-      "target_or_hash": "d885198a9b36cb0520674d80722d9e9c7943fcfc7e1e22b8b0c87a89d68e635d",
+      "target_or_hash": "9155174432935a828846cbd421a6e3ff26ec8f3031d332fe9b3aa38a48506dcd",
       "platform": "core"
     },
     {
@@ -468,6 +468,12 @@
       "path": ".omp/instructions/naming-6.instructions.md",
       "kind": "generated",
       "target_or_hash": "9f5236a980203ed0d749a6f155742819648ce72985c9035c2b3f7402430c4b1e",
+      "platform": "omp"
+    },
+    {
+      "path": ".omp/instructions/naming-60.instructions.md",
+      "kind": "generated",
+      "target_or_hash": "09f6482a0d51e46c14f44bf3a39d97d75f30bc96cb7352d7ce6a674b85017fb7",
       "platform": "omp"
     },
     {

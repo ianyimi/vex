@@ -10,6 +10,7 @@ import {
 } from "../../ui/accordion";
 import { Badge } from "../../ui/badge";
 import { useFailedSubmitAttempt, useFieldErrorCount } from "../../forms/useFieldErrorCount";
+import { isFieldNameUnder, useFieldRevealRequest } from "../../forms/AppForm";
 import { useFieldSetsVisible } from "../useFieldCondition";
 import {
   dataFieldNames,
@@ -52,6 +53,12 @@ export function FormCollapsible(props: {
   useEffect(() => {
     if (failedSubmitAttempt > 0 && errorCount > 0) setOpenIds([id]);
   }, [failedSubmitAttempt]);
+  const revealRequest = useFieldRevealRequest();
+  useEffect(() => {
+    if (revealRequest === null) return;
+    const names = dataFieldNames({ fields: field.fields, namePrefix: context.namePrefix });
+    if (isFieldNameUnder(revealRequest.name, names)) setOpenIds([id]);
+  }, [revealRequest]);
 
   if (!visible) return null;
 

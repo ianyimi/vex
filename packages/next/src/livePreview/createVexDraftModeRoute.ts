@@ -1,4 +1,11 @@
-import { LIVE_PREVIEW_COOKIE, LIVE_PREVIEW_COOKIE_MAX_AGE_SECONDS } from "@vexcms/core";
+import {
+  canAccessLivePreview,
+  LIVE_PREVIEW_COOKIE,
+  LIVE_PREVIEW_COOKIE_MAX_AGE_SECONDS,
+  LIVE_PREVIEW_QUERY_PARAM,
+  type VexApiAuth,
+  type VexClientConfig,
+} from "@vexcms/core";
 import { draftMode } from "next/headers";
 import { type NextRequest, NextResponse } from "next/server";
 
@@ -25,6 +32,19 @@ export interface CreateVexDraftModeRouteProps {
    * project. A falsy return means "no session".
    */
   getToken: () => Promise<null | string | undefined>;
+  /**
+   * Resolves the signed-in caller (`{ user, organization }`) for the current request, e.g. the
+   * app's `getUserOrgForVexApi` from `~/auth/server`. Takes no `ctx`: this runs in a Next.js
+   * route, not in Convex, so it is not the `(ctx) => …` `getAuth` that `vexServerApi` takes.
+   * Only called for a request that already carries a session.
+   */
+  getRequestAuth: () => Promise<VexApiAuth>;
+  /**
+   * The project's config, client or server: `access`, `collections`, `globals` and
+   * `admin.livePreview` decide whether the caller can preview anything
+   * (`canAccessLivePreview`).
+   */
+  config: Pick<VexClientConfig, "access" | "collections" | "globals" | "admin">;
 }
 
 /**
@@ -52,12 +72,14 @@ export interface CreateVexDraftModeRouteProps {
  * the document to the client layer — without losing static prerendering for every
  * visitor outside draft mode, which is exactly what Draft Mode is for.
  *
- * **Session-authorized, not secret-authorized.** Same posture as
- * `createVexRevalidateRoute`: enabling is gated on a signed-in admin, checked with
- * the host app's own `getToken`, not a shared secret or env var. Reaching this route
- * grants nothing by itself either way — Draft Mode only changes which branch a page
- * takes; the actual draft content is still gated behind each query's own
- * `readDrafts` permission check.
+ * **Session-authorized, then permission-checked.** Same first bar as
+ * `createVexRevalidateRoute`: a signed-in session, checked with the host app's own
+ * `getToken`, not a shared secret. A session alone is not enough: `getRequestAuth` resolves
+ * the caller and `canAccessLivePreview` requires that they could preview at least one
+ * collection or global (`readDrafts`, or `read` where drafts are off). A caller who
+ * cannot — an anonymous demo session, say — gets Draft Mode turned off and is sent
+ * back to the page without `vexLivePreview=1`, so the proxy does not hand them off
+ * again. Draft content itself stays gated behind each query's own permission check.
  *
  * **Three ways to land here, two outcomes:**
  *
@@ -85,16 +107,17 @@ export interface CreateVexDraftModeRouteProps {
  * else is rejected with `400`, never followed, regardless of which of the three
  * outcomes above the request would otherwise take.
  *
- * @param props - The host app's session accessor.
+ * @param props - The host app's session accessor, caller resolver and config.
  * @returns `{ GET }` — mount directly as the route module's named export.
  *
  * @example
  * ```ts
  * // app/api/vex/live-preview/route.ts
  * import { createVexDraftModeRoute } from "@vexcms/next/livePreview";
- * import { getToken } from "~/auth/server";
+ * import { getToken, getUserOrgForVexApi } from "~/auth/server";
+ * import config from "~/vex.config.server";
  *
- * export const { GET } = createVexDraftModeRoute({ getToken });
+ * export const { GET } = createVexDraftModeRoute({ getToken, getRequestAuth: getUserOrgForVexApi, config });
  * ```
  */
 export function createVexDraftModeRoute(props: CreateVexDraftModeRouteProps): {
@@ -125,6 +148,17 @@ export function createVexDraftModeRoute(props: CreateVexDraftModeRouteProps): {
 
       if (redirectResult.kind === "none") {
         return NextResponse.json({ error: "Bad Request" }, { status: 400 });
+      }
+
+      const auth = await props.getRequestAuth().catch(() => null);
+      if (
+        auth === null ||
+        !canAccessLivePreview({ config: props.config, user: auth.user, organization: auth.organization })
+      ) {
+        return disableAndRedirect(request, {
+          kind: "valid",
+          target: withoutPreviewParam({ target: redirectResult.target, origin: request.url }),
+        });
       }
 
       const draft = await draftMode();
@@ -163,6 +197,20 @@ async function disableAndRedirect(
   const response = NextResponse.redirect(new URL(target, request.url));
   response.cookies.delete(LIVE_PREVIEW_COOKIE);
   return response;
+}
+
+/**
+ * Drops `vexLivePreview` from an already-validated same-origin target, so a caller turned away
+ * from preview mode is not handed straight back here by the proxy.
+ *
+ * @param props.target - The validated path, query and hash.
+ * @param props.origin - The request URL, to parse `target` against.
+ * @returns `target` without the preview query param.
+ */
+function withoutPreviewParam(props: { target: string; origin: string }): string {
+  const url = new URL(props.target, props.origin);
+  url.searchParams.delete(LIVE_PREVIEW_QUERY_PARAM);
+  return `${url.pathname}${url.search}${url.hash}`;
 }
 
 /** Result of validating the `redirect` search param — see {@link resolveRedirectTarget}. */

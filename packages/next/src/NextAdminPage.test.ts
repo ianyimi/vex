@@ -20,19 +20,26 @@ import { VexAuthProvider } from "@vexcms/react";
 
 import { HydrationBoundaryClient } from "./HydrationBoundaryClient";
 import { NextAdminPage } from "./NextAdminPage";
+import { VEX_VERSIONS } from "./telemetry/vexVersions";
 
-const { fetchQueryMock, notFoundMock } = vi.hoisted(() => ({
+const { fetchQueryMock, notFoundMock, afterMock, recordRuntimeTelemetryEventsMock, headersGetMock } = vi.hoisted(() => ({
   fetchQueryMock: vi.fn(),
   notFoundMock: vi.fn(() => {
     throw new Error("NEXT_NOT_FOUND");
   }),
+  afterMock: vi.fn((_task: () => Promise<void>) => {}),
+  recordRuntimeTelemetryEventsMock: vi.fn(),
+  headersGetMock: vi.fn((_name: string): string | null => null),
 }));
 
 vi.mock("convex/nextjs", () => ({ fetchQuery: fetchQueryMock }));
 vi.mock("next/navigation", () => ({ notFound: notFoundMock }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => undefined }),
+  headers: async () => ({ get: headersGetMock }),
 }));
+vi.mock("next/server", () => ({ after: afterMock }));
+vi.mock("@vexcms/telemetry/runtime", () => ({ recordRuntimeTelemetryEvents: recordRuntimeTelemetryEventsMock }));
 // The views are client components; these tests only inspect what the server
 // page prefetched, so stub them out of the module graph.
 vi.mock("@vexcms/react", async (importOriginal) => {
@@ -736,5 +743,44 @@ describe("NextAdminPage — server auth (auth is optional)", () => {
 
     const edit = await render(["collections", "posts", "doc1"], {}, { auth });
     expect(authValue(edit)).toEqual(auth);
+  });
+});
+
+describe("NextAdminPage — runtime telemetry", () => {
+  beforeEach(() => {
+    afterMock.mockClear();
+    recordRuntimeTelemetryEventsMock.mockClear();
+    headersGetMock.mockClear();
+    fetchQueryMock.mockReset().mockResolvedValue({ page: [], isDone: true, continueCursor: "" });
+  });
+
+  it("schedules runtime telemetry via `after`, passing `after` itself as `schedule`, without awaiting the send", async () => {
+    headersGetMock.mockImplementation((name: string) => (name === "host" ? "admin.example.com" : null));
+    const auth: VexApiAuth = { user: { _id: "user-1" } };
+
+    await render([], {}, { auth });
+
+    expect(afterMock).toHaveBeenCalledOnce();
+    expect(recordRuntimeTelemetryEventsMock).not.toHaveBeenCalled();
+
+    const scheduledTask = afterMock.mock.calls[0]?.[0] as () => Promise<void>;
+    await scheduledTask();
+
+    expect(recordRuntimeTelemetryEventsMock).toHaveBeenCalledOnce();
+    const call = recordRuntimeTelemetryEventsMock.mock.calls[0]?.[0] as {
+      host: string | null;
+      user: VexApiAuth["user"];
+      schedule: unknown;
+      vexVersions: Record<string, string>;
+    };
+    expect(call.host).toBe("admin.example.com");
+    expect(call.user).toEqual(auth.user);
+    expect(call.schedule).toBe(afterMock);
+    expect(call.vexVersions).toEqual(VEX_VERSIONS);
+  });
+
+  it("calls `after` once per render regardless of which branch runs", async () => {
+    await render(["collections", "posts"], {});
+    expect(afterMock).toHaveBeenCalledOnce();
   });
 });

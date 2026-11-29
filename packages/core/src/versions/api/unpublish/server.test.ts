@@ -154,7 +154,7 @@ describe("unpublish (server) — collection target", () => {
       });
 
       await unpublish({ ctx, config: fixtureConfig, collection: "posts", id: publishedId });
-      const returnedId = await saveDraft({
+      const { id: returnedId } = await saveDraft({
         ctx,
         config: fixtureConfig,
         collection: "posts",

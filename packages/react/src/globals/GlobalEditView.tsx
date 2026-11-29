@@ -44,6 +44,8 @@ import {
 } from "../documents/useUnsavedChangesGuard";
 import { useVexMutation } from "../hooks";
 import { changedValues } from "../forms/changedValues";
+import { useStaleWriteGuard } from "../documents/useStaleWriteGuard";
+import { StaleWriteBanner } from "../documents/StaleWriteBanner";
 import { RenderFields } from "../fields/RenderFields";
 import { FormCompactProvider } from "../forms/FormCompactContext";
 import { DocumentTimestamps } from "../versions/DocumentTimestamps";
@@ -244,46 +246,46 @@ function GlobalEditForm(
       // `globalDoc` is undefined and `value` carries the field defaults,
       // which a diff (built against those same defaults) would omit.
       if (isVersioned) {
+        const changes = resolveNullableSaveValues({
+          values: globalDoc ? changedValues(form) : value,
+          fields: global.fields,
+        });
         try {
-          if (!globalDoc) {
-            await saveDraftMutation({
-              global: global.slug,
-              data: resolveNullableSaveValues({ values: value, fields: global.fields }),
-              ...restoredFrom,
-            });
-            form.reset();
-            return;
-          }
-          const changes = resolveNullableSaveValues({ values: changedValues(form), fields: global.fields });
-          await saveDraftMutation({ global: global.slug, data: changes, ...restoredFrom });
-          setViewedVersion(null);
-          resetWhenSaved(changes);
-        } catch (error) {
-          applyVexFieldErrors(form, error);
-          throw error;
-        }
-        return;
-      }
-      if (!globalDoc) {
-        try {
-          await mutateAsync({
-            slug: global.slug,
-            data: resolveNullableSaveValues({ values: value, fields: global.fields }),
+          await staleWriteGuard.runWrite({
+            changes,
+            write: (base) => saveDraftMutation({ global: global.slug, data: changes, ...restoredFrom, base }),
+            retry: () => form.handleSubmit(),
           });
         } catch (error) {
           applyVexFieldErrors(form, error);
           throw error;
         }
-        form.reset();
+        if (!globalDoc) {
+          form.reset();
+          return;
+        }
+        setViewedVersion(null);
+        resetWhenSaved(changes);
         return;
       }
-      const changes = resolveNullableSaveValues({ values: changedValues(form), fields: global.fields });
-      if (Object.keys(changes).length === 0) return;
+      const changes = resolveNullableSaveValues({
+        values: globalDoc ? changedValues(form) : value,
+        fields: global.fields,
+      });
+      if (globalDoc && Object.keys(changes).length === 0) return;
       try {
-        await mutateAsync({ slug: global.slug, data: changes });
+        await staleWriteGuard.runWrite({
+          changes,
+          write: (base) => mutateAsync({ slug: global.slug, data: changes, base }),
+          retry: () => form.handleSubmit(),
+        });
       } catch (error) {
         applyVexFieldErrors(form, error);
         throw error;
+      }
+      if (!globalDoc) {
+        form.reset();
+        return;
       }
       resetWhenSaved(changes);
     },
@@ -298,6 +300,13 @@ function GlobalEditForm(
 
   // Post-save resets wait for the live row to reflect the save — see the hook.
   const resetWhenSaved = useResetWhenSaved({ form, document: globalDoc, fields: global.fields });
+  const staleWriteGuard = useStaleWriteGuard({
+    form,
+    document: globalDoc,
+    fieldKeys: readableFieldKeys,
+    isViewingVersion: viewedVersion !== null,
+    onLeaveVersion: () => setViewedVersion(null),
+  });
 
   const canEdit = usePermission({
     resource: global.slug,
@@ -334,12 +343,15 @@ function GlobalEditForm(
       fields: global.fields,
     }),
     onSave: async (changes) => {
-      await saveDraftMutation({ global: global.slug, data: changes, ...restoredFrom });
+      await staleWriteGuard.runWrite({
+        changes,
+        write: (base) => saveDraftMutation({ global: global.slug, data: changes, ...restoredFrom, base }),
+      });
       setViewedVersion(null);
       // Keystrokes typed during the save stay dirty for autosave's follow-up save.
       resetWhenSaved(changes);
     },
-    enabled: autosaveEnabled,
+    enabled: autosaveEnabled && staleWriteGuard.conflict === null,
   });
 
   const {
@@ -354,12 +366,19 @@ function GlobalEditForm(
 
   const formValues = useStore(form.store, (state) => state.values);
   const isMobile = useIsMobile();
-  const livePreview = resolveLivePreviewSettings({
-    config: config.admin.livePreview,
-    kind: "global",
-    slug: global.slug,
-    admin: global.admin.livePreview,
+  const canPreview = usePermission({
+    resource: global.slug,
+    action: CRUD_ACTIONS.read,
+    data: globalDoc as {},
   });
+  const livePreview = canPreview
+    ? resolveLivePreviewSettings({
+        config: config.admin.livePreview,
+        kind: "global",
+        slug: global.slug,
+        admin: global.admin.livePreview,
+      })
+    : undefined;
   const previewPanel = useLivePreviewPanelState({
     basePath: config.basePath,
     slug: global.slug,
@@ -518,6 +537,7 @@ function GlobalEditForm(
           viewedVersion,
           onViewVersion: setViewedVersion,
           onSaved: resetWhenSaved,
+          staleWriteGuard,
           livePreview: livePreview && {
             isOpen: previewPanel.isOpen,
             toggle: previewPanel.toggle,
@@ -610,6 +630,7 @@ function GlobalEditForm(
               />
             </div>
           </div>
+          <StaleWriteBanner guard={staleWriteGuard} fields={global.fields} className="-mx-6 border-b" />
           {isSplit ? (
             // See CollectionEditView: `-mr-6` on this wrapper (not the group, whose
             // width is pinned inline) runs the preview to the shell edge, and the

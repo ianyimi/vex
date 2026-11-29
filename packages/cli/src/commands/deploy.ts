@@ -1,4 +1,9 @@
-import { classifyTelemetryError, recordTelemetryEvent } from "@vexcms/telemetry";
+import {
+  classifyTelemetryError,
+  parseConvexDeploymentProdName,
+  parseDeployKeyDeploymentName,
+  recordTelemetryEvent,
+} from "@vexcms/telemetry";
 import { anonymizeConfig } from "@vexcms/telemetry/config";
 
 import { generateAndWrite, type GenerateResult } from "../lib/generateSchema.js";
@@ -30,6 +35,15 @@ export interface DeployCommandOptions {
 export async function deployCommand(options: DeployCommandOptions = {}): Promise<void> {
   const cwd = options.cwd ?? process.cwd();
   const convexArgs = options.convexArgs ?? [];
+  // CI deploys carry `CONVEX_DEPLOY_KEY`; a local prod deploy after `convex login` has only
+  // `CONVEX_DEPLOYMENT` (`prod:<name>`).
+  const deployKey = process.env.CONVEX_DEPLOY_KEY;
+  const convexDeployment = process.env.CONVEX_DEPLOYMENT;
+  const deploymentName = deployKey
+    ? parseDeployKeyDeploymentName({ deployKey })
+    : convexDeployment
+      ? parseConvexDeploymentProdName({ convexDeployment })
+      : undefined;
 
   let configPath: string;
   try {
@@ -38,6 +52,8 @@ export async function deployCommand(options: DeployCommandOptions = {}): Promise
     await recordTelemetryEvent({
       event: "deploy",
       projectDir: cwd,
+      allowCi: true,
+      deploymentName,
       outcome: { status: "failed", stage: "resolveConfig", errorCode: classifyTelemetryError({ error }) },
     });
     throw error;
@@ -57,6 +73,8 @@ export async function deployCommand(options: DeployCommandOptions = {}): Promise
     await recordTelemetryEvent({
       event: "deploy",
       projectDir: cwd,
+      allowCi: true,
+      deploymentName,
       outcome: { status: "failed", stage: "loadConfig", errorCode: classifyTelemetryError({ error }) },
     });
     throw error;
@@ -78,6 +96,9 @@ export async function deployCommand(options: DeployCommandOptions = {}): Promise
     await recordTelemetryEvent({
       event: "deploy",
       projectDir: cwd,
+      allowCi: true,
+      deploymentName,
+      isConfigDisabled: config.telemetry.enabled === false,
       outcome: { status: "failed", stage: "generateSchema", errorCode: classifyTelemetryError({ error }) },
       hideRunNotice: config.telemetry.hideLogs,
     });
@@ -101,7 +122,11 @@ export async function deployCommand(options: DeployCommandOptions = {}): Promise
   await recordTelemetryEvent({
     event: "deploy",
     projectDir: cwd,
-    config: () => anonymizeConfig({ config }),
+    allowCi: true,
+    deploymentName,
+    isConfigDisabled: config.telemetry.enabled === false,
+    config: ({ projectSecret }) =>
+      anonymizeConfig({ config, ids: projectSecret ? { kind: "hashed", projectSecret } : { kind: "positional" } }),
     outcome: { status: "ok" },
     hideRunNotice: config.telemetry.hideLogs,
   });

@@ -1,14 +1,14 @@
-import { defineCollection, json, number, select, text } from "@vexcms/core";
+import { checkbox, defineCollection, json, number, select, text } from "@vexcms/core";
 
-import { TABLE_SLUG_TELEMETRY_EVENTS } from "~/db/constants";
+import { TABLE_SLUG_TELEMETRY_CLI_EVENTS } from "~/db/constants";
 
-export const telemetryEvents = defineCollection({
-  slug: TABLE_SLUG_TELEMETRY_EVENTS,
-  interfaceName: "TelemetryEvent",
+export const telemetryCliEvents = defineCollection({
+  slug: TABLE_SLUG_TELEMETRY_CLI_EVENTS,
+  interfaceName: "TelemetryCliEvent",
   timestamps: false,
   labels: {
-    singular: "Telemetry Event",
-    plural: "Telemetry Events",
+    singular: "Telemetry CLI Event",
+    plural: "Telemetry CLI Events",
   },
   admin: {
     useAsTitle: "event",
@@ -18,11 +18,13 @@ export const telemetryEvents = defineCollection({
       columns: [
         { field: "event", width: 110 },
         { field: "projectId", width: 220 },
+        { field: "deploymentId", width: 220 },
         { field: "outcomeStatus", width: 110 },
         { field: "failureStage", width: 150 },
         { field: "errorCode", width: 170 },
         { field: "framework", width: 110 },
         { field: "vexCoreVersion", width: 150 },
+        { field: "isCi", width: 70 },
         { field: "machineId", hidden: true },
         { field: "schemaVersion", hidden: true },
       ],
@@ -49,8 +51,15 @@ export const telemetryEvents = defineCollection({
     }),
     projectId: text({
       label: "Project ID",
-      required: true,
       index: "by_projectId",
+    }),
+    deploymentId: text({
+      label: "Deployment ID",
+      index: "by_deploymentId",
+    }),
+    isCi: checkbox({
+      label: "CI",
+      required: true,
     }),
     outcomeStatus: select({
       label: "Outcome",

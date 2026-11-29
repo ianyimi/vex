@@ -7,6 +7,7 @@ import {
   apikey,
   images,
   jwks,
+  posts, // Example: posts
   session,
   user,
   verification,
@@ -31,6 +32,7 @@ export default defineSchema({
     data: v.any(),
   }).index("by_slug", ["slug"]),
   images,
+  posts, // Example: posts
   team: defineTable({
     name: v.string(),
     organizationId: v.string(),

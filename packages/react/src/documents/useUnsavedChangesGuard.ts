@@ -1,7 +1,8 @@
 "use client";
 
-import { createContext, createElement, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, createElement, useContext, useRef, useState, type ReactNode } from "react";
 import { useFrameworkComponents } from "../config/useFrameworkComponents";
+import { useBeforeUnloadGuard } from "../hooks/useBeforeUnloadGuard";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 
 import { globalSingleton } from "../utils/globalSingleton";
@@ -134,15 +135,7 @@ export function useUnsavedChangesGuard(props: {
   // never intercepted (`useVexNavigate` and `beforeunload` still fire).
   navigationBlocker?.useBlocker({ when, onBlock: attemptNavigation });
 
-  useEffect(() => {
-    if (!when) return;
-    function handler(event: BeforeUnloadEvent): void {
-      event.preventDefault();
-      event.returnValue = "";
-    }
-    window.addEventListener("beforeunload", handler);
-    return () => window.removeEventListener("beforeunload", handler);
-  }, [when]);
+  useBeforeUnloadGuard({ when });
 
   /**
    * Synchronously bypasses the guard for ONE upcoming navigation: the ref lets a

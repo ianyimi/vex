@@ -3,14 +3,24 @@ title: Telemetry
 description: What vex and create-vexcms send, why, and the exact payload shape.
 ---
 
-VexCMS's CLI (`vex`) and scaffolder (`create-vexcms`) collect anonymous, aggregate usage data
-so 0.1.x development targets the field types, features and config shapes real projects
-actually use. Telemetry is **on by default** and never collects anything that identifies a
-company, a person, their content, or their infrastructure. This page lists every field ever
-sent, with a real example payload.
+VexCMS's CLI (`vex`), scaffolder (`create-vexcms`) and the admin panel of every deployed
+VexCMS site collect **pseudonymous** usage data so 0.1.x development targets the field types,
+features and config shapes real projects actually use, and so the north star — weekly active
+admin deployments — is measurable. Telemetry is **on by default**. It never collects a name,
+email, domain, IP address, file path or any of your content, and every field ever sent is
+listed on this page, with a real example payload.
 
-Telemetry is a build/dev-time-only CLI concern. Nothing related to it runs in your Convex
-deployment or ships to your app's browser bundle.
+"Pseudonymous" means events carry stable random ids (a project, a deployment, a machine, and
+a one-way hash per editor) so activity can be followed over time, without us ever being able
+to tell who or what is behind an id. Under the GDPR that is pseudonymous data, not anonymous
+data, and we treat it that way: it's collected on the basis of legitimate interest (improving
+VexCMS), kept only by the maintainers, and deleted on request — see
+[Retention and access](#retention-and-access).
+
+Two kinds of events exist. **CLI events** (`dev`, `deploy`, `create`) come from `vex` and
+`create-vexcms`, running on your machine or in CI. **Runtime events** (`server-init`,
+`admin-init`) come from the Next.js admin page of a running, deployed VexCMS site — see
+[Runtime events](#runtime-events) below.
 
 ## When events are sent
 
@@ -35,7 +45,7 @@ Every later run that sends an event (not the first run on a machine, which shows
 notice above instead) prints one line to stderr:
 
 ```
-[vex] VexCMS collects anonymous telemetry to help improve the project.
+[vex] VexCMS collects pseudonymous telemetry to help improve the project.
 [vex] Disable with "vex telemetry disable" or DO_NOT_TRACK=1: https://docs.vexcms.dev/guides/telemetry/
 ```
 
@@ -57,29 +67,62 @@ export default defineServerConfig({
 });
 ```
 
-There is **no** config option to disable telemetry itself — only to silence this log line.
-Opting out is always `vex telemetry disable`, `DO_NOT_TRACK=1`, or `VEX_TELEMETRY_DISABLED=1`
-(CI is detected automatically — see [Opting out](#opting-out) below). A config option
-couldn't cover those cases anyway: `vex.config.ts` hasn't loaded yet when a `resolveConfig`
-or `loadConfig` failure sends its event, and `create-vexcms` scaffolds a project before any
-config exists at all.
+`telemetry: false` in `defineServerConfig`'s `server` config (instead of an object) disables
+telemetry entirely — every runtime event, and every CLI event sent after the config loads. It
+can't cover a `resolveConfig`/`loadConfig` failure (the config hasn't loaded yet) or
+`create-vexcms` (no config exists yet). For those, opt out with `vex telemetry disable`,
+`DO_NOT_TRACK=1`, or `VEX_TELEMETRY_DISABLED=1` — see [Opting out](#opting-out) below.
 
 ## Field reference
 
-Every event shares this envelope (`TelemetryEvent`):
+Every CLI event shares this envelope (`CliTelemetryEvent`):
 
 | Field | Type | Description |
 |---|---|---|
-| `schemaVersion` | `number` | Payload schema version (currently `1`). Bumped, never silently changed, if the shape changes. |
+| `schemaVersion` | `number` | Payload schema version (currently `2`). Bumped, never silently changed, if the shape changes. Events with an older `schemaVersion` are dropped by the receiver, not misread. |
 | `event` | `"dev" \| "deploy" \| "create"` | Which command sent the event. |
 | `machineId` | `string` | A random id generated once per machine on first run. Not derived from any hardware identifier. |
-| `projectId` | `string` | A per-machine, per-project anonymous id — see [Anonymous ids](#anonymous-ids). |
+| `projectId` | `string \| undefined` | A committed, per-project pseudonymous id — see [Pseudonymous ids](#pseudonymous-ids). Absent only when `package.json` couldn't be read. |
+| `deploymentId` | `string \| undefined` | A per-Convex-deployment pseudonymous id — see [Pseudonymous ids](#pseudonymous-ids). Absent when no deployment could be resolved (e.g. a preview deploy key). |
+| `isCi` | `boolean` | Whether a CI environment was detected. |
 | `sentAt` | `string` | ISO-8601 timestamp of when the event was sent. |
 | `environment` | `object` | Runtime environment — see [`environment`](#environment). |
 | `outcome` | `object` | Whether the run succeeded or failed, and where — see [`outcome`](#outcome). |
 | `config` | `object \| undefined` | Anonymized project config, present when a `vex.config.ts` was loaded — see [Config payload](#config-payload). |
 | `timings` | `object \| undefined` | Build timings, present on `dev` events — see [`timings`](#timings-dev-events-only). |
 | `create` | `object \| undefined` | Scaffold choices, present on `create` events — see [`create`](#create-create-events-only). |
+
+## Runtime events
+
+Every deployed VexCMS admin panel (any site using `NextAdminPage`) sends two kinds of events,
+independent of the CLI:
+
+| Event | Fires | Timing |
+|---|---|---|
+| `server-init` | Once per server process, on the first admin page render. | Fire-and-forget, scheduled with Next's `after()` so it survives the response finishing on serverless. |
+| `admin-init` | At most once per server process, per signed-in editor, per UTC day. An anonymous (not signed-in) viewer is deduped under one shared key, separate from any editor. | Same as `server-init`. |
+
+Both share this envelope (`RuntimeTelemetryEvent`):
+
+| Field | Type | Description |
+|---|---|---|
+| `schemaVersion` | `number` | Payload schema version (currently `2`). |
+| `event` | `"server-init" \| "admin-init"` | Which runtime event this is. |
+| `deploymentId` | `string` | A per-Convex-deployment pseudonymous id — see [Pseudonymous ids](#pseudonymous-ids). |
+| `sentAt` | `string` | ISO-8601 timestamp of when the event was sent. |
+| `nodeEnv` | `string` | `process.env.NODE_ENV` (e.g. `"production"`, `"development"`). |
+| `nodeVersion` | `string` | `process.version`. |
+| `framework` | `"next"` | Which framework adapter sent the event. Only `@vexcms/next` exists today — see Out of Scope. |
+| `vexVersions` | `Record<string, string>` | Installed version of `@vexcms/next` and `@vexcms/core`. |
+| `hostKind` | `"localhost" \| "vercelPreview" \| "custom" \| "unknown"` | A coarse bucket for the request's `Host` header — never the hostname itself. `localhost`/`127.*`/`::1`/`*.local` → `"localhost"`; `*.vercel.app` → `"vercelPreview"`; any other resolvable host → `"custom"`; missing → `"unknown"`. |
+| `editorId` | `string \| undefined` | `admin-init` only, present only for a signed-in caller: a one-way hash per editor — see [Pseudonymous ids](#pseudonymous-ids). |
+| `config` | `object \| undefined` | `server-init` only — a positionally anonymized config snapshot (`idKind: "positional"`, `c1`/`g1`/`m1`/`k1`-style paths, never hashed — the running site has no access to the project secret). Same shape as the CLI's [Config payload](#config-payload). |
+
+Runtime events carry no `machineId` and no `projectId` — they're sent from a deployed site,
+not a developer's machine, and are linked only to the `deploymentId`. Opt out the same way CLI
+events do: `DO_NOT_TRACK=1`, `VEX_TELEMETRY_DISABLED=1`, or `telemetry: false` in
+`defineServerConfig`. Runtime code never detects CI, since Vercel sets `VERCEL=1` at runtime,
+which would otherwise disable every production event.
 
 ### `environment`
 
@@ -131,14 +174,26 @@ When a `vex.config.ts` is present, `config` carries an **anonymized** snapshot o
 never its content. Every collection, global, media collection, block and field NAME is
 replaced by a generated **path** — never a real name — built from the grammar below.
 
+Resource and block ids come in two kinds, recorded in `idKind`:
+
+- **`hashed`** (CLI events, when `package.json` has `vexcms.projectId`): `c_<16 hex>`,
+  `g_<16 hex>`, `m_<16 hex>` and `k_<16 hex>`, the first 16 hex characters of
+  `sha256(secret + "\0" + "collection:" + slug)` (`global:`, `media:` and `block:` for the
+  others). The secret never leaves your machine, so the ids can't be reversed by guessing
+  common slugs, and they stay the same when you reorder or add collections.
+- **`positional`** (runtime `server-init` snapshots, and CLI events from a project without
+  `vexcms.projectId`): `c<n>`, `g<n>`, `m<n>`, `k<n>`, numbered as below.
+
+Fields are always positional inside their parent (`c_359b10e1522817a9.f3` or `c1.f3`).
+
 #### Path grammar
 
 | Component | Meaning |
 |---|---|
-| `c<n>` | A collection, 1-based in declaration order (`c1` is the first collection declared). |
-| `g<n>` | A global, 1-based in declaration order. |
-| `m<n>` | A media collection, 1-based in declaration order. |
-| `k<n>` | A block DEFINITION, 1-based by first appearance walking collections → globals → media depth-first. Two `blocks()` fields that reuse the same block type share one `k<n>` — see [Blocks](#blocks-anonymizedblock). |
+| `c<n>` / `c_<hash>` | A collection: 1-based in declaration order (`c1` is the first collection declared), or its hashed id. |
+| `g<n>` / `g_<hash>` | A global, positional or hashed. |
+| `m<n>` / `m_<hash>` | A media collection, positional or hashed. |
+| `k<n>` / `k_<hash>` | A block DEFINITION: 1-based by first appearance walking collections → globals → media depth-first, or its hashed id. Two `blocks()` fields that reuse the same block type share one id — see [Blocks](#blocks-anonymizedblock). |
 | `.f<n>` | A field, 1-based and local to its parent (the resource or block it's declared directly on). |
 | `.t<n>` | A tabs field's nth tab — fields inside that tab are `<tabsFieldPath>.t<n>.f<m>`. |
 | `.b<n>` | A `blocks()` field's nth listed block type (a placement, not a field) — only ever appears inside an `AnonymizedBlock.paths` entry, never as a `fields` entry itself. |
@@ -155,6 +210,7 @@ field. In `c3.f5.i.f1`, collection 3's 5th field is an `array` field; `.i` is it
 
 | Field | Type | Description |
 |---|---|---|
+| `idKind` | `"hashed" \| "positional"` | Which resource-id scheme this snapshot uses — see above. |
 | `collectionCount` | `number` | Number of collections. |
 | `globalCount` | `number` | Number of globals. |
 | `mediaCollectionCount` | `number` | Number of media collections. |
@@ -279,60 +335,51 @@ extreme `features`/count payload), it is not sent at all.
 
 #### Example payload
 
-Real output of `vex telemetry status --json` run from inside the `apps/test` fixture project
-(a config with 24 collections, 3 globals, 1 media collection, 20 block definitions and 586
-fields in total, covering every supported field type and every path-grammar component).
-`machineId` and `projectId` below have been replaced with all-zero placeholders of the same
-shape, and `@vexcms/telemetry` has been removed from `vexVersions`: it's an internal
-workspace dependency of this monorepo's test fixture, not something a real project installs
-— telemetry ships bundled inside `vex` and `create-vexcms`, it isn't a published package.
-`resources` is shown in full (28 small, flat entries). `blocks` and `fields` have been
-trimmed from the real 20 and 586 entries down to a representative handful — 4 block
-definitions (`k1`, `k2`, `k18`, `k19`) and the 19 field entries under them plus a few of
-collection `c1`'s and `c3`'s own fields — chosen to exercise every path-grammar component:
-a top-level field (`c3.f1`), a `tabs` field and its tab contents (`c1.f1`, `c1.f1.t1.f1`),
-a `row`'s nested fields (`c1.f1.t2.f1.f1`), a `blocks()` field and its referenced
-definitions (`c1.f1.t1.f4`, `c3.f2`, `k1`, `k2`), a block's own fields (`k1.f1`, `k1.f2`),
-an `array` field with a `group` item (`k2.f3`, `k2.f3.i`, `k2.f3.i.f1`), and a block
-DEFINITION nested inside another block's own `blocks()` field (`k19`, placed at
-`k18.f3.b1`). The top-level counts (`collectionCount`, `blockCount`, `fieldCount`, etc.) are
-the real, untrimmed totals for the fixture project.
+Output of `vex telemetry status --json` for the `apps/test` fixture project, with
+`vexcms.projectId` set to an all-zero placeholder secret, so `projectId` and the hashed
+resource ids below are the real values for that secret. `machineId` is zeroed, `vexVersions`
+shows published ranges instead of the monorepo's `workspace:*`, and `isCi` is `false`.
+`resources` is shown in full. `blocks` and `fields` are trimmed to the first 3 block
+definitions and 24 field entries under them and the first collection; the top-level counts
+(`collectionCount`, `blockCount`, `fieldCount`, …) are the real, untrimmed totals.
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "event": "dev",
   "machineId": "00000000-0000-0000-0000-000000000000",
-  "projectId": "0000000000000000000000000000000000000000000000000000000000000000",
-  "sentAt": "2026-11-06T02:57:15.058Z",
+  "projectId": "84ed50c93cd8305b46939eeb2a9a49d9e46d8eb9a1ac1a079d2ef3ed1b82eb9f",
+  "deploymentId": "c4f5ba73a3eafdbc6ae6685aaaafa9b68caeb0d7f01cd6f43c32dd77855fb566",
+  "isCi": false,
+  "sentAt": "2026-11-28T12:00:00.000Z",
   "environment": {
     "vexVersions": {
-      "@vexcms/better-auth": "workspace:*",
-      "@vexcms/core": "workspace:*",
-      "@vexcms/file-storage-convex": "workspace:*",
-      "@vexcms/next": "workspace:*",
-      "@vexcms/react": "workspace:*",
-      "@vexcms/richtext-plate": "workspace:*",
-      "@vexcms/cli": "workspace:*"
+      "@vexcms/better-auth": "^0.1.0",
+      "@vexcms/core": "^0.1.0",
+      "@vexcms/file-storage-convex": "^0.1.0",
+      "@vexcms/next": "^0.1.0",
+      "@vexcms/react": "^0.1.0",
+      "@vexcms/richtext-plate": "^0.1.0",
+      "@vexcms/cli": "^0.1.0"
     },
-    "nodeVersion": "v24.9.0",
+    "nodeVersion": "v22.12.0",
     "os": "darwin",
     "arch": "arm64",
-    "packageManager": "pnpm",
+    "packageManager": "unknown",
     "framework": "next"
   },
   "outcome": {
     "status": "ok"
   },
   "config": {
-    "collectionCount": 24,
+    "collectionCount": 23,
     "globalCount": 3,
     "mediaCollectionCount": 1,
     "blockCount": 20,
-    "fieldCount": 586,
+    "fieldCount": 543,
     "resources": [
       {
-        "path": "c1",
+        "path": "c_359b10e1522817a9",
         "kind": "collection",
         "drafts": true,
         "livePreview": true,
@@ -349,11 +396,11 @@ the real, untrimmed totals for the fixture project.
         }
       },
       {
-        "path": "c2",
+        "path": "c_7faa6531efbaab7b",
         "kind": "collection",
         "drafts": false,
         "livePreview": false,
-        "indexCount": 0,
+        "indexCount": 3,
         "timestamps": false,
         "savedViewCount": 0,
         "defaultSortIsCustom": false,
@@ -366,7 +413,7 @@ the real, untrimmed totals for the fixture project.
         }
       },
       {
-        "path": "c3",
+        "path": "c_293f914be7727ce0",
         "kind": "collection",
         "drafts": false,
         "livePreview": false,
@@ -383,7 +430,7 @@ the real, untrimmed totals for the fixture project.
         }
       },
       {
-        "path": "c4",
+        "path": "c_0ac2a4d01aa468d7",
         "kind": "collection",
         "drafts": false,
         "livePreview": false,
@@ -400,7 +447,7 @@ the real, untrimmed totals for the fixture project.
         }
       },
       {
-        "path": "c5",
+        "path": "c_be76088edb41224a",
         "kind": "collection",
         "drafts": false,
         "livePreview": false,
@@ -417,7 +464,7 @@ the real, untrimmed totals for the fixture project.
         }
       },
       {
-        "path": "c6",
+        "path": "c_2c4dac2b3a298442",
         "kind": "collection",
         "drafts": false,
         "livePreview": false,
@@ -434,7 +481,7 @@ the real, untrimmed totals for the fixture project.
         }
       },
       {
-        "path": "c7",
+        "path": "c_c556c6a7dd591852",
         "kind": "collection",
         "drafts": false,
         "livePreview": false,
@@ -451,7 +498,7 @@ the real, untrimmed totals for the fixture project.
         }
       },
       {
-        "path": "c8",
+        "path": "c_0727787699252663",
         "kind": "collection",
         "drafts": false,
         "livePreview": false,
@@ -468,7 +515,7 @@ the real, untrimmed totals for the fixture project.
         }
       },
       {
-        "path": "c9",
+        "path": "c_0cd5cc7cf060eada",
         "kind": "collection",
         "drafts": false,
         "livePreview": false,
@@ -485,7 +532,7 @@ the real, untrimmed totals for the fixture project.
         }
       },
       {
-        "path": "c10",
+        "path": "c_162c8cc940768370",
         "kind": "collection",
         "drafts": true,
         "livePreview": true,
@@ -502,9 +549,9 @@ the real, untrimmed totals for the fixture project.
         }
       },
       {
-        "path": "c11",
+        "path": "c_399a4ad94170b0a2",
         "kind": "collection",
-        "drafts": false,
+        "drafts": true,
         "livePreview": true,
         "indexCount": 0,
         "timestamps": true,
@@ -519,7 +566,24 @@ the real, untrimmed totals for the fixture project.
         }
       },
       {
-        "path": "c12",
+        "path": "c_7805136b4cf86f52",
+        "kind": "collection",
+        "drafts": true,
+        "livePreview": false,
+        "indexCount": 0,
+        "timestamps": true,
+        "savedViewCount": 0,
+        "defaultSortIsCustom": false,
+        "bulkDelete": true,
+        "hookCounts": {
+          "beforeChange": 0,
+          "beforeDelete": 0,
+          "afterChange": 0,
+          "afterDelete": 0
+        }
+      },
+      {
+        "path": "c_13877c5aca604c48",
         "kind": "collection",
         "drafts": false,
         "livePreview": false,
@@ -536,15 +600,15 @@ the real, untrimmed totals for the fixture project.
         }
       },
       {
-        "path": "c13",
+        "path": "c_f386aa28d219622c",
         "kind": "collection",
         "drafts": false,
         "livePreview": false,
-        "indexCount": 0,
+        "indexCount": 2,
         "timestamps": false,
         "savedViewCount": 0,
         "defaultSortIsCustom": false,
-        "bulkDelete": false,
+        "bulkDelete": true,
         "hookCounts": {
           "beforeChange": 0,
           "beforeDelete": 0,
@@ -553,15 +617,15 @@ the real, untrimmed totals for the fixture project.
         }
       },
       {
-        "path": "c14",
+        "path": "c_9ca37951dca67188",
         "kind": "collection",
         "drafts": false,
         "livePreview": false,
-        "indexCount": 0,
+        "indexCount": 4,
         "timestamps": false,
-        "savedViewCount": 9,
-        "defaultSortIsCustom": true,
-        "bulkDelete": false,
+        "savedViewCount": 0,
+        "defaultSortIsCustom": false,
+        "bulkDelete": true,
         "hookCounts": {
           "beforeChange": 0,
           "beforeDelete": 0,
@@ -570,7 +634,24 @@ the real, untrimmed totals for the fixture project.
         }
       },
       {
-        "path": "c15",
+        "path": "c_16e4797e99b7f25f",
+        "kind": "collection",
+        "drafts": false,
+        "livePreview": false,
+        "indexCount": 1,
+        "timestamps": false,
+        "savedViewCount": 0,
+        "defaultSortIsCustom": false,
+        "bulkDelete": true,
+        "hookCounts": {
+          "beforeChange": 0,
+          "beforeDelete": 0,
+          "afterChange": 0,
+          "afterDelete": 0
+        }
+      },
+      {
+        "path": "c_36d476e63150288e",
         "kind": "collection",
         "drafts": false,
         "livePreview": false,
@@ -587,7 +668,7 @@ the real, untrimmed totals for the fixture project.
         }
       },
       {
-        "path": "c16",
+        "path": "c_ec3f3b00b76c1b74",
         "kind": "collection",
         "drafts": false,
         "livePreview": false,
@@ -604,7 +685,7 @@ the real, untrimmed totals for the fixture project.
         }
       },
       {
-        "path": "c17",
+        "path": "c_2197a1dee59a3fab",
         "kind": "collection",
         "drafts": false,
         "livePreview": false,
@@ -621,7 +702,7 @@ the real, untrimmed totals for the fixture project.
         }
       },
       {
-        "path": "c18",
+        "path": "c_2a09dc41b388350c",
         "kind": "collection",
         "drafts": false,
         "livePreview": false,
@@ -638,7 +719,7 @@ the real, untrimmed totals for the fixture project.
         }
       },
       {
-        "path": "c19",
+        "path": "c_ef6ffa7af136f476",
         "kind": "collection",
         "drafts": false,
         "livePreview": false,
@@ -655,7 +736,7 @@ the real, untrimmed totals for the fixture project.
         }
       },
       {
-        "path": "c20",
+        "path": "c_562d8ae3a13ec2c0",
         "kind": "collection",
         "drafts": false,
         "livePreview": false,
@@ -672,7 +753,7 @@ the real, untrimmed totals for the fixture project.
         }
       },
       {
-        "path": "c21",
+        "path": "c_e17e4972a589802d",
         "kind": "collection",
         "drafts": false,
         "livePreview": false,
@@ -689,58 +770,7 @@ the real, untrimmed totals for the fixture project.
         }
       },
       {
-        "path": "c22",
-        "kind": "collection",
-        "drafts": false,
-        "livePreview": false,
-        "indexCount": 0,
-        "timestamps": false,
-        "savedViewCount": 0,
-        "defaultSortIsCustom": false,
-        "bulkDelete": true,
-        "hookCounts": {
-          "beforeChange": 0,
-          "beforeDelete": 0,
-          "afterChange": 0,
-          "afterDelete": 0
-        }
-      },
-      {
-        "path": "c23",
-        "kind": "collection",
-        "drafts": false,
-        "livePreview": false,
-        "indexCount": 0,
-        "timestamps": false,
-        "savedViewCount": 0,
-        "defaultSortIsCustom": false,
-        "bulkDelete": true,
-        "hookCounts": {
-          "beforeChange": 0,
-          "beforeDelete": 0,
-          "afterChange": 0,
-          "afterDelete": 0
-        }
-      },
-      {
-        "path": "c24",
-        "kind": "collection",
-        "drafts": false,
-        "livePreview": false,
-        "indexCount": 0,
-        "timestamps": false,
-        "savedViewCount": 0,
-        "defaultSortIsCustom": false,
-        "bulkDelete": true,
-        "hookCounts": {
-          "beforeChange": 0,
-          "beforeDelete": 0,
-          "afterChange": 0,
-          "afterDelete": 0
-        }
-      },
-      {
-        "path": "g1",
+        "path": "g_e371f334bc184982",
         "kind": "global",
         "drafts": false,
         "livePreview": false,
@@ -753,7 +783,7 @@ the real, untrimmed totals for the fixture project.
         }
       },
       {
-        "path": "g2",
+        "path": "g_713b863558eaf24a",
         "kind": "global",
         "drafts": false,
         "livePreview": false,
@@ -766,7 +796,7 @@ the real, untrimmed totals for the fixture project.
         }
       },
       {
-        "path": "g3",
+        "path": "g_ab5293ed35fd8249",
         "kind": "global",
         "drafts": true,
         "livePreview": false,
@@ -779,7 +809,7 @@ the real, untrimmed totals for the fixture project.
         }
       },
       {
-        "path": "m1",
+        "path": "m_c8608b7f1b670973",
         "kind": "media",
         "drafts": false,
         "livePreview": false,
@@ -799,33 +829,27 @@ the real, untrimmed totals for the fixture project.
     ],
     "blocks": [
       {
-        "id": "k1",
+        "id": "k_8b1a8eb931cb11e3",
         "paths": [
-          "c1.f1.t1.f4.b1"
+          "c_359b10e1522817a9.f1.t1.f4.b1"
         ]
       },
       {
-        "id": "k2",
+        "id": "k_87827f5876051627",
         "paths": [
-          "c1.f1.t1.f4.b2"
+          "c_359b10e1522817a9.f1.t1.f4.b2"
         ]
       },
       {
-        "id": "k18",
+        "id": "k_f174ceef4a389cbf",
         "paths": [
-          "c11.f21.b2"
-        ]
-      },
-      {
-        "id": "k19",
-        "paths": [
-          "k18.f3.b1"
+          "c_359b10e1522817a9.f1.t1.f4.b3"
         ]
       }
     ],
     "fields": [
       {
-        "path": "c1.f1",
+        "path": "c_359b10e1522817a9.f1",
         "type": "tabs",
         "hidden": false,
         "readOnly": false,
@@ -833,9 +857,10 @@ the real, untrimmed totals for the fixture project.
         "tabCount": 3
       },
       {
-        "path": "c1.f1.t1.f1",
+        "path": "c_359b10e1522817a9.f1.t1.f1",
         "type": "text",
         "required": true,
+        "nullable": false,
         "hidden": false,
         "readOnly": false,
         "position": "main",
@@ -848,9 +873,42 @@ the real, untrimmed totals for the fixture project.
         "hasSearchIndex": false
       },
       {
-        "path": "c1.f1.t1.f4",
+        "path": "c_359b10e1522817a9.f1.t1.f2",
+        "type": "text",
+        "required": true,
+        "nullable": false,
+        "hidden": false,
+        "readOnly": false,
+        "position": "main",
+        "cellAlignment": "left",
+        "hasValidate": true,
+        "hasIndex": true,
+        "enableSorting": false,
+        "enableHiding": true,
+        "hasMask": false,
+        "hasSearchIndex": false
+      },
+      {
+        "path": "c_359b10e1522817a9.f1.t1.f3",
+        "type": "text",
+        "required": false,
+        "nullable": false,
+        "hidden": false,
+        "readOnly": false,
+        "position": "main",
+        "cellAlignment": "left",
+        "hasValidate": false,
+        "hasIndex": false,
+        "enableSorting": false,
+        "enableHiding": true,
+        "hasMask": false,
+        "hasSearchIndex": false
+      },
+      {
+        "path": "c_359b10e1522817a9.f1.t1.f4",
         "type": "blocks",
         "required": false,
+        "nullable": false,
         "hidden": false,
         "readOnly": false,
         "position": "main",
@@ -863,61 +921,10 @@ the real, untrimmed totals for the fixture project.
         "min": 1
       },
       {
-        "path": "c1.f1.t2.f1",
-        "type": "row",
-        "hidden": false,
-        "readOnly": false,
-        "position": "main"
-      },
-      {
-        "path": "c1.f1.t2.f1.f1",
-        "type": "text",
-        "required": false,
-        "hidden": false,
-        "readOnly": false,
-        "position": "sidebar",
-        "cellAlignment": "left",
-        "hasValidate": false,
-        "hasIndex": false,
-        "enableSorting": false,
-        "enableHiding": true,
-        "hasMask": false,
-        "hasSearchIndex": false
-      },
-      {
-        "path": "c3.f1",
-        "type": "text",
-        "required": true,
-        "hidden": false,
-        "readOnly": false,
-        "position": "main",
-        "cellAlignment": "left",
-        "hasValidate": false,
-        "hasIndex": true,
-        "enableSorting": false,
-        "enableHiding": true,
-        "hasMask": false,
-        "hasSearchIndex": false
-      },
-      {
-        "path": "c3.f2",
-        "type": "blocks",
-        "required": false,
-        "hidden": false,
-        "readOnly": false,
-        "position": "main",
-        "cellAlignment": "left",
-        "hasValidate": false,
-        "hasIndex": false,
-        "enableSorting": false,
-        "enableHiding": true,
-        "defaultCollapsed": false,
-        "max": 1
-      },
-      {
-        "path": "k1.f1",
+        "path": "k_8b1a8eb931cb11e3.f1",
         "type": "select",
         "required": false,
+        "nullable": false,
         "hidden": false,
         "readOnly": false,
         "position": "main",
@@ -932,9 +939,10 @@ the real, untrimmed totals for the fixture project.
         "searchable": false
       },
       {
-        "path": "k1.f2",
+        "path": "k_8b1a8eb931cb11e3.f2",
         "type": "text",
         "required": false,
+        "nullable": false,
         "hidden": false,
         "readOnly": false,
         "position": "main",
@@ -947,9 +955,10 @@ the real, untrimmed totals for the fixture project.
         "hasSearchIndex": false
       },
       {
-        "path": "k2.f1",
+        "path": "k_8b1a8eb931cb11e3.f3",
         "type": "text",
         "required": false,
+        "nullable": false,
         "hidden": false,
         "readOnly": false,
         "position": "main",
@@ -962,9 +971,10 @@ the real, untrimmed totals for the fixture project.
         "hasSearchIndex": false
       },
       {
-        "path": "k2.f2",
+        "path": "k_8b1a8eb931cb11e3.f4",
         "type": "text",
-        "required": false,
+        "required": true,
+        "nullable": false,
         "hidden": false,
         "readOnly": false,
         "position": "main",
@@ -977,9 +987,138 @@ the real, untrimmed totals for the fixture project.
         "hasSearchIndex": false
       },
       {
-        "path": "k2.f3",
+        "path": "k_8b1a8eb931cb11e3.f5",
+        "type": "text",
+        "required": false,
+        "nullable": false,
+        "hidden": false,
+        "readOnly": false,
+        "position": "main",
+        "cellAlignment": "left",
+        "hasValidate": false,
+        "hasIndex": false,
+        "enableSorting": false,
+        "enableHiding": true,
+        "hasMask": false,
+        "hasSearchIndex": false
+      },
+      {
+        "path": "k_8b1a8eb931cb11e3.f6",
+        "type": "text",
+        "required": false,
+        "nullable": false,
+        "hidden": false,
+        "readOnly": false,
+        "position": "main",
+        "cellAlignment": "left",
+        "hasValidate": false,
+        "hasIndex": false,
+        "enableSorting": false,
+        "enableHiding": true,
+        "hasMask": false,
+        "hasSearchIndex": false
+      },
+      {
+        "path": "k_8b1a8eb931cb11e3.f7",
+        "type": "text",
+        "required": false,
+        "nullable": false,
+        "hidden": false,
+        "readOnly": false,
+        "position": "main",
+        "cellAlignment": "left",
+        "hasValidate": false,
+        "hasIndex": false,
+        "enableSorting": false,
+        "enableHiding": true,
+        "hasMask": false,
+        "hasSearchIndex": false
+      },
+      {
+        "path": "k_8b1a8eb931cb11e3.f8",
+        "type": "text",
+        "required": false,
+        "nullable": false,
+        "hidden": false,
+        "readOnly": false,
+        "position": "main",
+        "cellAlignment": "left",
+        "hasValidate": false,
+        "hasIndex": false,
+        "enableSorting": false,
+        "enableHiding": true,
+        "hasMask": false,
+        "hasSearchIndex": false
+      },
+      {
+        "path": "k_8b1a8eb931cb11e3.f9",
+        "type": "text",
+        "required": false,
+        "nullable": false,
+        "hidden": false,
+        "readOnly": false,
+        "position": "main",
+        "cellAlignment": "left",
+        "hasValidate": false,
+        "hasIndex": false,
+        "enableSorting": false,
+        "enableHiding": true,
+        "hasMask": false,
+        "hasSearchIndex": false
+      },
+      {
+        "path": "k_8b1a8eb931cb11e3.f10",
+        "type": "text",
+        "required": false,
+        "nullable": false,
+        "hidden": false,
+        "readOnly": false,
+        "position": "main",
+        "cellAlignment": "left",
+        "hasValidate": false,
+        "hasIndex": false,
+        "enableSorting": false,
+        "enableHiding": true,
+        "hasMask": false,
+        "hasSearchIndex": false
+      },
+      {
+        "path": "k_87827f5876051627.f1",
+        "type": "text",
+        "required": false,
+        "nullable": false,
+        "hidden": false,
+        "readOnly": false,
+        "position": "main",
+        "cellAlignment": "left",
+        "hasValidate": false,
+        "hasIndex": false,
+        "enableSorting": false,
+        "enableHiding": true,
+        "hasMask": false,
+        "hasSearchIndex": false
+      },
+      {
+        "path": "k_87827f5876051627.f2",
+        "type": "text",
+        "required": false,
+        "nullable": false,
+        "hidden": false,
+        "readOnly": false,
+        "position": "main",
+        "cellAlignment": "left",
+        "hasValidate": false,
+        "hasIndex": false,
+        "enableSorting": false,
+        "enableHiding": true,
+        "hasMask": false,
+        "hasSearchIndex": false
+      },
+      {
+        "path": "k_87827f5876051627.f3",
         "type": "array",
         "required": true,
+        "nullable": false,
         "hidden": false,
         "readOnly": false,
         "position": "main",
@@ -990,9 +1129,10 @@ the real, untrimmed totals for the fixture project.
         "enableHiding": true
       },
       {
-        "path": "k2.f3.i",
+        "path": "k_87827f5876051627.f3.i",
         "type": "group",
         "required": true,
+        "nullable": false,
         "hidden": false,
         "readOnly": false,
         "position": "main",
@@ -1004,9 +1144,10 @@ the real, untrimmed totals for the fixture project.
         "defaultCollapsed": false
       },
       {
-        "path": "k2.f3.i.f1",
+        "path": "k_87827f5876051627.f3.i.f1",
         "type": "text",
         "required": true,
+        "nullable": false,
         "hidden": false,
         "readOnly": false,
         "position": "main",
@@ -1019,9 +1160,26 @@ the real, untrimmed totals for the fixture project.
         "hasSearchIndex": false
       },
       {
-        "path": "k18.f1",
+        "path": "k_87827f5876051627.f3.i.f2",
+        "type": "text",
+        "required": true,
+        "nullable": false,
+        "hidden": false,
+        "readOnly": false,
+        "position": "main",
+        "cellAlignment": "left",
+        "hasValidate": false,
+        "hasIndex": false,
+        "enableSorting": false,
+        "enableHiding": true,
+        "hasMask": false,
+        "hasSearchIndex": false
+      },
+      {
+        "path": "k_87827f5876051627.f3.i.f3",
         "type": "text",
         "required": false,
+        "nullable": false,
         "hidden": false,
         "readOnly": false,
         "position": "main",
@@ -1034,17 +1192,10 @@ the real, untrimmed totals for the fixture project.
         "hasSearchIndex": false
       },
       {
-        "path": "k18.f2",
-        "type": "tabs",
-        "hidden": false,
-        "readOnly": false,
-        "position": "main",
-        "tabCount": 2
-      },
-      {
-        "path": "k18.f3",
-        "type": "blocks",
-        "required": false,
+        "path": "k_f174ceef4a389cbf.f1",
+        "type": "text",
+        "required": true,
+        "nullable": false,
         "hidden": false,
         "readOnly": false,
         "position": "main",
@@ -1053,12 +1204,14 @@ the real, untrimmed totals for the fixture project.
         "hasIndex": false,
         "enableSorting": false,
         "enableHiding": true,
-        "defaultCollapsed": false
+        "hasMask": false,
+        "hasSearchIndex": false
       },
       {
-        "path": "k19.f1",
+        "path": "k_f174ceef4a389cbf.f2",
         "type": "text",
         "required": false,
+        "nullable": false,
         "hidden": false,
         "readOnly": false,
         "position": "main",
@@ -1069,14 +1222,6 @@ the real, untrimmed totals for the fixture project.
         "enableHiding": true,
         "hasMask": false,
         "hasSearchIndex": false
-      },
-      {
-        "path": "k19.f2",
-        "type": "collapsible",
-        "hidden": false,
-        "readOnly": false,
-        "position": "main",
-        "defaultCollapsed": true
       }
     ],
     "features": {
@@ -1090,11 +1235,11 @@ the real, untrimmed totals for the fixture project.
       "authAdapter": "betterAuth",
       "access": {
         "enabled": true,
-        "roleCount": 5,
-        "ruleCount": 102,
+        "roleCount": 8,
+        "ruleCount": 115,
         "fieldPermissionRuleCount": 0,
-        "queryConstraintRuleCount": 10,
-        "callbackRuleCount": 19,
+        "queryConstraintRuleCount": 11,
+        "callbackRuleCount": 20,
         "customActionCount": 2,
         "customResourceCount": 2,
         "organizations": false
@@ -1103,8 +1248,30 @@ the real, untrimmed totals for the fixture project.
     },
     "storageAdapterKinds": [
       "presigned-url"
-    ]
+    ],
+    "idKind": "hashed"
   }
+}
+```
+
+A runtime `admin-init` event from a deployed admin looks like this. It never carries `config`;
+only `server-init` does, with positional ids.
+
+```json
+{
+  "schemaVersion": 2,
+  "event": "admin-init",
+  "deploymentId": "c4f5ba73a3eafdbc6ae6685aaaafa9b68caeb0d7f01cd6f43c32dd77855fb566",
+  "sentAt": "2026-11-28T12:00:05.000Z",
+  "nodeEnv": "production",
+  "nodeVersion": "v22.12.0",
+  "framework": "next",
+  "vexVersions": {
+    "@vexcms/next": "0.1.0",
+    "@vexcms/core": "0.1.0"
+  },
+  "hostKind": "custom",
+  "editorId": "b41f9ebe2591174b"
 }
 ```
 
@@ -1122,6 +1289,10 @@ anonymized config payload would look like, not an actual `vex dev` run's measure
 - Your **git remote**, repository URL, or any VCS metadata.
 - Your **IP address** — the ingest endpoint never reads or stores request headers used for
   IP identification.
+- Your **domain or hostname** — only the coarse `hostKind` bucket (`localhost` /
+  `vercelPreview` / `custom` / `unknown`), never the hostname itself.
+- Your **raw Convex/Better Auth user id** — `editorId` is a one-way hash salted with your
+  deployment name; the receiver never sees the id itself.
 - Environment variables, other than the telemetry control vars themselves, are never read or
   sent.
 - Any **user identity**: name, email, account, or organization.
@@ -1129,27 +1300,52 @@ anonymized config payload would look like, not an actual `vex dev` run's measure
   `outcome.stage`/`outcome.errorCode` categories above. Convex push/deploy failures are never
   reported.
 
-## Anonymous ids
+## Pseudonymous ids
 
-Two ids appear in every payload, and neither can be reversed to a real name or path:
+Four ids can appear in a payload. Each one is stable, so it lets us follow the same machine,
+project, deployment or editor over time, and none of them can be reversed to a real name,
+path, domain or user:
 
 - `machineId` — a random id (`crypto.randomUUID()`) generated once and stored in your local
   settings file. It identifies "the same machine sent this," nothing more.
-- `projectId` — a SHA-256 hash of a per-machine random salt plus the resolved
-  (`realpath`-ed) absolute path of the project directory. It lets us tell "this is the same
-  project run twice" without the project path, salt, or machine id ever leaving your machine
-  in reversible form. A different machine (different salt) produces a different id for the
-  same project. Because the id is stable per project per machine, repeated runs of one
-  project from the same directory share a `projectId` by design — this is how repeat runs are
-  not double-counted, not a one-time nonce. It cannot be correlated across machines (different
-  salts) or back to a path or identity without access to your local settings file, which never
-  leaves your machine.
+- `projectId` — `sha256("vexcms-project\0" + secret)`, where `secret` is a random 32-byte hex
+  string committed to `package.json#vexcms.projectId` (written by `create-vexcms` or silently
+  by the first `vex dev` run). Commit it: it's what ties your `dev` and `deploy` CLI events,
+  and every runtime event from your deployed site, to one project. Only the hash ever leaves
+  your machine — the secret itself is never sent, and nothing a receiver sees can recover it.
+- `deploymentId` — `sha256("vexcms-deployment\0" + name)`, where `name` is your Convex
+  deployment's name (from `NEXT_PUBLIC_CONVEX_URL` at runtime, `CONVEX_DEPLOY_KEY` for
+  `vex deploy`, or `resolveConvexUrl` for `vex dev`). It lets the receiver link one project's
+  dev and production deployments without ever seeing the deployment name itself. A preview
+  deploy key carries no resolvable name, so those events have no `deploymentId`.
+- `editorId` — `admin-init` events only, present when the caller is signed in:
+  `sha256(deploymentName + "\0" + userId)`. Your Convex/Better Auth user id is random, so even
+  though the salt (the deployment name) is guessable, the hash can't be reversed to a real
+  user. A signed-out viewer sends no `editorId`. This is the one id that stands for a person:
+  it lets us count distinct and returning editors, never identify them. Your own user table
+  is the only place it could be linked back to someone.
+
+Resource ids inside a CLI event's `config` are hashed the same way, salted with your project
+secret (`c_`/`g_`/`m_`/`k_` + a 16-character hash of `"collection:"+slug` etc.) — see
+[Config payload](#config-payload). Runtime `config` snapshots use plain positional ids
+(`c1`, `g1`, …) instead, since the running site never has the secret.
+
+`vex telemetry status` prints your project's `projectId` — this is the id to send if you ever
+want your data deleted, see [Retention and access](#retention-and-access).
 
 ## Retention and access
 
 Events are retained **indefinitely** in the vendor-owned Convex deployment that receives
-them. Only the VexCMS maintainers (the vendor) can read this data — it is never shared,
-sold, or made available to any other party.
+them. Only the VexCMS maintainers (the vendor) can read this data — it is never shared, sold,
+or made available to any other party. The legal basis for collecting it is legitimate
+interest: knowing which features real projects use, and whether deployed sites keep being
+used, decides what gets built next.
+
+To have your data deleted, email hello@vexcms.dev with the `projectId` `vex telemetry status`
+prints (or, for a deployed site whose project never ran `vex dev`, its Convex deployment name,
+which we hash the same way). Every row tied to it — CLI events, the derived project and
+deployment rows, and every runtime day row for its deployments, editor hashes included — is
+removed.
 
 ## Opting out
 
@@ -1157,16 +1353,17 @@ Telemetry can be disabled per machine, per invocation, or automatically:
 
 | Method | Effect |
 |---|---|
-| `vex telemetry disable` | Stores `enabled: false` in the local settings file (`~/.config/vexcms/telemetry.json`, or under `$XDG_CONFIG_HOME` if set). Persists across runs. |
+| `vex telemetry disable` | Stores `enabled: false` in the local settings file (`~/.config/vexcms/telemetry.json`, or under `$XDG_CONFIG_HOME` if set). Persists across runs. Covers CLI events on this machine only; a deployed site's runtime events don't read this file — use `telemetry: false` or an env var there. |
 | `vex telemetry enable` | Re-enables after a prior `disable`. |
 | `vex telemetry status [--json]` | Shows whether telemetry is enabled, why (reason), and the settings file path. With `--json`, prints the exact payload that would be sent for the current project, without sending it. |
+| `telemetry: false` in `defineServerConfig`'s `server` config | Disables runtime events and every CLI event sent after the config loads — see [Silencing the reminder](#silencing-the-reminder). |
 | `DO_NOT_TRACK=1` (or any truthy value other than `0`/`false`) | Disables telemetry for that invocation, regardless of stored settings. Takes precedence over everything else. |
 | `VEX_TELEMETRY_DISABLED=1` | Same effect as `DO_NOT_TRACK`, checked next. |
-| CI environments | Telemetry is off automatically when a CI environment is detected — no action needed. |
+| CI environments | `vex dev` and `create-vexcms` send nothing when a CI environment is detected. `vex deploy` still sends its `deploy` event, which is how a production deploy reports its config; runtime events don't check for CI, because hosts like Vercel set CI-style variables at runtime. |
 
-Precedence, highest first: `DO_NOT_TRACK` → `VEX_TELEMETRY_DISABLED` → CI detection → the
-stored `enabled` setting → on by default. None of the environment-variable overrides can
-force telemetry *on* — they only ever turn it off.
+Precedence, highest first: `DO_NOT_TRACK` → `VEX_TELEMETRY_DISABLED` → CI detection (CLI
+events only) → `telemetry: false` → the stored `enabled` setting (CLI events only) → on by
+default. None of the overrides can force telemetry *on* — they only ever turn it off.
 
 ## Debug mode
 

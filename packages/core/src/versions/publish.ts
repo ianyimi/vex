@@ -3,9 +3,19 @@ import { ConvexError } from "convex/values";
 
 import type { VexConfig } from "../config";
 import type { AccessCallOptions, VexApiAuth } from "../db/types";
-import { DRAFT_ACTIONS } from "../access";
+import { CRUD_ACTIONS, DRAFT_ACTIONS } from "../access";
 import { prepareEdit } from "../db/prepareEdit";
 import { stampCommitTsFields } from "../db/documents";
+import {
+  assertDraftReadable,
+  assertFreshBase,
+  readableBase,
+  fieldsSetByPatch,
+  fieldsSetByReplace,
+  fingerprintWrittenFields,
+  type VexWriteBase,
+  type VexWriteResult,
+} from "../db/staleWrite";
 import type { CollectionOrGlobal } from "../types/utils";
 import { assertNoDraftRelationships } from "./assertNoDraftRelationships";
 import { VERSION_STATUSES } from "./constants";
@@ -82,22 +92,29 @@ import type { VersionedTargetRows } from "./resolveVersionedTarget";
  * Both branches record exactly one history row: every publish is
  * attributed and emits one node, no exceptions.
  *
+ * **Stale-write guard.** With `base`, runs `assertFreshBase` against the
+ * draft row (or the published row when there is no draft) after `prepareEdit`
+ * has authorized and resolved the write, before writing. Publishing a history
+ * version replaces the whole document, so every key it would change is checked.
+ *
  * @typeParam DataModel - The Convex data model (inferred from `ctx`).
  * @param props - Resolved target + rows, plus optional `data` to merge on
  *   top of the draft/published row before publishing.
- * @returns The published row's `_id`, as a string — stable across every
- *   future publish once this call returns.
+ * @returns The published row's `_id` — stable across every future publish
+ *   once this call returns — and the stored-value fingerprints for every key
+ *   of `data` (see `VexWriteResult`).
  * @throws {ConvexError} `"Nothing to publish: no draft and no changes."`
  *   when `rows.draftRow` is `null` and `props.data` is empty or omitted;
  *   propagated from `prepareEdit` on strict-validation failure
  *   (`{ message, errors }` or `{ message, field }`); propagated from
  *   `assertNoDraftRelationships` (`{ message, field }`) when a relationship
  *   field still points at a draft.
+ * @throws {VexError} `code: "STALE_WRITE"` when `base` is stale for a key this write changes.
  * @throws {VexAccessError} When the caller is not permitted to publish.
  * @example
  * ```ts
  * const rows = await resolveVersionedTarget({ ctx, collection: "posts", id });
- * const publishedId = await publishShared({
+ * const { id: publishedId } = await publishShared({
  *   ctx, config, target: { kind: "collection", config: postsConfig }, rows,
  * });
  * ```
@@ -115,7 +132,8 @@ export async function publishShared<DataModel extends GenericDataModel>(props: {
    * the draft. Records a history row only when `data` adds edits.
    */
   version?: number;
-}): Promise<string> {
+  base?: VexWriteBase;
+}): Promise<VexWriteResult> {
   if (props.version !== undefined) {
     return publishFromVersion({ ...props, version: props.version });
   }
@@ -157,6 +175,26 @@ export async function publishShared<DataModel extends GenericDataModel>(props: {
     changes,
     partial: false,
     validateKeys: "all",
+  });
+
+  const readCheck = {
+    config: props.config,
+    access: props.access,
+    auth: props.auth,
+    resource: props.target.config.slug,
+    stored: baseUserFields,
+  };
+  if (draftRow !== null) assertDraftReadable(readCheck);
+  assertFreshBase({
+    fields: props.target.config.fields,
+    stored: baseUserFields,
+    next: fieldsSetByPatch({ keys: Object.keys(data), resolved: transformedFields }),
+    base: readableBase({
+      ...readCheck,
+      readAction: draftRow !== null ? DRAFT_ACTIONS.readDrafts : CRUD_ACTIONS.read,
+      base: props.base,
+    }),
+    documentId: baseRow ? String(baseRow._id) : undefined,
   });
 
   await assertNoDraftRelationships({
@@ -241,7 +279,14 @@ export async function publishShared<DataModel extends GenericDataModel>(props: {
     });
   }
   await props.ctx.db.patch(rowId as never, { vex_activeVersion: activeVersion } as never);
-  return String(rowId);
+  return {
+    id: String(rowId),
+    base: fingerprintWrittenFields({
+      fields: props.target.config.fields,
+      doc: stampedFields,
+      keys: Object.keys(data),
+    }),
+  };
 }
 
 async function publishFromVersion<DataModel extends GenericDataModel>(props: {
@@ -253,7 +298,8 @@ async function publishFromVersion<DataModel extends GenericDataModel>(props: {
   rows: VersionedTargetRows<DataModel>;
   data?: Record<string, unknown>;
   version: number;
-}): Promise<string> {
+  base?: VexWriteBase;
+}): Promise<VexWriteResult> {
   const base = await getVersion({
     ctx: props.ctx,
     collection: props.rows.historyCollection,
@@ -264,6 +310,8 @@ async function publishFromVersion<DataModel extends GenericDataModel>(props: {
     throw new ConvexError(`Version ${props.version} does not exist`);
   }
   const data = props.data ?? {};
+  const currentRow = props.rows.draftRow ?? props.rows.publishedRow;
+  const currentFields = currentRow ? props.rows.toUserFields(currentRow) : {};
 
   const { transformedFields } = await prepareEdit<DataModel>({
     ctx: props.ctx,
@@ -277,6 +325,29 @@ async function publishFromVersion<DataModel extends GenericDataModel>(props: {
     changes: data,
     partial: false,
     validateKeys: "all",
+  });
+
+  const readCheck = {
+    config: props.config,
+    access: props.access,
+    auth: props.auth,
+    resource: props.target.config.slug,
+    stored: currentFields,
+  };
+  if (props.rows.draftRow !== null) assertDraftReadable(readCheck);
+  assertFreshBase({
+    fields: props.target.config.fields,
+    stored: currentFields,
+    next: fieldsSetByReplace({
+      stored: currentFields,
+      replacement: removeVexFields({ doc: transformedFields, fields: props.target.config.fields }),
+    }),
+    base: readableBase({
+      ...readCheck,
+      readAction: props.rows.draftRow !== null ? DRAFT_ACTIONS.readDrafts : CRUD_ACTIONS.read,
+      base: props.base,
+    }),
+    documentId: currentRow ? String(currentRow._id) : undefined,
   });
 
   await assertNoDraftRelationships({
@@ -334,7 +405,14 @@ async function publishFromVersion<DataModel extends GenericDataModel>(props: {
     activeVersion = base.version;
   }
   await props.ctx.db.patch(targetRow._id as never, { vex_activeVersion: activeVersion } as never);
-  return String(targetRow._id);
+  return {
+    id: String(targetRow._id),
+    base: fingerprintWrittenFields({
+      fields: props.target.config.fields,
+      doc: userFields,
+      keys: Object.keys(data),
+    }),
+  };
 }
 
 async function markVersionPublished<DataModel extends GenericDataModel>(props: {

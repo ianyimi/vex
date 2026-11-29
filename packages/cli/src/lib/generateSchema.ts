@@ -370,7 +370,9 @@ function resolveComputedKey(props: {
       const [imported, localName = imported] = specifier.trim().split(/\s+as\s+/);
       if (localName?.trim() !== key || !imported) continue;
       try {
-        let resolved = createResolver(schemaPath).esmResolve(match[2]!, { parentURL: schemaPath }) as string;
+        let resolved = createResolver(schemaPath, dirname(dirname(schemaPath))).esmResolve(match[2]!, {
+          parentURL: schemaPath,
+        }) as string;
         if (resolved.startsWith("file://")) resolved = new URL(resolved).pathname;
         return constValue(readFileSync(resolved, "utf-8"), imported.trim(), true);
       } catch {
@@ -429,7 +431,8 @@ function warnSchemaCollisions(props: {
  * `"name":`, or a computed key that resolves to a string literal. When the object
  * has a key the CLI can't read (a spread, an unresolved computed key), or there's
  * no `defineSchema({` literal at all, an unlisted name falls back to "appears
- * anywhere in the file", so nothing is added twice.
+ * anywhere in the file as a whole identifier" (`user` doesn't match `userId`), so
+ * nothing is added twice.
  *
  * @param schemaPath - Absolute path of `convex/schema.ts`.
  * @param vexContent - Generated schema source.
@@ -485,9 +488,8 @@ export function syncSchemaImports(
       else listed.add(name);
     }
   }
-  const missing = exportNames.filter(
-    (name) => !listed.has(name) && !(hasUnreadableKey && schemaContent.includes(name)),
-  );
+  const isMentioned = (name: string) => new RegExp(`(?<![\\w$])${name.replace(/\$/g, "\\$")}(?![\\w$])`).test(schemaContent);
+  const missing = exportNames.filter((name) => !listed.has(name) && !(hasUnreadableKey && isMentioned(name)));
 
   if (missing.length > 0) {
     schemaContent = addToImport(schemaContent, missing, vexImportPath);

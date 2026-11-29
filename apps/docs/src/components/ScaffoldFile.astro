@@ -1,0 +1,84 @@
+---
+/**
+ * Renders one file from the build-time scaffold embed (`src/lib/scaffold.ts`).
+ * Without `variant`, renders the `default` variant's contents, or a
+ * `syncKey="orgs"` `<Tabs>` of `default` vs. `orgs` when the two differ for
+ * this path (Design Decision 14). With `variant="google"`, renders that
+ * variant's contents directly — the OAuth step always shows the OAuth-enabled
+ * file, never a diff against the no-OAuth default.
+ */
+import { Code, TabItem, Tabs } from '@astrojs/starlight/components';
+import { getScaffold } from '../lib/scaffold';
+
+interface Props {
+  /** File path relative to the scaffolded project root, e.g. `convex/vex.ts`. */
+  path: string;
+  /** Render the `google` variant's contents instead of the orgs-aware default/orgs pair. */
+  variant?: 'google';
+  /** Expressive Code language; inferred from `path`'s extension when omitted. */
+  lang?: string;
+}
+
+const { path, variant, lang } = Astro.props as Props;
+
+const scaffold = await getScaffold();
+
+/**
+ * Looks up `path` in a scaffold variant, throwing (failing the build) when
+ * the path is absent — a dropped or renamed template file must break the
+ * docs build, never render a silently empty block.
+ *
+ * @param variantName - Which scaffolded variant to read from.
+ * @returns The file's contents.
+ */
+function requireFile(variantName: 'default' | 'orgs' | 'google'): string {
+  const contents = scaffold[variantName].get(path);
+  if (contents === undefined) {
+    throw new Error(`<ScaffoldFile path="${path}"> not found in the "${variantName}" scaffold`);
+  }
+  return contents;
+}
+
+const EXTENSION_LANGS: Record<string, string> = {
+  ts: 'ts',
+  tsx: 'tsx',
+  js: 'js',
+  jsx: 'jsx',
+  mjs: 'js',
+  json: 'json',
+  md: 'md',
+  mdx: 'mdx',
+  css: 'css',
+  env: 'sh',
+  yaml: 'yaml',
+  yml: 'yaml',
+};
+
+const inferredLang = lang ?? EXTENSION_LANGS[path.slice(path.lastIndexOf('.') + 1)] ?? 'txt';
+
+const googleContents = variant === 'google' ? requireFile('google') : undefined;
+const defaultContents = variant === 'google' ? undefined : requireFile('default');
+const orgsContents = variant === 'google' ? undefined : requireFile('orgs');
+const showOrgsTabs = variant !== 'google' && defaultContents !== orgsContents;
+---
+
+{
+  googleContents !== undefined && <Code code={googleContents} lang={inferredLang} title={path} />
+}
+{
+  googleContents === undefined && !showOrgsTabs && (
+    <Code code={defaultContents as string} lang={inferredLang} title={path} />
+  )
+}
+{
+  googleContents === undefined && showOrgsTabs && (
+    <Tabs syncKey="orgs">
+      <TabItem label="Default">
+        <Code code={defaultContents as string} lang={inferredLang} title={path} />
+      </TabItem>
+      <TabItem label="With organizations">
+        <Code code={orgsContents as string} lang={inferredLang} title={path} />
+      </TabItem>
+    </Tabs>
+  )
+}

@@ -1,0 +1,25 @@
+---
+/**
+ * Renders every file of one `vex doctor` adoption step
+ * (`packages/cli/src/lib/doctor/adoptionSteps.ts`), in the order the step
+ * lists them, as one `ScaffoldFile` per file. The CLI's `AdoptionStep.files`
+ * list is the single source of truth doctor checks against, so the guide and
+ * `vex doctor` can never disagree about which files a step covers.
+ */
+import ScaffoldFile from './ScaffoldFile.astro';
+import { ADOPTION_STEPS } from '../../../../packages/cli/src/lib/doctor/adoptionSteps';
+
+interface Props {
+  /** `AdoptionStep.id` to render, e.g. `"convex-functions"`. */
+  id: string;
+}
+
+const { id } = Astro.props as Props;
+
+const step = ADOPTION_STEPS.find((candidate) => candidate.id === id);
+if (!step) {
+  throw new Error(`<ScaffoldStep id="${id}"> does not match any ADOPTION_STEPS entry`);
+}
+---
+
+{[...step.files, ...(step.exampleFiles ?? [])].map((path) => <ScaffoldFile path={path} />)}

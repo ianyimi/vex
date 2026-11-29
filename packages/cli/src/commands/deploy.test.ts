@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { deployToProduction } = vi.hoisted(() => ({ deployToProduction: vi.fn(() => true) }));
+const { recordTelemetryEvent } = vi.hoisted(() => ({ recordTelemetryEvent: vi.fn(async () => {}) }));
 
 vi.mock("@vexcms/telemetry", () => ({
   classifyTelemetryError: () => "unknown",
-  recordTelemetryEvent: vi.fn(async () => {}),
+  recordTelemetryEvent,
+  parseDeployKeyDeploymentName: ({ deployKey }: { deployKey: string }) =>
+    deployKey.startsWith("prod:") ? deployKey.slice("prod:".length).split("|")[0] : undefined,
 }));
 vi.mock("@vexcms/telemetry/config", () => ({
   anonymizeConfig: ({ config }: { config: unknown }) => config,
@@ -65,6 +68,18 @@ describe("deployCommand", () => {
     await deployCommand();
     expect(deployToProduction).toHaveBeenLastCalledWith({ cwd: "/default/project", convexArgs: [] });
     cwdSpy.mockRestore();
+  });
+
+  it("reports deploy telemetry with allowCi and the deploy-key deployment name", async () => {
+    const envSpy = vi.spyOn(process, "env", "get").mockReturnValue({ CONVEX_DEPLOY_KEY: "prod:happy-otter-123|abc" });
+
+    await deployCommand({ cwd: "/project", convexArgs: [] });
+
+    expect(recordTelemetryEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ allowCi: true, deploymentName: "happy-otter-123" }),
+    );
+
+    envSpy.mockRestore();
   });
 
   afterEach(() => {
