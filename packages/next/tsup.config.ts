@@ -57,6 +57,9 @@ export default defineConfig([
       "./HydrationBoundaryClient",
       /HydrationBoundaryClient/,
     ],
+    // `@vexcms/telemetry` is private (never published) — inline it, as `@vexcms/cli` does,
+    // so the packed manifest never depends on it.
+    noExternal: ["@vexcms/telemetry", /^@vexcms\/telemetry\//],
   },
   // Client components — needs "use client" banner.
   {

@@ -80,12 +80,16 @@ const rangeSpec = /[~^><*]|\|\|/;
  * Packs every publishable package with pnpm and asserts the published
  * dependency invariants on the resulting manifest.
  *
- * Three invariants, one per failure mode this spec exists to prevent:
+ * Four invariants, one per failure mode this spec exists to prevent:
  * 1. No value still reads `catalog:` or `workspace:` — those are uninstallable
  *    for a consumer and mean the pack step did not resolve them.
  * 2. No `peerDependencies` value is a bare exact version — that is the convex
  *    1.45.0 conflict.
  * 3. No `dependencies` value is a range — that is the silent-drift hole.
+ * 4. No `dependencies`/`peerDependencies` entry names a private workspace
+ *    package — it is never published, so every consumer install 404s (how
+ *    `@vexcms/next` → `@vexcms/telemetry` broke the scaffold matrix). Bundle
+ *    it with tsup `noExternal` and keep it in `devDependencies` instead.
  *
  * @returns {string[]} human-readable violations; empty means the check passed.
  */
@@ -93,7 +97,11 @@ function checkPacked() {
   const violations = [];
   const outRoot = fs.mkdtempSync(path.join(os.tmpdir(), "vex-packed-"));
 
-  const publishable = readWorkspaceManifests().filter(
+  const manifests = readWorkspaceManifests();
+  const privateNames = new Set(
+    manifests.filter(({ pkg }) => pkg.name && pkg.private).map(({ pkg }) => pkg.name)
+  );
+  const publishable = manifests.filter(
     ({ relPath, pkg }) =>
       relPath.startsWith("packages/") && pkg.name && !pkg.private
   );
@@ -125,6 +133,16 @@ function checkPacked() {
         encoding: "utf-8",
       })
     );
+
+    for (const field of ["dependencies", "peerDependencies"]) {
+      for (const name of Object.keys(manifest[field] ?? {})) {
+        if (privateNames.has(name)) {
+          violations.push(
+            `${pkg.name} → ${field}.${name} is a private workspace package (never published; bundle it via tsup noExternal)`
+          );
+        }
+      }
+    }
 
     for (const [name, spec] of Object.entries(manifest.dependencies ?? {})) {
       if (unresolvedSpec.test(spec)) {
