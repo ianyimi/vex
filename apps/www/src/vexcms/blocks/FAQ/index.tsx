@@ -14,6 +14,7 @@ import Link from "next/link"
 import type { FaqBlock } from "~/vex.types"
 
 import { Container } from "~/components/Container"
+import { RichTextContent } from "~/components/RichTextContent"
 
 export { faqBlock } from "./config"
 
@@ -71,8 +72,11 @@ export default function FAQBlockRenderer({ block }: BlockComponentProps) {
                 <AccordionTrigger className="flex min-h-[52px] w-full items-start justify-between gap-6 py-[18px] text-left text-base font-medium text-foreground">
                   {faq.question}
                 </AccordionTrigger>
-                <AccordionContent className="max-w-[68ch] pt-3 pb-[18px] text-[15px] leading-[1.65] text-muted-foreground">
-                  {faq.answer}
+                <AccordionContent className="max-w-[68ch] pt-3 pb-[18px]">
+                  <RichTextContent
+                    className="text-[15px] leading-[1.65] text-muted-foreground"
+                    content={faq.answer}
+                  />
                 </AccordionContent>
               </AccordionItem>
             ))}

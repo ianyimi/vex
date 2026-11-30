@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 
 import { PLATE_52_DOCUMENT } from "../test/fixtures";
@@ -71,5 +71,23 @@ describe("RichText — content stored under Plate 52", () => {
     expect(quotes).toHaveLength(1);
     const paragraphs = [...quotes[0]!.querySelectorAll("p")].map((p) => p.textContent);
     expect(paragraphs).toEqual(["First quoted", "Second quoted"]);
+  });
+
+  it("renders content without node ids identically on every render (hydration-safe)", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      const content = [
+        { type: "h2", children: [{ text: "Terms" }] },
+        { type: "p", children: [{ text: "No stored ids." }] },
+      ];
+      const first = render(<RichText content={content} />).container.innerHTML;
+      cleanup();
+      const second = render(<RichText content={content} />).container.innerHTML;
+
+      expect(second).toBe(first);
+      expect(first).not.toContain("data-block-id");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

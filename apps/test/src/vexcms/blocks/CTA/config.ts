@@ -19,7 +19,7 @@ export const ctaBlock = defineBlock({
     heading: text({
       label: "Heading",
       required: true,
-      defaultValue: "Ready to build with Vex CMS?",
+      defaultValue: "Ready to build with VexCMS?",
     }),
     subheading: text({
       label: "Subheading",

@@ -169,6 +169,9 @@ Sponsor on [GitHub Sponsors](https://github.com/sponsors/ianyimi) (monthly or on
 [buy me a coffee](https://buymeacoffee.com/zaye). If your company relies on VexCMS, please
 sponsor.
 
+To back the project directly, become a [founding member](https://vexcms.dev/founding). To have a
+site built on VexCMS, see [services](https://vexcms.dev/services).
+
 No sponsors yet — be the first.
 
 ### Founding members

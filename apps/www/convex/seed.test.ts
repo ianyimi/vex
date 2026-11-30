@@ -1,7 +1,7 @@
 // @vitest-environment edge-runtime
 import { describe, expect, it } from "vitest"
 
-import { TABLE_SLUG_POSTS } from "~/db/constants"
+import { TABLE_SLUG_POLICIES, TABLE_SLUG_POSTS } from "~/db/constants"
 import { createConvexTest } from "~/testing/createConvexTest"
 
 // Warm-up: the first `t.mutation` into `convex/seed.ts` otherwise pays
@@ -81,5 +81,40 @@ describe("seed:reinit — announcement post D1 publish guard", () => {
     expect(doc?.vex_status).toBe("draft")
     expect(doc?.title).toBe("VexCMS 0.1.0")
     expect(JSON.stringify(doc?.body)).toContain("PLACEHOLDER")
+  })
+})
+
+describe("seed — legal pages and founding services", () => {
+  it("creates the policies and the founding/services pages on the first run", async () => {
+    const t = createConvexTest()
+
+    const report = await t.mutation(internal.seed.init, {})
+
+    expect(report.created).toContain("policy:terms")
+    expect(report.created).toContain("policy:refunds")
+    expect(report.created).toContain("policy:privacy")
+    expect(report.created).toContain("page:founding")
+    expect(report.created).toContain("page:services")
+    expect(report.created).not.toContain("page:privacy")
+  })
+
+  it("patches the policies and pages on a second reinit run, leaving exactly 3 published policies", async () => {
+    const t = createConvexTest()
+    await t.mutation(internal.seed.init, {})
+
+    const report = await t.mutation(internal.seed.reinit, {})
+
+    expect(report.patched).toContain("policy:terms")
+    expect(report.patched).toContain("policy:refunds")
+    expect(report.patched).toContain("policy:privacy")
+    expect(report.patched).toContain("page:founding")
+    expect(report.patched).toContain("page:services")
+
+    const policies = await t.run((ctx) => ctx.db.query(TABLE_SLUG_POLICIES).collect())
+    expect(policies).toHaveLength(3)
+    for (const policy of policies) {
+      expect(policy.vex_status).toBe("published")
+      expect(policy.body.length).toBeGreaterThan(0)
+    }
   })
 })

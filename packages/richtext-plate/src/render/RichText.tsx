@@ -67,6 +67,7 @@ export function RichText(props: VexRenderComponentProps) {
   const components = getStaticComponents();
 
   const editor = createStaticEditor({
+    nodeId: false,
     plugins: [
       BaseParagraphPlugin,
       BaseBoldPlugin,

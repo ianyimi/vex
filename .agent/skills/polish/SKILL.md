@@ -32,6 +32,12 @@ harness_model_role: slow
    report unless it matches an open `tasks.md` inbox item — then report it as a WARN
    citing that item. Reviews only: never fix here, list the failing step and error.
 8. Generate lightweight suggestions only (small, low-risk, no new spec required). This is a
-   review: never apply changes — suggestions are presented, nothing is edited.
-9. Present findings in the exact output format at the end of the checklist.
-   Ask: add warnings to tasks.md inbox?
+   review: never apply changes. Nothing is edited until the developer replies to the plan.
+9. Present findings in the exact output format at the end of the checklist, ending with the
+   **Plan of action**: one numbered item for EVERY finding (each BLOCKING, each WARN, each
+   suggestion), giving the ideal fix (the real resolution, not a waiver or a TODO), the files it
+   touches, and how it will be verified. The developer usually replies "fix all". An item that
+   can't be fixed without a new spec or a developer decision says so, with the options.
+10. On the reply, fix the chosen items, run each item's verification (including live
+   in-browser checks for UI changes), and update the spec's `manual-checklist.md` rows for what
+   changed. Only items the developer explicitly defers go to the `tasks.md` inbox.

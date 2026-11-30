@@ -1,58 +1,48 @@
+import { api } from "@convex/_generated/api"
 import { render, screen } from "@testing-library/react"
-import type * as VexcmsReactModule from "@vexcms/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import type { Post } from "~/vex.types"
 
 import { PostContent } from "./PostContent"
 
 vi.mock("@convex/_generated/api", () => ({
   api: { posts: { getBySlug: "posts.getBySlug", getBySlugPreview: "posts.getBySlugPreview" } },
 }))
-vi.mock("@convex-dev/react-query", () => ({ convexQuery: vi.fn((query: unknown) => ({ query })) }))
 vi.mock("@vexcms/richtext-plate/render", () => ({ RichText: () => null }))
 
-const useLivePreviewQueryMock = vi.fn()
-vi.mock("@vexcms/react", async (importOriginal) => {
-  const actual = await importOriginal<typeof VexcmsReactModule>()
-  return { ...actual, useLivePreviewQuery: (...args: unknown[]) => useLivePreviewQueryMock(...args) }
-})
+const liveDocumentBySlugMock = vi.fn()
+vi.mock("~/components/LiveDocumentBySlug", () => ({
+  LiveDocumentBySlug: (props: unknown) => liveDocumentBySlugMock(props),
+}))
 
 beforeEach(() => {
-  useLivePreviewQueryMock.mockReset()
+  liveDocumentBySlugMock.mockReset()
 })
 
 describe("PostContent (apps/www)", () => {
-  it("renders the not-found state instead of a blank page when the post disappears", () => {
-    useLivePreviewQueryMock.mockReturnValue({ data: undefined })
+  it("passes the posts queries, collection slug, and props through to LiveDocumentBySlug", () => {
+    liveDocumentBySlugMock.mockReturnValue(null)
+    const initialData: Post[] = []
 
-    render(<PostContent initialData={[]} slug="vanished" />)
+    render(<PostContent draftMode initialData={initialData} slug="hello-world" />)
 
-    expect(screen.getByText("Page not found")).toBeInTheDocument()
+    const props = liveDocumentBySlugMock.mock.calls.at(-1)?.[0] as Record<string, unknown>
+    expect(props.collectionSlug).toBe("posts")
+    expect(props.publishedQuery).toBe(api.posts.getBySlug)
+    expect(props.previewQuery).toBe(api.posts.getBySlugPreview)
+    expect(props.initialData).toBe(initialData)
+    expect(props.slug).toBe("hello-world")
+    expect(props.draftMode).toBe(true)
   })
 
-  it("renders the post when the query resolves", () => {
-    useLivePreviewQueryMock.mockReturnValue({ data: { body: [], title: "Hello" } })
+  it("renders the post's title and body through its render prop", () => {
+    liveDocumentBySlugMock.mockImplementation((props: { children: (doc: Pick<Post, "body" | "title">) => unknown }) =>
+      props.children({ body: [], title: "Hello" }),
+    )
 
     render(<PostContent initialData={[]} slug="hello-world" />)
 
     expect(screen.getByRole("heading", { name: "Hello" })).toBeInTheDocument()
-    expect(screen.queryByText("Page not found")).not.toBeInTheDocument()
-  })
-
-  it("selects the preview query (not the published one) on its first render when the server already rendered it via `draftMode`", () => {
-    useLivePreviewQueryMock.mockReturnValue({ data: { body: [], title: "Draft" } })
-
-    render(<PostContent initialData={[]} slug="never-published" draftMode />)
-
-    const queryOptions = useLivePreviewQueryMock.mock.calls.at(-1)?.[0] as { query: unknown }
-    expect(queryOptions.query).toBe("posts.getBySlugPreview")
-  })
-
-  it("passes `placeholderData: keepPreviousData` through to `useLivePreviewQuery` so a newly-keyed query keeps the last-shown post instead of flashing not-found while loading", () => {
-    useLivePreviewQueryMock.mockReturnValue({ data: { body: [], title: "Hello" } })
-
-    render(<PostContent initialData={[]} slug="hello-world" />)
-
-    const queryOptions = useLivePreviewQueryMock.mock.calls.at(-1)?.[0] as { placeholderData: unknown }
-    expect(typeof queryOptions.placeholderData).toBe("function")
   })
 })

@@ -7,7 +7,7 @@ import "./vex";
 
 import { api } from "@convex/_generated/api";
 
-import { TABLE_SLUG_PAGES, TABLE_SLUG_POSTS, USER_ROLES } from "~/db/constants";
+import { TABLE_SLUG_PAGES, TABLE_SLUG_POLICIES, TABLE_SLUG_POSTS, USER_ROLES } from "~/db/constants";
 import { createConvexTest, insertTestUser } from "~/testing/createConvexTest";
 
 /**
@@ -135,5 +135,64 @@ describe("posts.getBySlugPreview", () => {
     expect(result).toHaveLength(1);
     expect(result[0]?.vex_status).toBe("draft");
     expect(result[0]?.title).toBe("Launch (draft)");
+  });
+});
+
+describe("policies.getBySlugPreview", () => {
+  it("returns the published row, never the draft, for an anonymous caller", async () => {
+    const t = createConvexTest();
+    await t.run((ctx) =>
+      ctx.db.insert(TABLE_SLUG_POLICIES, {
+        title: "Terms (published)",
+        slug: "terms",
+        lastUpdated: Date.UTC(2026, 10, 1),
+        vex_status: "published",
+        body: [],
+      }),
+    );
+    await t.run((ctx) =>
+      ctx.db.insert(TABLE_SLUG_POLICIES, {
+        title: "Terms (draft)",
+        slug: "terms",
+        lastUpdated: Date.UTC(2026, 10, 29),
+        vex_status: "draft",
+        body: [],
+      }),
+    );
+
+    const result = await t.query(api.policies.getBySlugPreview, { slug: "terms" });
+
+    expect(result).toHaveLength(1);
+    expect(result[0]?.vex_status).toBe("published");
+    expect(result[0]?.title).toBe("Terms (published)");
+  });
+
+  it("returns the draft row for a caller with `readDrafts` (admin)", async () => {
+    const t = createConvexTest();
+    const { identity } = await insertTestUser({ t, roles: [USER_ROLES.admin] });
+    await t.run((ctx) =>
+      ctx.db.insert(TABLE_SLUG_POLICIES, {
+        title: "Terms (published)",
+        slug: "terms",
+        lastUpdated: Date.UTC(2026, 10, 1),
+        vex_status: "published",
+        body: [],
+      }),
+    );
+    await t.run((ctx) =>
+      ctx.db.insert(TABLE_SLUG_POLICIES, {
+        title: "Terms (draft)",
+        slug: "terms",
+        lastUpdated: Date.UTC(2026, 10, 29),
+        vex_status: "draft",
+        body: [],
+      }),
+    );
+
+    const result = await t.withIdentity(identity).query(api.policies.getBySlugPreview, { slug: "terms" });
+
+    expect(result).toHaveLength(1);
+    expect(result[0]?.vex_status).toBe("draft");
+    expect(result[0]?.title).toBe("Terms (draft)");
   });
 });

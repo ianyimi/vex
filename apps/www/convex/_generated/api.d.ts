@@ -22,6 +22,7 @@ import type * as headers from "../headers.js";
 import type * as http from "../http.js";
 import type * as images from "../images.js";
 import type * as pages from "../pages.js";
+import type * as policies from "../policies.js";
 import type * as posts from "../posts.js";
 import type * as seed from "../seed.js";
 import type * as siteSettings from "../siteSettings.js";
@@ -58,6 +59,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   images: typeof images;
   pages: typeof pages;
+  policies: typeof policies;
   posts: typeof posts;
   seed: typeof seed;
   siteSettings: typeof siteSettings;

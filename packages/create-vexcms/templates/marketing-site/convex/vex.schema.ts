@@ -198,7 +198,7 @@ export const pages = defineTable({
             v.object({
               id: v.optional(v.string()),
               question: v.string(),
-              answer: v.string(),
+              answer: v.array(v.any()),
             }),
           ),
         }),

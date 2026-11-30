@@ -1,7 +1,7 @@
 import { defineAccess } from "@vexcms/core";
 
 import { TABLE_SLUG_USERS, USER_ROLES } from "~/db/constants";
-import { footers, headers, images, leads, pages, posts, products, telemetryCliEvents, telemetryDeploymentDays, telemetryDeployments, telemetryProjects, testimonials, themes, users } from "~/vexcms/collections";
+import { footers, headers, images, leads, pages, policies, posts, products, telemetryCliEvents, telemetryDeploymentDays, telemetryDeployments, telemetryProjects, testimonials, themes, users } from "~/vexcms/collections";
 import { siteSettings } from "~/vexcms/globals";
 
 const readOnly = {
@@ -37,6 +37,7 @@ export const access = defineAccess({
     images,
     users,
     pages,
+    policies,
     posts,
     siteSettings,
     themes,
@@ -78,6 +79,7 @@ export const access = defineAccess({
       "*": false,
       pages: readOnly,
       posts: readOnly,
+      policies: readOnly,
       adminPanel: {
         access: true,
         impersonate: false,

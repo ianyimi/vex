@@ -700,7 +700,7 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
           badgeLink: "https://www.npmjs.com/package/@vexcms/core",
           heading: "The content backend for everything Convex.",
           subheading:
-            "Define your collections in TypeScript. Vex generates the Convex schema and types. Your app gets typed queries. Your clients get a real-time admin panel. No API layer. No second database.",
+            "Define your collections in TypeScript. VexCMS generates the Convex schema and types. The typed read and write functions ship in the packages. Your clients get a real-time admin panel. No API layer. No second database.",
           primaryCtaLabel: "Get started",
           primaryCtaHref: "https://docs.vexcms.dev/guides/quickstart/",
           secondaryCtaLabel: "View on GitHub",
@@ -724,10 +724,10 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
                 "Convex is the database. No connection string, no REST or GraphQL tier in between",
             },
             {
-              value: "12",
+              value: "20",
               label: "field types",
               description:
-                "text, url, number, checkbox, select, date, color, upload, relationship, group, array, blocks",
+                "text, url, number, checkbox, select, date, color, upload, relationship, group, array, blocks, richtext, email, textarea, json, keyValue, bytes, variant, commitTs",
             },
             {
               value: "8",
@@ -820,7 +820,7 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
 })`,
             },
             {
-              label: "Vex generates",
+              label: "VexCMS generates",
               filename: "convex/vex.schema.ts",
               language: ["ts"],
               authored: ["generated"],
@@ -1108,9 +1108,9 @@ export const featuredPosts = query({
             "Everything below is shipped in the published packages and running in this site's admin panel. Anything still in progress lives on the roadmap.",
           features: [
             {
-              title: "Twelve field types",
+              title: "Twenty field types",
               description:
-                "text, url, number, checkbox, select, date, color, upload, relationship, group, array, and blocks. Richtext lands with 0.1.0. json, email, and textarea follow after.",
+                "text, url, number, checkbox, select, date, color, upload, relationship, group, array, blocks, richtext, email, textarea, json, keyValue, bytes, variant, and commitTs — plus tabs, collapsible, row, and ui layout fields and admin.condition for conditional fields.",
               icon: "Type",
             },
             {
@@ -1266,7 +1266,7 @@ export default async function AdminPage({
 })`,
             },
             {
-              label: "Vex generates",
+              label: "VexCMS generates",
               filename: "convex/vex.schema.ts",
               language: ["ts"],
               authored: ["generated"],
@@ -1409,9 +1409,9 @@ export const testimonials = defineTable({
           id: "roadmap-hero",
           variant: ["compact"],
           badgeText: "Roadmap",
-          heading: "What's shipped, what's next, and what's still an idea.",
+          heading: "What's shipped, what's next, and what's not planned.",
           subheading:
-            "VexCMS is in public alpha. Ten specs stand between the current alpha and the 0.1.0 tag, and they ship in the order below. This page itself is edited in the admin panel, not in a source file.",
+            "VexCMS is in public alpha, built in the open. This page is edited right here in the admin panel, not in a source file.",
           primaryCtaLabel: "Get started",
           primaryCtaHref: "https://docs.vexcms.dev/guides/quickstart/",
         },
@@ -1421,22 +1421,21 @@ export const testimonials = defineTable({
           id: "roadmap-stats",
           items: [
             {
-              value: "11",
-              label: "shipped",
-              description:
-                "Field types, codegen, the admin panel, globals, media, RBAC, themes, auth, SEO, the CLI, and the test kit",
+              value: "20",
+              label: "field types",
+              description: "From text and select to blocks, relationships and richtext",
             },
             {
-              value: "10",
-              label: "specs to v0.1.0",
+              value: "8",
+              label: "packages",
               description:
-                "Each spec consumes what the last one built. The mobile pass is the final gate",
+                "core, react, next, cli, better-auth, file-storage-convex, richtext-plate, create-vexcms",
             },
             {
-              value: "0.1.0-alpha.16",
+              value: "0.1.0-alpha",
               label: "on npm today",
               description:
-                "Published from the dev branch. The whole track lands before anything is tagged 0.1.0",
+                "0.1.0 tags when the launch checklist is done. The free roadmap keeps shipping after it",
             },
           ],
         },
@@ -1449,9 +1448,9 @@ export const testimonials = defineTable({
             "Shipped means it is in the published packages and running in this site. Planned means it is committed to 0.1.0, listed in the order it ships. Everything past that is an intention, not a promise.",
           items: [
             {
-              feature: "12 Field Types",
+              feature: "20 Field Types",
               description:
-                "text, url, color, number, checkbox, date, select, relationship, array, group, blocks, and upload.",
+                "text, number, checkbox, select, date, url, email, textarea, json, relationship, upload, array, group, blocks, color, richtext, keyValue, bytes, variant, and commitTs.",
               status: ["shipped"],
             },
             {
@@ -1509,22 +1508,16 @@ export const testimonials = defineTable({
               status: ["shipped"],
             },
             {
-              feature: "React Test Kit",
-              description:
-                "@vexcms/react/testing exports the contract suites we run against every field input. Your own custom fields can be held to them too.",
-              status: ["shipped"],
-            },
-            {
               feature: "Data-Table Integrity & Config Honesty",
               description:
-                "First in the launch track. Every key under admin.table gets a consumer or gets deleted. No README documents a flag that does nothing.",
-              status: ["planned"],
+                "Every key under admin.view has a consumer. No documented flag does nothing.",
+              status: ["shipped"],
             },
             {
               feature: "Public API Honesty Pass",
               description:
                 "Nothing exported may lie about what it does. Every documented flag has a consumer, and every consumer is documented.",
-              status: ["planned"],
+              status: ["shipped"],
             },
             {
               feature: "Lifecycle Hooks & Server-Side Validation",
@@ -1542,13 +1535,13 @@ export const testimonials = defineTable({
               feature: "Versioning & Drafts",
               description:
                 "A real draft and publish workflow. Reads return the published document, readDrafts returns drafts, and publish promotes. Autosave never touches what is live. Prior versions are restorable from the edit view.",
-              status: ["in-progress"],
+              status: ["shipped"],
             },
             {
               feature: "Richtext Field",
               description:
-                "A richtext() field in core, wired to the Plate.js editor and renderer that @vexcms/richtext-plate already ships. The @ts-nocheck pragmas go with it.",
-              status: ["in-progress"],
+                "A richtext() field in core, wired to the Plate.js editor and renderer from @vexcms/richtext-plate, with inline images from the media library.",
+              status: ["shipped"],
             },
             {
               feature: "Field Input Consistency Pass",
@@ -1559,26 +1552,44 @@ export const testimonials = defineTable({
             {
               feature: "Edit-View Overhaul",
               description:
-                "An unsaved-changes guard, so a misclick cannot cost you work. Duplicate for documents and for blocks. A validation summary that jumps to the failing field.",
-              status: ["planned"],
+                "An unsaved-changes guard, so a misclick cannot cost you work. Duplicate for documents and for blocks. Every built-in header action is a slot contribution you can hide, reorder, or replace.",
+              status: ["shipped"],
             },
             {
               feature: "List-View Overhaul",
               description:
                 "Per-collection search, sortable columns, column visibility, page-size control, and saved views. Each control ships together with the config key that drives it.",
-              status: ["planned"],
+              status: ["shipped"],
             },
             {
               feature: "Responsive & Mobile Pass",
               description:
-                "The final gate. Every admin and marketing surface audited at seven widths, from 375 to 1536. No clipped controls, and every primary action reachable on a phone.",
-              status: ["planned"],
+                "Every admin and marketing surface audited at seven widths, from 375 to 1536. No clipped controls, and every primary action reachable on a phone.",
+              status: ["shipped"],
             },
             {
               feature: "JSON, Email & Textarea Fields",
               description:
-                "Deliberately cut from 0.1.0, not forgotten. Leaf fields are cheap to add once the track is done. ui and tabs are a separate question; both change core invariants.",
-              status: ["future"],
+                "Cheap leaf fields: email() with format validation, textarea() with a character counter, and json() backed by a CodeMirror editor.",
+              status: ["shipped"],
+            },
+            {
+              feature: "Conditional Fields, Tabs & Layout Fields",
+              description:
+                "admin.condition({ data, siblingData }) shows or hides any field, enforced identically on client and server. tabs, collapsible, row, and ui organize and extend the edit form, legal anywhere a fields record is.",
+              status: ["shipped"],
+            },
+            {
+              feature: "Input Masks & Admin Extension Points",
+              description:
+                "admin.mask on text/email/number/url with project-wide fields.inputMasks defaults. Experimental per-field and project-wide component overrides, plus block/array action-menu contributions.",
+              status: ["shipped"],
+            },
+            {
+              feature: "Block Clipboard",
+              description:
+                "Copy and paste blocks across fields, documents, and collections from a localStorage clipboard, validated against the target block definition.",
+              status: ["shipped"],
             },
             {
               feature: "Stale-Write Guard",
@@ -1590,49 +1601,49 @@ export const testimonials = defineTable({
               feature: "vex init",
               description:
                 "After 0.1.0, phase 1: one command adds VexCMS to an existing Next.js + Convex app. It never changes your existing Convex tables.",
-              status: ["future"],
+              status: ["planned"],
             },
             {
               feature: "Plugin Launch",
               description:
                 "After 0.1.0, phase 2: the extension points 0.1.0 ships become a supported plugin API for collections, fields, hooks, access rules and admin views. It launches with a plugin marketplace and a free agent plugin.",
-              status: ["future"],
+              status: ["planned"],
             },
             {
               feature: "Form Builder, SEO Fields & Localization",
               description:
                 "After 0.1.0, phase 3: forms for site visitors with generated validation and stored submissions; meta title, description, Open Graph image, canonical URL and redirects; per-field locale values with locale-aware drafts.",
-              status: ["future"],
+              status: ["planned"],
             },
             {
               feature: "Brownfield Adoption",
               description:
                 "After 0.1.0, phase 4: add VexCMS to an existing Convex app table by table, without migrating the data it already holds. Until then, the adoption guide covers adopting a table by hand: https://docs.vexcms.dev/guides/adopt-existing-tables/",
-              status: ["future"],
+              status: ["planned"],
             },
             {
               feature: "Scheduled Publishing",
               description:
                 "After 0.1.0, phase 5 (ordered by the roadmap vote: https://github.com/ianyimi/vex/discussions/97): publish and unpublish at a set time, on Convex's scheduler.",
-              status: ["future"],
+              status: ["planned"],
             },
             {
               feature: "TanStack Start Adapter",
               description:
                 "After 0.1.0, phase 5 (ordered by the roadmap vote): the admin panel and the caching helpers on a second framework.",
-              status: ["future"],
+              status: ["planned"],
             },
             {
               feature: "Outbound Webhooks",
               description:
                 "After 0.1.0, phase 5 (ordered by the roadmap vote): notify other services when content changes.",
-              status: ["future"],
+              status: ["planned"],
             },
             {
               feature: "API Keys & Team Management",
               description:
                 "After 0.1.0, phase 5 (ordered by the roadmap vote): invite people, assign roles, and issue scoped keys for reading content from outside.",
-              status: ["future"],
+              status: ["planned"],
             },
           ],
         },
@@ -1744,11 +1755,11 @@ export const testimonials = defineTable({
             {
               question: "Do you send email?",
               answer:
-                "Release emails: if you subscribe, your email address is stored by Buttondown, which runs the list and sends one email per release. Buttondown's privacy policy: https://buttondown.com/legal/privacy",
+                "If you subscribe, your email address is stored by Buttondown, which runs the list and sends one email per release. Legal basis: your consent, which you withdraw by unsubscribing. Buttondown's privacy policy: https://buttondown.com/legal/privacy",
             },
             {
               question: "Who do I contact about this?",
-              answer: "Questions about privacy or this page: hello@vexcms.dev.",
+              answer: "Questions about privacy or this notice: hello@vexcms.dev.",
             },
           ],
         },
@@ -1900,7 +1911,7 @@ export const testimonials = defineTable({
               },
               {
                 question: "Who do I contact about this?",
-                answer: "Questions about privacy or this page: hello@vexcms.dev.",
+                answer: "Questions about accessibility or this page: hello@vexcms.dev.",
               },
             ],
           },

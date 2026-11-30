@@ -1,3 +1,4 @@
+import type { RichTextDocument } from "@vexcms/core";
 import type { WithoutSystemFields } from "convex/server";
 
 import { assignArrayItemIds } from "@vexcms/core";
@@ -7,11 +8,13 @@ import {
   GLOBAL_SLUG_SITE_SETTINGS,
   LEAD_SOURCES,
   LEAD_STATUSES,
+  POLICY_SLUGS,
   PRODUCT_STATUSES,
   TABLE_SLUG_FOOTERS,
   TABLE_SLUG_HEADERS,
   TABLE_SLUG_LEADS,
   TABLE_SLUG_PAGES,
+  TABLE_SLUG_POLICIES,
   TABLE_SLUG_POSTS,
   TABLE_SLUG_PRODUCTS,
   TABLE_SLUG_TESTIMONIALS,
@@ -19,6 +22,7 @@ import {
   TABLE_SLUG_USERS,
   TESTIMONIAL_SOURCES,
 } from "~/db/constants";
+import { bulletItem, heading, link, paragraph } from "~/lib/richTextNodes";
 import config from "~/vex.config.server";
 import {
   BLOCK_SLUG_CODE_SHOWCASE,
@@ -486,6 +490,291 @@ const THEME_PRESETS = [
   },
 ];
 
+/** The legal entity that operates VexCMS. Paddle verifies this name, so the Paddle domain review waits until the state confirms the LLC-2 rename. */
+const LEGAL_ENTITY_NAME = "VexCMS LLC";
+
+/** The entity's registered agent address, published in the privacy notice. */
+const LEGAL_ENTITY_ADDRESS = "2108 N St, Ste N, Sacramento, CA 95816";
+
+/** "Last updated" on every policy: the date their text last changed. Bump it with any wording change. */
+const POLICIES_LAST_UPDATED = Date.UTC(2026, 10, 29);
+
+const PADDLE_BUYER_TERMS_URL = "https://www.paddle.com/legal/checkout-buyer-terms";
+const PADDLE_PRIVACY_URL = "https://www.paddle.com/legal/privacy";
+
+/** A `mailto:` link node whose visible text is the address itself. */
+function mailto(address: string) {
+  return link({ url: `mailto:${address}`, text: address });
+}
+
+/** The terms of service: Paddle's seller minimums plus the founding member licence. */
+const termsBody: RichTextDocument = [
+  heading({ level: 2, text: "Who we are" }),
+  paragraph(
+    `VexCMS (vexcms.dev and the paid add-ons sold there) is operated by ${LEGAL_ENTITY_NAME}. "We", "us" and "our" mean ${LEGAL_ENTITY_NAME}. When you buy something here, your contract is with ${LEGAL_ENTITY_NAME}.`,
+  ),
+  heading({ level: 2, text: "Accepting these terms" }),
+  paragraph(
+    "By using this site or buying anything on it, you agree to these terms. If you don't agree, don't use the site or buy from it.",
+  ),
+  heading({ level: 2, text: "Open-source software" }),
+  paragraph(
+    "The VexCMS core is open source under the ",
+    link({ url: "https://github.com/ianyimi/vex/blob/master/LICENSE", text: "Apache License 2.0" }),
+    ". That licence, not these terms, governs your use of the open-source code. These terms cover this website, the live demo and anything you buy here.",
+  ),
+  heading({ level: 2, text: "Purchases and Paddle" }),
+  paragraph(
+    "Our order process is conducted by our online reseller Paddle.com. Paddle.com is the merchant of record for all our orders and provides all customer service inquiries.",
+  ),
+  paragraph(
+    "Payment, taxes, cancellations and refunds are handled by Paddle under ",
+    link({ url: PADDLE_BUYER_TERMS_URL, text: "Paddle's buyer terms" }),
+    ". Our ",
+    link({ url: "/refunds", text: "refund policy" }),
+    " explains when you can get your money back.",
+  ),
+  heading({ level: 2, text: "Founding member licence" }),
+  // LAWYER REVIEW: lifetime and licence scope
+  paragraph(
+    "A founding member licence is a one-time payment. It gives you lifetime access to every paid add-on VexCMS ships for your own projects, including ones that don't exist yet. It doesn't cover client work under the Agency tier or an enterprise contract; those are priced and handled separately.",
+  ),
+  // LAWYER REVIEW: pre-order, Pro in 2027, 2027-12-31 refund
+  paragraph(
+    "Today this is a licence for software that hasn't shipped yet. Pro is coming in 2027. If nothing has shipped by December 31, 2027, you can ask for a refund after that date, as the ",
+    link({ url: "/refunds", text: "refund policy" }),
+    " describes.",
+  ),
+  // LAWYER REVIEW: back the project, not an investment
+  paragraph(
+    "This is a licence purchase, not an investment. There's no profit share, no equity and no return beyond the licence itself. You're backing a project you want to see built.",
+  ),
+  // LAWYER REVIEW: listing consent
+  paragraph(
+    "A founding member is listed in the Founding members section of the VexCMS README only after opting in after checkout, under a display name they choose. You can opt out at any time by emailing ",
+    mailto("business@vexcms.dev"),
+    ", and a refunded purchase is removed from the list.",
+  ),
+  heading({ level: 2, text: "Acceptable use" }),
+  paragraph("You may not use this site, the live demo or anything bought here to:"),
+  bulletItem("break the law or help someone else break it"),
+  bulletItem("commit fraud or send spam"),
+  bulletItem("infringe anyone's intellectual property"),
+  bulletItem(
+    "interfere with the site's security, including spreading malware, probing or scanning for vulnerabilities, or scraping it at a volume that degrades it",
+  ),
+  paragraph(
+    "Report security issues through ",
+    link({ url: "https://github.com/ianyimi/vex/security/policy", text: "the security policy" }),
+    ", never by attacking the live site.",
+  ),
+  heading({ level: 2, text: "Intellectual property" }),
+  paragraph(
+    "Apart from the open-source code, we own this site, the paid add-ons, and the VexCMS name and logo. Use the logo only as the ",
+    link({ url: "/brand", text: "brand page" }),
+    " describes. Buying a licence gives you the right to use what it covers; it doesn't transfer ownership.",
+  ),
+  heading({ level: 2, text: "Service level" }),
+  paragraph(
+    "We work to keep the site and the live demo available, but we don't guarantee they will be uninterrupted or error-free. The demo may be reset at any time.",
+  ),
+  heading({ level: 2, text: "Suspension and termination" }),
+  paragraph(
+    "We may suspend or end your access to the site or to a licence for a material breach of these terms, non-payment (including a reversed payment), a security or fraud risk, or repeated or serious violations.",
+  ),
+  // LAWYER REVIEW: warranty disclaimer and liability cap
+  heading({ level: 2, text: "Disclaimer and limitation of liability" }),
+  paragraph(
+    "To the extent the law allows, the site and everything sold here are provided \"as is\", without warranties of any kind, our total liability for any claim connected to these terms is limited to the amount you paid us in the 12 months before the claim, and we aren't liable for indirect or consequential losses. Nothing in these terms limits rights you have as a consumer that can't be limited by contract.",
+  ),
+  // LAWYER REVIEW: governing law and venue
+  heading({ level: 2, text: "Governing law" }),
+  paragraph(
+    "These terms are governed by the laws of the State of California. Disputes go to the state or federal courts located in Sacramento County, California. If you're a consumer, you also keep the protection of the mandatory laws of the country where you live.",
+  ),
+  heading({ level: 2, text: "Changes" }),
+  paragraph(
+    "We may update these terms. The date at the top shows the latest change, and changes apply from the moment they're posted.",
+  ),
+  heading({ level: 2, text: "Contact" }),
+  paragraph("Questions about these terms: ", mailto("support@vexcms.dev"), "."),
+];
+
+/** The refund policy: Paddle's 14-day minimum plus the founding member ship-date refund. */
+const refundsBody: RichTextDocument = [
+  heading({ level: 2, text: "14 days, no questions asked" }),
+  paragraph(
+    "You can get a full refund on any purchase within 14 days of buying it, for any reason.",
+  ),
+  // LAWYER REVIEW: pre-order, Pro in 2027, 2027-12-31 refund
+  heading({ level: 2, text: "If Pro hasn't shipped by the end of 2027" }),
+  paragraph(
+    "A founding member licence is bought before Pro exists. If nothing has shipped by December 31, 2027, you can ask for a full refund at any time after that date.",
+  ),
+  heading({ level: 2, text: "How to ask for a refund" }),
+  paragraph(
+    "Paddle, our reseller and merchant of record, processes every refund. Request one at ",
+    link({ url: "https://paddle.net", text: "paddle.net" }),
+    " with the email address you bought with, or email ",
+    mailto("support@vexcms.dev"),
+    " and we'll arrange it. Refunds go back to the original payment method. Paddle's own refund rights under ",
+    link({ url: PADDLE_BUYER_TERMS_URL, text: "its buyer terms" }),
+    " apply as well.",
+  ),
+  heading({ level: 2, text: "What a refund ends" }),
+  paragraph(
+    "A refund ends the licence it paid for and removes your name from the Founding members list.",
+  ),
+  heading({ level: 2, text: "Services" }),
+  paragraph(
+    "Agency services aren't sold through Paddle. Cancellations and refunds for a services project follow the agreement you sign for it.",
+  ),
+  heading({ level: 2, text: "Contact" }),
+  paragraph("Questions about refunds: ", mailto("support@vexcms.dev"), "."),
+];
+
+/** The privacy notice: every data flow on vexcms.dev, its legal basis, recipients and retention. */
+const privacyBody: RichTextDocument = [
+  heading({ level: 2, text: "Who we are" }),
+  paragraph(
+    `vexcms.dev is operated by ${LEGAL_ENTITY_NAME}, ${LEGAL_ENTITY_ADDRESS}, USA. ${LEGAL_ENTITY_NAME} is the controller of the personal data described here. Questions about privacy or this notice: `,
+    mailto("hello@vexcms.dev"),
+    ".",
+  ),
+  heading({ level: 2, text: "What we collect, and why" }),
+  heading({ level: 3, text: "Site analytics" }),
+  paragraph(
+    "Anonymous, aggregated analytics through Vercel Web Analytics and Vercel Speed Insights. Browsing the site, reading the docs and opening the read-only live demo need no account. Legal basis: legitimate interest in understanding how the site is used.",
+  ),
+  paragraph(
+    "Vercel Web Analytics identifies visitors by a hash of the incoming request that resets every 24 hours, not a cookie or your IP address. Per page view it records the event timestamp, URL, dynamic path, referrer, filtered query parameters, country/region/city, device and browser, device type, and script version. Full policy: ",
+    link({
+      url: "https://vercel.com/docs/analytics/privacy-policy",
+      text: "Vercel Web Analytics' privacy policy",
+    }),
+    ".",
+  ),
+  paragraph(
+    "Vercel Speed Insights samples 5% of page views on this site and records anonymous Web Vitals — route, network speed, browser, device, country, and the vital's value — none of it tied to an individual visitor or IP address. Full policy: ",
+    link({
+      url: "https://vercel.com/docs/speed-insights/privacy-policy",
+      text: "Vercel Speed Insights' privacy policy",
+    }),
+    ".",
+  ),
+  heading({ level: 3, text: "The live demo" }),
+  paragraph(
+    "The demo opens the admin panel read-only, with no account and no session: you can browse every collection, but nothing you do is saved. Sign-up and anonymous sign-in requests are rate-limited using a salted one-way hash of your IP address, and the raw IP address is never stored. Anonymous accounts created through the auth API are deleted 24 hours after they're created. Legal basis: legitimate interest in keeping the demo secure.",
+  ),
+  heading({ level: 3, text: "CLI telemetry" }),
+  paragraph(
+    "create-vexcms and vex collect pseudonymous usage telemetry by default: events carry a random project id committed to package.json, so we can follow one project over time without knowing whose it is. No name, email, IP address, file path or project content is sent. Opt out at any time with vex telemetry disable, DO_NOT_TRACK=1, or VEX_TELEMETRY_DISABLED=1. Full field list: ",
+    link({ url: "https://docs.vexcms.dev/guides/telemetry/", text: "the telemetry field list" }),
+    ". Legal basis: legitimate interest in deciding what to build next.",
+  ),
+  heading({ level: 3, text: "Runtime telemetry from deployed sites" }),
+  paragraph(
+    "Every deployed VexCMS admin panel sends two pseudonymous runtime events: one per server process, and at most one per editor per day, tied to a hash of your Convex deployment name, never the deployment itself. Each editor appears only as a one-way hash, so we can count distinct and returning editors but never tell who they are; no domain, IP address, or raw user id is ever sent. We collect this on the basis of legitimate interest (deciding what to build next), keep it to the maintainers, and keep it until you ask us to delete it: email ",
+    mailto("hello@vexcms.dev"),
+    " with the project id vex telemetry status prints. Turn it off with telemetry: false in your server config, or DO_NOT_TRACK=1 or VEX_TELEMETRY_DISABLED=1 in the site's environment.",
+  ),
+  paragraph(
+    "Events arrive at telemetry.vexcms.dev, where Vercel's firewall rate-limits requests by IP address. That check sees the address but never stores it. Full field list: ",
+    link({ url: "https://docs.vexcms.dev/guides/telemetry/", text: "the telemetry field list" }),
+    ".",
+  ),
+  heading({ level: 3, text: "Release emails" }),
+  paragraph(
+    "If you subscribe, your email address is stored by Buttondown, which runs the list and sends one email per release. Legal basis: your consent, which you withdraw by unsubscribing. Buttondown's privacy policy: ",
+    link({ url: "https://buttondown.com/legal/privacy", text: "Buttondown's privacy policy" }),
+    ".",
+  ),
+  heading({ level: 3, text: "Founding member purchases" }),
+  paragraph(
+    "Purchases go through Paddle, our reseller and merchant of record. Paddle collects your payment and billing details as an independent controller under ",
+    link({ url: PADDLE_PRIVACY_URL, text: "its own privacy notice" }),
+    "; we never see your card details. From Paddle we receive your email address, name, country, and Paddle's customer and transaction ids, and nothing else. We use them to deliver your licence, honour it when Pro ships, answer support requests and handle refunds. Legal basis: performing our contract with you.",
+  ),
+  // LAWYER REVIEW: listing consent
+  heading({ level: 3, text: "The Founding members list" }),
+  paragraph(
+    "If you opt in after checkout, we publish the display name you choose (never your billing name) in the Founding members section of the VexCMS README. Legal basis: your consent. Withdraw it at any time by emailing ",
+    mailto("business@vexcms.dev"),
+    ", and we remove the name at the next README update. A refund removes it too.",
+  ),
+  heading({ level: 3, text: "Email you send us" }),
+  paragraph(
+    "Email to ",
+    mailto("hello@vexcms.dev"),
+    ", ",
+    mailto("support@vexcms.dev"),
+    ", ",
+    mailto("agency@vexcms.dev"),
+    ", ",
+    mailto("business@vexcms.dev"),
+    " or ",
+    mailto("security@vexcms.dev"),
+    " is stored in Google Workspace. We use it to answer you. Legal basis: legitimate interest in replying, or the steps toward a contract you asked for.",
+  ),
+  heading({ level: 3, text: "Agency clients" }),
+  paragraph(
+    "Services clients are invoiced through Stripe, which processes the invoice and payment details. Legal basis: performing our contract with you.",
+  ),
+  heading({ level: 2, text: "Cookies and local storage" }),
+  paragraph(
+    "Analytics use no cookies: Vercel Web Analytics and Speed Insights are cookieless. The admin panel keeps two preference cookies scoped to /admin (layout and list-view settings; see ",
+    link({ url: "https://docs.vexcms.dev/guides/admin-cookies/", text: "the admin cookies guide" }),
+    "), and signing in sets a session cookie. Your light or dark theme choice is kept in your browser's local storage.",
+  ),
+  paragraph(
+    "When you open a checkout, Paddle's checkout script (Paddle.js) loads and may set the cookies Paddle needs to run the checkout and prevent fraud. It doesn't load anywhere else on the site. See ",
+    link({ url: PADDLE_PRIVACY_URL, text: "Paddle's privacy notice" }),
+    ".",
+  ),
+  heading({ level: 2, text: "Who receives your data" }),
+  bulletItem("Vercel: hosting, analytics and the telemetry endpoint's firewall"),
+  bulletItem("Convex: the database behind the site, the live demo and telemetry"),
+  bulletItem("Buttondown: release emails"),
+  bulletItem("Google Workspace: email"),
+  bulletItem("Paddle: purchases, as merchant of record and an independent controller"),
+  bulletItem("Stripe: services invoices"),
+  bulletItem("Professional advisers, and authorities where the law requires it"),
+  paragraph("We don't sell personal data."),
+  heading({ level: 2, text: "International transfers" }),
+  paragraph(
+    "We and these providers process data in the United States. Where data from the EEA or the UK is transferred there, we rely on each provider's standard contractual clauses or another lawful transfer mechanism.",
+  ),
+  heading({ level: 2, text: "How long we keep it" }),
+  bulletItem("Analytics: as Vercel's policies describe"),
+  bulletItem("Anonymous demo accounts: 24 hours"),
+  bulletItem("CLI and runtime telemetry: until you ask us to delete it"),
+  bulletItem(
+    "Purchase records: while the licence exists, then as long as tax and accounting law requires",
+  ),
+  bulletItem("The Founding members list: until you opt out or are refunded"),
+  bulletItem("Email: as long as the conversation needs it"),
+  heading({ level: 2, text: "Your rights" }),
+  paragraph(
+    "You can ask to access, correct or delete your personal data, to restrict or object to how we use it, or to receive it in a portable format. Where we rely on consent, you can withdraw it at any time. Email ",
+    mailto("hello@vexcms.dev"),
+    " and we'll respond within one month. If you're in the EEA or the UK, you can also complain to your data protection authority.",
+  ),
+  heading({ level: 2, text: "Security" }),
+  paragraph(
+    "The site is served only over HTTPS, access to personal data is limited to the maintainers, and every provider above runs its own security safeguards.",
+  ),
+  heading({ level: 2, text: "Children" }),
+  paragraph(
+    "This site isn't directed at children under 16, and we don't knowingly collect their data.",
+  ),
+  heading({ level: 2, text: "Changes" }),
+  paragraph(
+    "We may update this notice. The date at the top shows the latest change, and changes apply from the moment they're posted.",
+  ),
+  heading({ level: 2, text: "Contact" }),
+  paragraph("Questions about privacy or this notice: hello@vexcms.dev."),
+];
+
 /** Per-document outcome of a seed run, keyed by a stable natural label. */
 export type SeedReport = {
   /** Documents that did not exist and were inserted. */
@@ -641,18 +930,21 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
             { label: "Roadmap", href: "/roadmap" },
             { label: "Docs", href: "https://docs.vexcms.dev" },
             { label: "Quickstart", href: "https://docs.vexcms.dev/guides/quickstart/" },
-            { label: "Admin demo", href: "/admin" },
+            { label: "Admin", href: "/admin" },
             { label: "Discussions", href: "https://github.com/ianyimi/vex/discussions" },
-            { label: "Release emails", href: "https://buttondown.com/vexcms" },
+            { label: "Newsletter", href: "https://buttondown.com/vexcms" },
             { label: "Sponsor", href: "https://github.com/sponsors/ianyimi" },
             { label: "Buy Me a Coffee", href: "https://buymeacoffee.com/zaye" },
             { label: "Brand", href: "/brand" },
             { label: "npm", href: "https://www.npmjs.com/package/@vexcms/core" },
             { label: "Licence", href: "https://github.com/ianyimi/vex/blob/master/LICENSE" },
+            { label: "Terms", href: "/terms" },
+            { label: "Refunds", href: "/refunds" },
             { label: "Privacy", href: "/privacy" },
             { label: "Accessibility", href: "/accessibility" },
+            { label: "Founding", href: "/founding" },
+            { label: "Services", href: "/services" },
             { label: "Convex", href: "https://convex.dev" },
-            { label: "Convex docs", href: "https://docs.convex.dev" },
           ],
           socialLinks: [
             { platform: "GitHub", href: "https://github.com/ianyimi/vex", icon: "Github" },
@@ -704,7 +996,7 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
           badgeLink: "https://www.npmjs.com/package/@vexcms/core",
           heading: "The content backend for everything Convex.",
           subheading:
-            "Define your collections in TypeScript. Vex generates the Convex schema and types. Your app gets typed queries. Your clients get a real-time admin panel. No API layer. No second database.",
+            "Define your collections in TypeScript. VexCMS generates the Convex schema and types. The typed read and write functions ship in the packages. Your clients get a real-time admin panel. No API layer. No second database.",
           primaryCtaLabel: "Get started",
           primaryCtaHref: "https://docs.vexcms.dev/guides/quickstart/",
           secondaryCtaLabel: "View on GitHub",
@@ -728,10 +1020,10 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
                 "Convex is the database. No connection string, no REST or GraphQL tier in between",
             },
             {
-              value: "16",
+              value: "20",
               label: "field types",
               description:
-                "text, url, number, checkbox, select, date, color, upload, relationship, group, array, blocks, richtext, email, textarea, json",
+                "text, url, number, checkbox, select, date, color, upload, relationship, group, array, blocks, richtext, email, textarea, json, keyValue, bytes, variant, commitTs",
             },
             {
               value: "8",
@@ -824,7 +1116,7 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
 })`,
             },
             {
-              label: "Vex generates",
+              label: "VexCMS generates",
               filename: "convex/vex.schema.ts",
               language: ["ts"],
               authored: ["generated"],
@@ -990,48 +1282,82 @@ export const featuredPosts = query({
           items: [
             {
               question: "What is VexCMS?",
-              answer:
-                "A headless CMS that runs inside your Convex backend. You define collections in TypeScript. VexCMS generates the Convex schema and types, exports typed read and write functions, and gives your team a real-time admin panel.",
+              answer: [
+                paragraph(
+                  "A headless CMS that runs inside your Convex backend. You define collections in TypeScript. VexCMS generates the Convex schema and types, exports typed read and write functions, and gives your team a real-time admin panel.",
+                ),
+              ],
             },
             {
               question: "How is this different from other headless CMS platforms?",
-              answer:
-                "Most of them put a REST or GraphQL API in front of a database you configure and pay for separately. VexCMS has neither. Convex is the database and your schema is code. Every read is a live subscription, not a request.",
+              answer: [
+                paragraph(
+                  "Most of them put a REST or GraphQL API in front of a database you configure and pay for separately. VexCMS has neither. Convex is the database and your schema is code. Every read is a live subscription, not a request.",
+                ),
+              ],
             },
             {
               question: "Does it generate my queries?",
-              answer:
-                "No. vex dev generates the Convex schema, the TypeScript types, and the Zod validators. The read and write functions — find, get, create, update, remove — ship in the packages. You call them inside your own Convex functions, or through the local API from a server component. Your query layer stays yours.",
+              answer: [
+                paragraph(
+                  "No. vex dev generates the Convex schema, the TypeScript types, and the Zod validators. The read and write functions — find, get, create, update, remove — ship in the packages. You call them inside your own Convex functions, or through the local API from a server component. Your query layer stays yours.",
+                ),
+              ],
             },
             {
               question: "I already use Payload. Why would I switch?",
-              answer:
-                "The config is familiar, so your content modelling transfers. You drop the database to operate, the adapter layer, and the cache invalidation. You pick up everything Convex ships: live queries, transactions, scheduling, file storage, and search.",
+              answer: [
+                paragraph(
+                  "The config is familiar, so your content modelling transfers. You drop the database to operate, the adapter layer, and the cache invalidation. You pick up everything Convex ships: live queries, transactions, scheduling, file storage, and search.",
+                ),
+              ],
             },
             {
               question: "Do I need to know Convex?",
-              answer:
-                "It helps, and it pays off. Everything you learn about Convex applies to your app, not to a CMS abstraction. Day to day, you write field definitions and the CLI does the rest.",
+              answer: [
+                paragraph(
+                  "It helps, and it pays off. Everything you learn about Convex applies to your app, not to a CMS abstraction. Day to day, you write field definitions and the CLI does the rest.",
+                ),
+              ],
             },
             {
               question: "Is it production ready?",
-              answer:
-                "Not yet. A handful of specs stand between the current alpha and the 0.1.0 tag, in a published order. Lifecycle hooks with server-side validation, live preview, versioning and drafts, the richtext/json/email/textarea fields, the edit-view and list-view overhauls, and the field input consistency pass have all landed; the remaining big one is a responsive pass. The roadmap page has the full list.",
+              answer: [
+                paragraph(
+                  "Not yet. A handful of specs stand between the current alpha and the 0.1.0 tag, in a published order. Lifecycle hooks with server-side validation, live preview, versioning and drafts, the richtext/json/email/textarea fields, the edit-view and list-view overhauls, and the field input consistency pass have all landed; the remaining big one is a responsive pass. The roadmap page has the full list.",
+                ),
+              ],
             },
             {
               question: "Which frameworks does it support?",
-              answer:
-                "The data layer works with any Convex client. The admin panel is Next.js today, through @vexcms/next and @vexcms/react. Those packages also ship prerendering, sitemap and robots helpers, and cache purging on save. A TanStack Start adapter is on the post-launch list.",
+              answer: [
+                paragraph(
+                  "The data layer works with any Convex client. The admin panel is Next.js today, through @vexcms/next and @vexcms/react. Those packages also ship prerendering, sitemap and robots helpers, and cache purging on save. A TanStack Start adapter is on the post-launch list.",
+                ),
+              ],
             },
             {
               question: "What does it cost?",
-              answer:
-                "The core is Apache-2.0 and stays that way: every field type, the admin panel, the CLI, RBAC, drafts, live preview, and hooks. You pay Convex for usage, and Convex has a free tier. Paid add-ons will come later, as separate packages. The core stays Apache-2.0, and nothing free becomes paid.",
+              answer: [
+                paragraph(
+                  "The core is Apache-2.0 and stays that way: every field type, the admin panel, the CLI, RBAC, drafts, live preview, and hooks. You pay Convex for usage, and Convex has a free tier. Paid add-ons will come later, as separate packages. The core stays Apache-2.0, and nothing free becomes paid.",
+                ),
+                paragraph(
+                  "Want to back the project directly? Become a ",
+                  link({ url: "/founding", text: "founding member" }),
+                  ". Need a site built on VexCMS? See ",
+                  link({ url: "/services", text: "services" }),
+                  ".",
+                ),
+              ],
             },
             {
               question: "Who builds VexCMS?",
-              answer:
-                "VexCMS is built and maintained by one developer, @ianyimi, in their free time. New issues are triaged within a week; how fast a fix lands depends on its severity and on sponsorship. Sponsorship pays for time on the free core: faster bug fixes first, then the free roadmap.",
+              answer: [
+                paragraph(
+                  "VexCMS is built and maintained by one developer, @ianyimi, in their free time. New issues are triaged within a week; how fast a fix lands depends on its severity and on sponsorship. Sponsorship pays for time on the free core: faster bug fixes first, then the free roadmap.",
+                ),
+              ],
             },
           ],
         },
@@ -1100,9 +1426,9 @@ export const featuredPosts = query({
             "Everything below is shipped in the published packages and running in this site's admin panel. Anything still in progress lives on the roadmap.",
           features: [
             {
-              title: "Sixteen field types",
+              title: "Twenty field types",
               description:
-                "text, url, number, checkbox, select, date, color, upload, relationship, group, array, blocks, richtext, email, textarea, and json — plus tabs, collapsible, row, and ui layout fields and admin.condition for conditional fields.",
+                "text, url, number, checkbox, select, date, color, upload, relationship, group, array, blocks, richtext, email, textarea, json, keyValue, bytes, variant, and commitTs — plus tabs, collapsible, row, and ui layout fields and admin.condition for conditional fields.",
               icon: "Type",
             },
             {
@@ -1258,7 +1584,7 @@ export default async function AdminPage({
 })`,
             },
             {
-              label: "Vex generates",
+              label: "VexCMS generates",
               filename: "convex/vex.schema.ts",
               language: ["ts"],
               authored: ["generated"],
@@ -1401,7 +1727,7 @@ export const testimonials = defineTable({
           id: "roadmap-stats",
           items: [
             {
-              value: "16",
+              value: "20",
               label: "field types",
               description: "From text and select to blocks, relationships and richtext",
             },
@@ -1428,9 +1754,9 @@ export const testimonials = defineTable({
             "Shipped means it is in the published packages and running in this site. Planned means it is committed to 0.1.0, listed in the order it ships. Everything past that is an intention, not a promise.",
           items: [
             {
-              feature: "16 Field Types",
+              feature: "20 Field Types",
               description:
-                "text, number, checkbox, select, date, url, email, textarea, json, relationship, upload, array, group, blocks, color, and richtext.",
+                "text, number, checkbox, select, date, url, email, textarea, json, relationship, upload, array, group, blocks, color, richtext, keyValue, bytes, variant, and commitTs.",
               status: ["shipped"],
             },
             {
@@ -1655,97 +1981,6 @@ export const testimonials = defineTable({
     created.push("page:roadmap");
   }
 
-  const existingPrivacyPage = await ctx.db
-    .query(TABLE_SLUG_PAGES)
-    .withIndex("by_slug", (q) => q.eq("slug", "privacy"))
-    .filter((q) => q.neq(q.field("vex_status"), "draft"))
-    .first();
-  const privacyPageDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>> = assignArrayItemIds({
-    fields: pages.fields,
-    data: {
-      title: "Privacy",
-      slug: "privacy",
-      vex_status: "published",
-      blocks: [
-        {
-          blockType: BLOCK_SLUG_HERO,
-          blockName: "Hero",
-          id: "privacy-hero",
-          variant: ["compact"],
-          badgeText: "Privacy",
-          heading: "What this site collects, and what it doesn't.",
-          subheading:
-            "VexCMS runs the analytics, the live demo, and the CLI and admin telemetry described below. This page lists exactly what each one sends.",
-        },
-        {
-          blockType: BLOCK_SLUG_FAQ,
-          blockName: "FAQ",
-          id: "privacy-faq",
-          heading: "Privacy FAQ",
-          subheading: "",
-          supportLink: "",
-          items: [
-            {
-              question: "What does this site collect?",
-              answer:
-                "Anonymous, aggregated analytics through Vercel Web Analytics and Vercel Speed Insights. Browsing the site, reading the docs and opening the read-only live demo need no account.",
-            },
-            {
-              question: "Does this site use cookies?",
-              answer:
-                "Not for analytics: Vercel Web Analytics and Speed Insights are cookieless. The admin panel keeps two preference cookies scoped to /admin (layout and list-view settings; see https://docs.vexcms.dev/guides/admin-cookies/), and signing in sets a session cookie. Your light or dark theme choice is kept in your browser's local storage.",
-            },
-            {
-              question: "What does Vercel Web Analytics collect?",
-              answer:
-                "Vercel Web Analytics identifies visitors by a hash of the incoming request that resets every 24 hours, not a cookie or your IP address. Per page view it records the event timestamp, URL, dynamic path, referrer, filtered query parameters, country/region/city, device and browser, device type, and script version. Full policy: https://vercel.com/docs/analytics/privacy-policy.",
-            },
-            {
-              question: "What does Speed Insights collect?",
-              answer:
-                "Vercel Speed Insights samples 5% of page views on this site and records anonymous Web Vitals — route, network speed, browser, device, country, and the vital's value — none of it tied to an individual visitor or IP address. Full policy: https://vercel.com/docs/speed-insights/privacy-policy.",
-            },
-            {
-              question: "What happens in the live demo?",
-              answer:
-                "The demo opens the admin panel read-only, with no account and no session: you can browse every collection, but nothing you do is saved. Sign-up and anonymous sign-in requests are rate-limited using a salted one-way hash of your IP address, and the raw IP address is never stored. Anonymous accounts created through the auth API are deleted 24 hours after they're created.",
-            },
-            {
-              question: "Does the CLI send telemetry?",
-              answer:
-                "create-vexcms and vex collect pseudonymous usage telemetry by default: events carry a random project id committed to package.json, so we can follow one project over time without knowing whose it is. No name, email, IP address, file path or project content is sent. Opt out at any time with vex telemetry disable, DO_NOT_TRACK=1, or VEX_TELEMETRY_DISABLED=1. Full field list: https://docs.vexcms.dev/guides/telemetry/.",
-            },
-            {
-              question: "Does a deployed VexCMS site send telemetry?",
-              answer:
-                "Yes. Every deployed VexCMS admin panel sends two pseudonymous runtime events: one per server process, and at most one per editor per day, tied to a hash of your Convex deployment name, never the deployment itself. Each editor appears only as a one-way hash, so we can count distinct and returning editors but never tell who they are; no domain, IP address, or raw user id is ever sent. We collect this on the basis of legitimate interest (deciding what to build next), keep it to the maintainers, and delete it on request: email hello@vexcms.dev with the project id vex telemetry status prints. Turn it off with telemetry: false in your server config, or DO_NOT_TRACK=1 or VEX_TELEMETRY_DISABLED=1 in the site's environment. Full field list: https://docs.vexcms.dev/guides/telemetry/.",
-            },
-            {
-              question: "Do you send email?",
-              answer:
-                "Release emails: if you subscribe, your email address is stored by Buttondown, which runs the list and sends one email per release. Buttondown's privacy policy: https://buttondown.com/legal/privacy",
-            },
-            {
-              question: "Who do I contact about this?",
-              answer: "Questions about privacy or this page: hello@vexcms.dev.",
-            },
-          ],
-        },
-      ],
-    },
-  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>>;
-  if (existingPrivacyPage) {
-    if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_PAGES, existingPrivacyPage._id, privacyPageDoc);
-      patched.push("page:privacy");
-    } else {
-      skipped.push("page:privacy");
-    }
-  } else {
-    await ctx.db.insert(TABLE_SLUG_PAGES, privacyPageDoc);
-    created.push("page:privacy");
-  }
-
   const existingBrandPage = await ctx.db
     .query(TABLE_SLUG_PAGES)
     .withIndex("by_slug", (q) => q.eq("slug", "brand"))
@@ -1832,26 +2067,37 @@ export const testimonials = defineTable({
             items: [
               {
                 question: "What's the conformance target?",
-                answer:
-                  "WCAG 2.2 Level AA in full — every Level A and AA success criterion — plus 2.4.13 Focus Appearance, which is normally a Level AAA criterion. We hold the focus indicator to that AAA bar everywhere on this site.",
+                answer: [
+                  paragraph(
+                    "WCAG 2.2 Level AA in full — every Level A and AA success criterion — plus 2.4.13 Focus Appearance, which is normally a Level AAA criterion. We hold the focus indicator to that AAA bar everywhere on this site.",
+                  ),
+                ],
               },
               {
                 question: "How is this tested?",
-                answer:
-                  "Automated: axe-core 4.14 (via Playwright, tagged for WCAG 2.2 A/AA), the Nu Html Checker, Lighthouse CI's accessibility category, and eslint-plugin-jsx-a11y. We also ran a full keyboard-only sweep of every page. A VoiceOver and 200%-zoom/reflow pass hasn't run yet; this statement will be updated once it has, with no date promised.",
+                answer: [
+                  paragraph(
+                    "Automated: axe-core 4.14 (via Playwright, tagged for WCAG 2.2 A/AA), the Nu Html Checker, Lighthouse CI's accessibility category, and eslint-plugin-jsx-a11y. We also ran a full keyboard-only sweep of every page. A VoiceOver and 200%-zoom/reflow pass hasn't run yet; this statement will be updated once it has, with no date promised.",
+                  ),
+                ],
               },
               {
                 question: "When was this last tested?",
-                answer: "2026-11-08.",
+                answer: [paragraph("2026-11-08.")],
               },
               {
                 question: "What doesn't conform yet?",
-                answer:
-                  "One: selecting, resizing, or choosing a table size in the richtext editor's image and table tools needs a pointer — there's no keyboard equivalent yet (WCAG 2.1.1 Keyboard, 2.5.7 Dragging Movements). Every other issue found during testing has been fixed.",
+                answer: [
+                  paragraph(
+                    "One: selecting, resizing, or choosing a table size in the richtext editor's image and table tools needs a pointer — there's no keyboard equivalent yet (WCAG 2.1.1 Keyboard, 2.5.7 Dragging Movements). Every other issue found during testing has been fixed.",
+                  ),
+                ],
               },
               {
                 question: "Who do I contact about this?",
-                answer: "Questions about privacy or this page: hello@vexcms.dev.",
+                answer: [
+                  paragraph("Questions about accessibility or this page: hello@vexcms.dev."),
+                ],
               },
             ],
           },
@@ -1868,6 +2114,266 @@ export const testimonials = defineTable({
   } else {
     await ctx.db.insert(TABLE_SLUG_PAGES, accessibilityPageDoc);
     created.push("page:accessibility");
+  }
+
+  const existingFoundingPage = await ctx.db
+    .query(TABLE_SLUG_PAGES)
+    .withIndex("by_slug", (q) => q.eq("slug", "founding"))
+    .filter((q) => q.neq(q.field("vex_status"), "draft"))
+    .first();
+  const foundingPageDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>> = assignArrayItemIds({
+    fields: pages.fields,
+    data: {
+      title: "Founding members",
+      slug: "founding",
+      vex_status: "published",
+      blocks: [
+        {
+          blockType: BLOCK_SLUG_HERO,
+          blockName: "Hero",
+          id: "founding-hero",
+          variant: ["compact"],
+          badgeText: "Founding members",
+          heading: "Back the project",
+          subheading:
+            "VexCMS is built and maintained by one developer. If you want to back that work directly — not wait for a feature, not negotiate a contract — this is the way to do it today.",
+        },
+        {
+          blockType: BLOCK_SLUG_FAQ,
+          blockName: "FAQ",
+          id: "founding-faq",
+          heading: "Founding member",
+          subheading: "",
+          supportLink: "",
+          items: [
+            {
+              question: "What do I get?",
+              // LAWYER REVIEW: lifetime and licence scope
+              answer: [
+                paragraph(
+                  "A founding member licence gives you lifetime access to every paid add-on VexCMS ships for your own projects, including ones that don't exist yet. It doesn't cover client work under the Agency tier or an enterprise contract — those are priced and handled separately.",
+                ),
+                paragraph("Founding member — $795, one time. Lifetime, for your own projects."),
+                paragraph(
+                  "Prices go up as the project reaches milestones — buy now, keep this price forever. Limited to the first 30 founding seats, expandable to 50 later.",
+                ),
+              ],
+            },
+            {
+              question: "What do I get today, and what comes later?",
+              // LAWYER REVIEW: pre-order, Pro in 2027, 2027-12-31 refund
+              answer: [
+                paragraph(
+                  "Today, this is a licence for software that doesn't exist yet. Pro is coming in 2027. You're not buying a shipped product — you're backing the work that builds it.",
+                ),
+                paragraph(
+                  "What you get right away: your name listed as a founding member in VexCMS's own Sponsors section, if you opt in; early access to Pro betas as they're built; and priority on your own bug reports. What you get later is the licence itself, once it ships.",
+                ),
+              ],
+            },
+            {
+              question: "What are the terms?",
+              // LAWYER REVIEW: back the project, not an investment
+              answer: [
+                bulletItem("This is a one-time payment. You never pay for this licence again."),
+                bulletItem("Refund within 14 days of purchase, no questions asked."),
+                bulletItem(
+                  "If nothing has shipped by December 31, 2027, you can also ask for a refund after that.",
+                ),
+                bulletItem(
+                  "Our order process is conducted by our online reseller Paddle.com. Paddle.com is the merchant of record for all our orders and provides all customer service inquiries. Paddle's buyer terms (and its own 14-day refund right) apply to your purchase.",
+                ),
+                bulletItem(
+                  "This is a licence purchase, not an investment. There's no profit share, no equity, no return beyond the licence itself — you're backing a project you want to see built, the way you'd back a creator's work anywhere else.",
+                ),
+                paragraph(
+                  "The full ",
+                  link({ url: "/terms", text: "terms" }),
+                  " and ",
+                  link({ url: "/refunds", text: "refund policy" }),
+                  " apply.",
+                ),
+              ],
+            },
+            {
+              question: "Will my name be listed?",
+              // LAWYER REVIEW: listing consent
+              answer: [
+                paragraph(
+                  "Only if you say yes. After checkout you can opt in to the Founding members list in the VexCMS README, under a display name you choose — never your billing name. Change your mind any time: email ",
+                  mailto("business@vexcms.dev"),
+                  " and the name comes off at the next README update. A refund removes it too.",
+                ),
+              ],
+            },
+            {
+              question: "Who do I contact?",
+              answer: [paragraph("Questions about founding membership: ", mailto("business@vexcms.dev"), ".")],
+            },
+          ],
+        },
+      ],
+    },
+  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>>;
+  if (existingFoundingPage) {
+    if (mode === "patch") {
+      await ctx.db.patch(TABLE_SLUG_PAGES, existingFoundingPage._id, foundingPageDoc);
+      patched.push("page:founding");
+    } else {
+      skipped.push("page:founding");
+    }
+  } else {
+    await ctx.db.insert(TABLE_SLUG_PAGES, foundingPageDoc);
+    created.push("page:founding");
+  }
+
+  const existingServicesPage = await ctx.db
+    .query(TABLE_SLUG_PAGES)
+    .withIndex("by_slug", (q) => q.eq("slug", "services"))
+    .filter((q) => q.neq(q.field("vex_status"), "draft"))
+    .first();
+  const servicesPageDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>> = assignArrayItemIds({
+    fields: pages.fields,
+    data: {
+      title: "Services",
+      slug: "services",
+      vex_status: "published",
+      blocks: [
+        {
+          blockType: BLOCK_SLUG_HERO,
+          blockName: "Hero",
+          id: "services-hero",
+          variant: ["compact"],
+          badgeText: "Services",
+          heading: "A marketing site on VexCMS, built by the person who builds VexCMS.",
+          subheading:
+            "I take on a small number of client builds alongside the open-source work: one fixed-price package, and everything else quoted case by case.",
+        },
+        {
+          blockType: BLOCK_SLUG_FAQ,
+          blockName: "FAQ",
+          id: "services-faq",
+          heading: "Services",
+          subheading: "",
+          supportLink: "",
+          items: [
+            {
+              question: "What's in the package?",
+              answer: [
+                paragraph(
+                  "A new VexCMS project built from the marketing-site template: schema design, collections for pages, blocks and media, a themed Next.js frontend, your content seeded, then handed over to you.",
+                ),
+              ],
+            },
+            {
+              question: "What does it cost?",
+              answer: [
+                paragraph("$6,500, fixed price, for about 30 hours of work."),
+                paragraph(
+                  "Anything beyond that scope — extra pages, custom integrations, work outside the template — is quoted at $150–175 an hour before it starts.",
+                ),
+              ],
+            },
+            {
+              question: "How do payment and sign-off work?",
+              // LAWYER REVIEW: services payment and auto-acceptance
+              answer: [
+                bulletItem("50% when the agreement is signed, 50% on delivery."),
+                bulletItem(
+                  "After delivery you have 10 business days to sign off. If you haven't by then, the build counts as accepted.",
+                ),
+                bulletItem(
+                  `Invoices come directly from ${LEGAL_ENTITY_NAME} through Stripe. Services aren't sold through Paddle and Paddle's terms don't apply to them; the agreement we sign governs the project.`,
+                ),
+              ],
+            },
+            {
+              question: "What else do you take on?",
+              answer: [
+                paragraph(
+                  "Internal tools, migrations from Payload, setting VexCMS up on an existing Convex app, and paid feature development. These are quoted case by case, after a conversation about scope; feature work is billed at the hourly rate.",
+                ),
+              ],
+            },
+            {
+              question: "Who owns the code?",
+              answer: [
+                paragraph(
+                  "Code written specifically for your project is yours. General improvements to VexCMS that come out of the work land in the open-source core or a free plugin, so everyone gets them.",
+                ),
+              ],
+            },
+          ],
+        },
+        {
+          blockType: BLOCK_SLUG_CTA,
+          blockName: "Call to Action",
+          id: "services-cta",
+          heading: "Start a project",
+          subheading: "Tell me what you're building and when you need it.",
+          actions: [{ label: "Email agency@vexcms.dev", href: "mailto:agency@vexcms.dev" }],
+        },
+      ],
+    },
+  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>>;
+  if (existingServicesPage) {
+    if (mode === "patch") {
+      await ctx.db.patch(TABLE_SLUG_PAGES, existingServicesPage._id, servicesPageDoc);
+      patched.push("page:services");
+    } else {
+      skipped.push("page:services");
+    }
+  } else {
+    await ctx.db.insert(TABLE_SLUG_PAGES, servicesPageDoc);
+    created.push("page:services");
+  }
+
+  const policyDocs: WithoutSystemFields<Doc<typeof TABLE_SLUG_POLICIES>>[] = [
+    {
+      title: "Terms of service",
+      slug: POLICY_SLUGS.terms,
+      vex_status: "published",
+      lastUpdated: POLICIES_LAST_UPDATED,
+      description:
+        "The terms for using vexcms.dev and buying VexCMS licences, sold through Paddle as merchant of record.",
+      body: termsBody,
+    },
+    {
+      title: "Refund policy",
+      slug: POLICY_SLUGS.refunds,
+      vex_status: "published",
+      lastUpdated: POLICIES_LAST_UPDATED,
+      description:
+        "Every purchase is refundable within 14 days, no questions asked. This page explains how to ask and what a refund ends.",
+      body: refundsBody,
+    },
+    {
+      title: "Privacy notice",
+      slug: POLICY_SLUGS.privacy,
+      vex_status: "published",
+      lastUpdated: POLICIES_LAST_UPDATED,
+      description:
+        "What vexcms.dev, the CLI and deployed VexCMS sites collect, why, who receives it, how long it's kept, and your rights.",
+      body: privacyBody,
+    },
+  ];
+  for (const policyDoc of policyDocs) {
+    const existingPolicy = await ctx.db
+      .query(TABLE_SLUG_POLICIES)
+      .withIndex("by_slug", (q) => q.eq("slug", policyDoc.slug))
+      .filter((q) => q.neq(q.field("vex_status"), "draft"))
+      .first();
+    if (existingPolicy) {
+      if (mode === "patch") {
+        await ctx.db.patch(TABLE_SLUG_POLICIES, existingPolicy._id, policyDoc);
+        patched.push(`policy:${policyDoc.slug}`);
+      } else {
+        skipped.push(`policy:${policyDoc.slug}`);
+      }
+    } else {
+      await ctx.db.insert(TABLE_SLUG_POLICIES, policyDoc);
+      created.push(`policy:${policyDoc.slug}`);
+    }
   }
 
   // ── Posts ──────────────────────────────────────────────────────────────

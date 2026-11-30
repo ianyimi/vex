@@ -23,6 +23,15 @@ export const TABLE_SLUG_IMAGES = "images" as const
 // Site content (marketing-site overlay)
 export const TABLE_SLUG_PAGES = "pages" as const
 export const TABLE_SLUG_POSTS = "posts" as const
+export const TABLE_SLUG_POLICIES = "policies" as const
+
+/** Slugs of the three legal documents a Paddle seller must publish. Keys and values match: `POLICY_SLUGS.terms` is the stored `slug`. */
+export const POLICY_SLUGS = {
+  terms: "terms",
+  refunds: "refunds",
+  privacy: "privacy",
+} as const
+export type PolicySlug = (typeof POLICY_SLUGS)[keyof typeof POLICY_SLUGS]
 export const TABLE_SLUG_HEADERS = "headers" as const
 export const TABLE_SLUG_FOOTERS = "footers" as const
 export const TABLE_SLUG_THEMES = "themes" as const

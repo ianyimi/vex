@@ -74,9 +74,11 @@ export const viewport: Viewport = {
  */
 export default async function RootLayout({
   auth,
+  policy,
   children,
 }: Readonly<{
   auth: React.ReactNode;
+  policy: React.ReactNode;
   children: React.ReactNode;
 }>) {
   const clientConfig =
@@ -132,6 +134,12 @@ export default async function RootLayout({
                     `/auth/[pathname]` dialog/full-screen card portals/paints over
                     whichever page (site or admin) triggered it. */}
                 {auth}
+                {/* `@policy` parallel slot (`app/@policy/`) — same root-sibling shape as
+                    `@auth` directly above, covering `/terms`, `/refunds` and `/privacy`'s
+                    intercepting routes. Rendered after `{auth}` so a policy link clicked from
+                    inside the auth dialog (unlikely, but both slots are independent trees)
+                    still paints on top. */}
+                {policy}
                 <Toaster />
               </LivePreviewProvider>
             </ClientProviders>

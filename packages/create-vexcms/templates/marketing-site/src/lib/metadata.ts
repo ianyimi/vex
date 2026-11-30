@@ -6,7 +6,7 @@ import { vexMetadata } from "@vexcms/next/seo"
 import { env } from "~/env.mjs"
 import { vex } from "~/lib/vex"
 
-const TITLE_SUFFIX = " | Vex CMS"
+const TITLE_SUFFIX = " | VexCMS"
 
 /**
  * Returns the first candidate that is a non-blank string.
@@ -87,7 +87,7 @@ export async function generatePageMetadata(props: { slug?: string }): Promise<Me
     return metadata
   } catch {
     // Convex not available — return minimal metadata
-    return { title: "Vex CMS" }
+    return { title: "VexCMS" }
   }
 }
 
