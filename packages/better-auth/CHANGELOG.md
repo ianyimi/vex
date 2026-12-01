@@ -1,5 +1,7 @@
 # @vexcms/better-auth
 
+## 0.1.0-alpha.44
+
 ## 0.1.0-alpha.43
 
 ### Patch Changes

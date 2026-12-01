@@ -1,5 +1,17 @@
 # www
 
+## 0.1.0-alpha.44
+
+### Patch Changes
+
+- Updated dependencies [6647fa3]
+  - @vexcms/richtext-plate@0.1.0-alpha.44
+  - @vexcms/core@0.1.0-alpha.44
+  - @vexcms/react@0.1.0-alpha.44
+  - @vexcms/next@0.1.0-alpha.44
+  - @vexcms/better-auth@0.1.0-alpha.44
+  - @vexcms/file-storage-convex@0.1.0-alpha.44
+
 ## 0.1.0-alpha.43
 
 ### Patch Changes

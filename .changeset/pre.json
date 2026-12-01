@@ -169,6 +169,7 @@
     "remove-dead-initial-props",
     "richtext-field-and-unpublish-promotion",
     "richtext-plate-53",
+    "richtext-static-render-hydration",
     "roles-not-client-writable",
     "root-action-hide-directives",
     "root-auth-modal-and-proxy",
