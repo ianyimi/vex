@@ -1,2 +1,2 @@
 export { RichText } from "./RichText";
-export { getStaticComponents } from "./staticComponents";
+export { StaticChildren, StaticLeaf, StaticNode } from "./StaticNode";

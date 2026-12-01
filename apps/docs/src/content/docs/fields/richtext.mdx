@@ -140,9 +140,9 @@ when it is unset, the image feature doesn't render at all.
 ## Rendering on the frontend
 
 `@vexcms/richtext-plate`'s `RichText` component renders a saved
-`RichTextDocument` on the frontend. It's a **static, server-safe** renderer
-(`platejs/static`'s `PlateStatic`, no browser APIs) — safe to use in React
-Server Components:
+`RichTextDocument` on the frontend. It's a **static, server-safe** renderer: it maps the stored
+nodes straight to React elements and never loads the editor or Plate, so a page that only shows
+rich text ships a few kilobytes of renderer code. It's safe to use in React Server Components:
 
 ```tsx
 import { RichText } from "@vexcms/richtext-plate/render";

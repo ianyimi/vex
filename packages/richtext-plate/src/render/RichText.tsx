@@ -1,53 +1,27 @@
 import type { VexRenderComponentProps } from "@vexcms/core";
-import { createStaticEditor, PlateStatic } from "platejs/static";
-import { BaseParagraphPlugin } from "platejs";
-import {
-  BaseBoldPlugin,
-  BaseItalicPlugin,
-  BaseUnderlinePlugin,
-  BaseStrikethroughPlugin,
-  BaseCodePlugin,
-  BaseHeadingPlugin,
-  BaseBlockquotePlugin,
-  BaseHorizontalRulePlugin,
-} from "@platejs/basic-nodes";
-import { BaseCodeBlockPlugin, BaseCodeLinePlugin } from "@platejs/code-block";
-import { BaseLinkPlugin } from "@platejs/link";
-import { BaseListPlugin } from "@platejs/list";
-import { BaseImagePlugin } from "@platejs/media";
-import {
-  BaseTablePlugin,
-  BaseTableRowPlugin,
-  BaseTableCellPlugin,
-  BaseTableCellHeaderPlugin,
-} from "@platejs/table";
-import { getStaticComponents } from "./staticComponents";
-import { renderIndentListStatic } from "./components/Elements";
 
-// Plate 53 dropped the `<ul>/<ol><li>` wrapper from `BaseListPlugin`; see
-// `renderIndentListStatic`.
-const StaticListPlugin = BaseListPlugin.configure({
-  render: { belowNodes: renderIndentListStatic },
-});
+import { StaticChildren } from "./StaticNode";
 
 /**
  * Server-safe static renderer for rich text content.
  *
- * Uses PlateStatic (no browser APIs) so it works in RSC, SSR, and client.
- * Accepts the same `VexRenderComponentProps` as any VEX render adapter.
+ * Maps the stored nodes straight to React elements: it never loads the
+ * editor, Slate or any Plate plugin, so a page that only displays rich text
+ * ships no editor code. Output is deterministic (no generated node ids), so a
+ * server render and the client hydration always match. Works in RSC, SSR and
+ * client components alike.
  *
  * @example
  * ```tsx
- * import { RichText } from "@vexcms/richtext/render";
+ * import { RichText } from "@vexcms/richtext-plate/render";
  * <RichText content={doc.body} className="prose" />
  * ```
  *
  * @param props - Render props: the `RichTextDocument` to render, an
  *   optional wrapper `className`, and an optional `resolveMedia` callback
  *   (currently unsupported here — logs a warning if provided).
- * @returns `null` when `content` is empty, otherwise a `PlateStatic` tree
- *   built from `content` using the static components from
- *   `getStaticComponents()`.
+ * @returns `null` when `content` is empty, otherwise a `<div>` holding the
+ *   rendered nodes.
  */
 export function RichText(props: VexRenderComponentProps) {
   const { content, className, resolveMedia } = props;
@@ -64,33 +38,9 @@ export function RichText(props: VexRenderComponentProps) {
     );
   }
 
-  const components = getStaticComponents();
-
-  const editor = createStaticEditor({
-    nodeId: false,
-    plugins: [
-      BaseParagraphPlugin,
-      BaseBoldPlugin,
-      BaseItalicPlugin,
-      BaseUnderlinePlugin,
-      BaseStrikethroughPlugin,
-      BaseCodePlugin,
-      BaseHeadingPlugin,
-      BaseBlockquotePlugin,
-      BaseHorizontalRulePlugin,
-      BaseCodeBlockPlugin,
-      BaseCodeLinePlugin,
-      BaseLinkPlugin,
-      StaticListPlugin,
-      BaseImagePlugin,
-      BaseTablePlugin,
-      BaseTableRowPlugin,
-      BaseTableCellPlugin,
-      BaseTableCellHeaderPlugin,
-    ],
-    components,
-    value: content as any,
-  });
-
-  return <PlateStatic editor={editor} className={className} />;
+  return (
+    <div className={className}>
+      <StaticChildren nodes={content} />
+    </div>
+  );
 }
