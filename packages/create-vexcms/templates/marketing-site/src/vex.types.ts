@@ -166,7 +166,7 @@ export type FaqBlock = {
   heading: string;
   subheading?: string;
   supportLink?: string;
-  items: { id?: string; question: string; answer: string }[];
+  items: { id?: string; question: string; answer: RichTextDocument }[];
 };
 
 export type CtaBlock = {

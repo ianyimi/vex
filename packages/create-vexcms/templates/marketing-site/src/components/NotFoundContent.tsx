@@ -5,7 +5,7 @@ import Link from "next/link"
 import { Container } from "~/components/Container"
 
 /**
- * Body of `not-found.tsx`, split into its own client component because
+ * Body of `(site)/not-found.tsx`, split into its own client component because
  * `Container` calls `cn()` from `@vexcms/react`'s client bundle — a Server
  * Component (which `not-found.tsx` must stay, to keep its `metadata`
  * export) cannot call a client-only function.

@@ -40,7 +40,7 @@ export const featuresBlock = defineBlock({
         {
           title: "Type-Safe Schemas",
           description:
-            "Define your collections with TypeScript. Vex generates Convex schemas, Zod validators, and typed queries automatically.",
+            "Define your collections with TypeScript. VexCMS generates Convex schemas and Zod validators; the typed read and write functions ship in the packages.",
           icon: "Shield",
         },
         {

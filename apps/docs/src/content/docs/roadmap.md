@@ -9,7 +9,7 @@ and what isn't planned. This page is the source of truth for the roadmap; the
 
 ## Shipped in 0.1.0
 
-- ✅ 16 field types — `text`, `number`, `checkbox`, `select`, `date`, `url`, `email`, `textarea`, `json`, `relationship`, `upload`, `array`, `group`, `blocks`, `color`, `richtext` (Plate.js via `@vexcms/richtext-plate`, with inline images from the media library)
+- ✅ 20 field types — `text`, `number`, `checkbox`, `select`, `date`, `url`, `email`, `textarea`, `json`, `relationship`, `upload`, `array`, `group`, `blocks`, `color`, `richtext` (Plate.js via `@vexcms/richtext-plate`, with inline images from the media library), `keyValue`, `bytes`, `variant`, `commitTs`
 - ✅ Versioning & drafts — draft/publish workflow, autosave, version history, restore, and unpublish
 - ✅ Convex schema + type codegen
 - ✅ Real-time admin panel

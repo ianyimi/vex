@@ -147,7 +147,7 @@ export function PostBody({ content }) {
 
 ### Server Safety
 
-The renderer uses Plate's `PlateStatic` engine with `createStaticEditor()` — no browser APIs required. Safe for any React rendering environment.
+The renderer maps the stored nodes straight to React elements. It never loads the editor, Slate or any Plate plugin, uses no browser APIs, and produces the same markup on every render, so it is safe for Server Components, SSR and client components alike.
 
 ## Architecture
 

@@ -12,7 +12,7 @@ export async function generateMetadata({
   params: Promise<{ pathname: string }>
 }): Promise<Metadata> {
   const { pathname } = await params
-  return { title: `${resolveAuthPageTitle(pathname)} | Vex CMS` }
+  return { title: `${resolveAuthPageTitle(pathname)} | VexCMS` }
 }
 
 export default async function AuthPage({ params }: { params: Promise<{ pathname: string }> }) {

@@ -17,21 +17,26 @@ import config from "~/vex.config.server"
  * var of its own — it adds no credential the signed-in caller didn't already
  * present.
  *
- * `listCollection` wires the collection-wide purge ("Revalidate all"). `pages`
- * is the only collection this app's route mapper resolves paths for, so any
- * other slug lists nothing — the mapper would return `[]` for its documents
- * regardless, and reading them would be wasted work.
+ * `listCollection` wires the collection-wide purge ("Revalidate all") for the
+ * three collections this app's route mapper resolves paths for: `pages`,
+ * `posts` and `policies`. Any other slug lists nothing, since the mapper would
+ * return `[]` for its documents regardless. Each entry is narrowed to `slug`,
+ * the only field the mapper reads.
  */
 export const { POST } = createVexRevalidateRoute({
   config,
   getAuth: getUserOrgForVexApi,
   getToken,
   listCollection: async (collection) => {
-    if (collection !== "pages") return []
-    const entries = await vex.query(api.pages.publishedSlugs, {})
-    // Narrowed to `slug` deliberately: it is the only field the route mapper
-    // reads, and these documents are being purged, not written, so there is no
-    // `_id`/`_creationTime` for the snapshot to carry.
-    return entries.map(({ slug }) => ({ slug }))
+    switch (collection) {
+      case "pages":
+        return (await vex.query(api.pages.publishedSlugs, {})).map(({ slug }) => ({ slug }))
+      case "policies":
+        return (await vex.query(api.policies.publishedSlugs, {})).map(({ slug }) => ({ slug }))
+      case "posts":
+        return (await vex.query(api.posts.publishedSlugs, {})).map(({ slug }) => ({ slug }))
+      default:
+        return []
+    }
   },
 })

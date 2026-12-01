@@ -53,6 +53,9 @@ Questions and ideas go to [GitHub Discussions](https://github.com/ianyimi/vex/di
 
 - hello@vexcms.dev — sponsorship, partnership and business enquiries, and Code of Conduct reports.
 - security@vexcms.dev — security reports, when private vulnerability reporting isn't an option.
+- support@vexcms.dev — terms, refunds and purchase support.
+- business@vexcms.dev — founding members, including the public listing and opting out of it.
+- agency@vexcms.dev — services inquiries.
 
 ## Follow
 
@@ -87,18 +90,21 @@ The canonical order of the www footer (`footers` doc `Main Footer`, block `main-
 | 2 | Roadmap | `/roadmap` | existing |
 | 3 | Docs | `https://docs.vexcms.dev` | existing |
 | 4 | Quickstart | `https://docs.vexcms.dev/guides/quickstart/` | existing |
-| 5 | Admin demo | `/admin` | existing |
+| 5 | Admin | `/admin` | existing (relabelled by the developer, 2026-11-29) |
 | 6 | Discussions | `https://github.com/ianyimi/vex/discussions` | public-presence step 10 |
-| 7 | Release emails | `https://buttondown.com/vexcms` | public-presence step 10 |
+| 7 | Newsletter | `https://buttondown.com/vexcms` | public-presence step 10 (relabelled by the developer, 2026-11-29) |
 | 8 | Sponsor | `https://github.com/sponsors/ianyimi` | public-presence step 10 |
 | 9 | Buy Me a Coffee | `https://buymeacoffee.com/zaye` | public-presence step 10 |
 | 10 | Brand | `/brand` | public-presence step 13 |
 | 11 | npm | `https://www.npmjs.com/package/@vexcms/core` | existing |
 | 12 | Licence | `https://github.com/ianyimi/vex/blob/master/LICENSE` | existing |
-| 13 | Privacy | `/privacy` | launch-infrastructure step 13 |
-| 14 | Accessibility | `/accessibility` | quality-pass step 11 |
-| 15 | Convex | `https://convex.dev` | existing |
-| 16 | Convex docs | `https://docs.convex.dev` | existing |
+| 13 | Terms | `/terms` | legal-pages step 5 |
+| 14 | Refunds | `/refunds` | legal-pages step 5 |
+| 15 | Privacy | `/privacy` | launch-infrastructure step 13 |
+| 16 | Accessibility | `/accessibility` | quality-pass step 11 |
+| 17 | Founding | `/founding` | legal-pages step 5 |
+| 18 | Services | `/services` | legal-pages step 5 |
+| 19 | Convex | `https://convex.dev` | existing |
 
 `socialLinks`:
 
@@ -109,11 +115,15 @@ The canonical order of the www footer (`footers` doc `Main Footer`, block `main-
 
 ## Privacy contact
 
-Questions about privacy or this page: hello@vexcms.dev.
+Questions about privacy or this notice: hello@vexcms.dev.
+
+## Accessibility contact
+
+Questions about accessibility or this page: hello@vexcms.dev.
 
 ## Release emails privacy entry
 
-Release emails: if you subscribe, your email address is stored by Buttondown, which runs the list and sends one email per release. Buttondown's privacy policy: https://buttondown.com/legal/privacy
+If you subscribe, your email address is stored by Buttondown, which runs the list and sends one email per release. Legal basis: your consent, which you withdraw by unsubscribing. Buttondown's privacy policy: https://buttondown.com/legal/privacy
 
 ## Canonical URLs
 

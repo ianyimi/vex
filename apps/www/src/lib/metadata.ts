@@ -4,9 +4,9 @@ import { api } from "@convex/_generated/api"
 
 import { env } from "~/env.mjs"
 import { vex } from "~/lib/vex"
-import type { PagesDocument, Post, SiteSettingsGlobal } from "~/vex.types"
+import type { PagesDocument, Policy, Post, SiteSettingsGlobal } from "~/vex.types"
 
-const TITLE_SUFFIX = " | Vex CMS"
+const TITLE_SUFFIX = " | VexCMS"
 
 /**
  * Returns the first candidate that is a non-blank string.
@@ -132,7 +132,7 @@ export async function generatePageMetadata(props: { slug?: string }): Promise<Me
     })
   } catch {
     // Convex not available — return minimal metadata
-    return { title: "Vex CMS" }
+    return { title: "VexCMS" }
   }
 }
 
@@ -168,7 +168,45 @@ export async function generatePostMetadata(props: { slug: string }): Promise<Met
       title: postData.title,
     })
   } catch {
-    return { title: "Vex CMS" }
+    return { title: "VexCMS" }
+  }
+}
+
+/**
+ * Generate Next.js Metadata for one policy, by slug.
+ *
+ * Policies carry no `excerpt`/`ogImage` fields of their own (unlike posts),
+ * so `description`/`ogImageId` fall straight through to `siteSettings`.
+ *
+ * @param props - Input props.
+ * @param props.slug - The policy slug to fetch (one of `POLICY_SLUGS`).
+ * @returns Metadata for the policy, or the site default when the slug doesn't
+ *   resolve or Convex is unreachable.
+ * @throws Never — degrades to the site default on any failure.
+ */
+export async function generatePolicyMetadata(props: { slug: string }): Promise<Metadata> {
+  try {
+    const settings = await vex.query(api.siteSettings.get)
+    if (!settings) {
+      return { title: "Untitled" }
+    }
+
+    const policies = await vex.query(api.policies.getBySlug, { slug: props.slug })
+    const policyData: Policy | undefined = policies?.[0]
+
+    if (!policyData) {
+      const siteName = firstNonBlank(settings.name)
+      return { title: (firstNonBlank(settings.metaTitle, siteName) ?? "Untitled") + TITLE_SUFFIX }
+    }
+
+    return await buildDocumentMetadata({
+      canonicalPath: `/${props.slug}`,
+      description: policyData.description,
+      settings,
+      title: policyData.title,
+    })
+  } catch {
+    return { title: "VexCMS" }
   }
 }
 

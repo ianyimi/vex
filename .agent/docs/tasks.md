@@ -17,6 +17,7 @@
 - 25a GUARD — stale-write guard (launch plan 25a; prompt in v0.1.0-final-sprint.md § 3c)
 - TEL — Runtime telemetry + receiver (spec 2026-11-28-runtime-telemetry)
 - 2026-11-28-init-existing-app — existing-app guide + vex doctor
+- LEGAL — legal pages, /founding, /services (spec 2026-11-29-legal-pages-founding-services)
 
 ## Inbox
 ### v0.1.0 launch track — work in this order (`.agent/docs/product/v0.1.0-launch-plan.md`)

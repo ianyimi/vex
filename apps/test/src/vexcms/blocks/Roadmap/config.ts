@@ -14,7 +14,7 @@ export const roadmapBlock = defineBlock({
     subheading: text({
       label: "Subheading",
       defaultValue:
-        "What we've shipped and what's coming next. Vex CMS is actively developed — here's where we're headed.",
+        "What's shipped and what's coming next. VexCMS is actively developed — here's where we're headed.",
     }),
     items: array({
       label: "Roadmap Items",
@@ -40,9 +40,9 @@ export const roadmapBlock = defineBlock({
       }),
       defaultValue: [
         {
-          feature: "12 Field Types",
+          feature: "20 Field Types",
           description:
-            "text, url, color, number, checkbox, date, select, relationship, array, group, blocks, and upload — no richtext, json, or tabs yet.",
+            "text, url, color, number, checkbox, date, select, relationship, array, group, blocks, upload, richtext, json, email, textarea, keyValue, bytes, variant, and commitTs.",
           status: "shipped",
         },
         {
@@ -95,8 +95,8 @@ export const roadmapBlock = defineBlock({
         },
         {
           feature: "Versioning & Drafts",
-          description: "Draft/publish workflow with autosave and version history — in active development.",
-          status: "in-progress",
+          description: "Draft/publish workflow with autosave, version history, restore, and unpublish.",
+          status: "shipped",
         },
         {
           feature: "Lifecycle Hooks & Validation",
@@ -107,13 +107,13 @@ export const roadmapBlock = defineBlock({
         {
           feature: "Field Input Consistency Pass",
           description:
-            "Touch-ups across field inputs — starting with the relationship field — for consistent interaction patterns in the admin panel.",
-          status: "in-progress",
+            "Touch-ups across field inputs — relationship, upload, array, and blocks — for consistent interaction patterns in the admin panel.",
+          status: "shipped",
         },
         {
           feature: "Richtext, JSON, Email & Textarea Fields",
-          description: "Plate.js-powered rich text, plus structured JSON, email, and multi-line text inputs.",
-          status: "planned",
+          description: "Plate.js-powered rich text, structured JSON, email, and multi-line text inputs.",
+          status: "shipped",
         },
         {
           feature: "Team Management & API Keys",

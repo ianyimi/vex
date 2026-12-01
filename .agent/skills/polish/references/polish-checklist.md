@@ -83,7 +83,7 @@ Those go to `tasks.md` inbox if they're worth pursuing.
     ✅ Empty collection — renders "No items" state
     ✅ Missing collection — 404 redirect handled in loader
     ⚠️  Concurrent edit — no conflict detection on save
-        → Spec did not cover this. Add to tasks.md inbox?
+        → Spec did not cover this. See plan item 2.
 
     ## Spec Edge Cases
     ✅ All 3 edge cases from spec implemented
@@ -97,4 +97,22 @@ Those go to `tasks.md` inbox if they're worth pursuing.
     - [ ] "No items match your filters" empty state is more specific than "No items"
 
     0 blocking. 3 warnings. 2 suggestions.
-    Add warnings to tasks.md inbox? (yes / no)
+
+    ## Plan of action
+    1. [WARN] BulkDeleteButton — add a shadcn AlertDialog before deleting >1 item
+       Files: src/components/BulkDeleteButton.tsx (+ test)
+       Verify: unit test for confirm/cancel; browser: select 2 rows, delete, dialog shows, cancel keeps rows
+    2. [WARN] Concurrent edit — needs a decision: (a) reuse the stale-write guard on this save
+       path, (b) last-write-wins documented. Recommend (a).
+       Files: …  Verify: …
+    3. [WARN] Data Clumps — introduce CollectionRef and pass it at the 4 call sites
+       Files: src/hooks/useCollection.ts, … Verify: typecheck + existing tests
+    4. [SUGGESTION] Cmd+K opens the filter panel …
+    5. [SUGGESTION] Specific empty-state text …
+
+    Reply "fix all", or list the numbers to fix. Only items you say to defer go to the tasks.md inbox.
+
+Every finding (BLOCKING, WARN and suggestion) gets exactly one plan item with the ideal fix:
+the real resolution, never a waiver, a TODO or "add to inbox". Each item names the files and
+its verification. An item that genuinely needs a new spec or a developer decision says so and
+lists the options with a recommendation.

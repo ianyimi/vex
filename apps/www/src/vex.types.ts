@@ -162,7 +162,7 @@ export type FaqBlock = {
   heading: string
   subheading?: string
   supportLink?: string
-  items: { id?: string; question: string; answer: string }[]
+  items: { id?: string; question: string; answer: RichTextDocument }[]
 }
 
 export type CtaBlock = {
@@ -220,6 +220,24 @@ export interface Post extends VexDocumentShape {
   excerpt?: string
   body?: RichTextDocument
   ogImage?: Id<"images">[]
+  updatedAt?: number
+}
+
+export interface Policy extends VexDocumentShape {
+  _id: Id<"policies">
+  vex_status?: "draft" | "published"
+  title: string
+  /**
+   * URL-friendly policy path, e.g. terms.
+   */
+  slug: string
+  lastUpdated: number
+  /**
+   * One or two sentences used as the page's meta description in search results and
+   * link previews.
+   */
+  description?: string
+  body: RichTextDocument
   updatedAt?: number
 }
 export type HeaderBlock = {
@@ -781,6 +799,7 @@ export type CollectionSlug =
   | "user"
   | "pages"
   | "posts"
+  | "policies"
   | "headers"
   | "footers"
   | "themes"
@@ -808,6 +827,7 @@ export type DocumentBySlug = {
   user: UserDocument
   pages: PagesDocument
   posts: Post
+  policies: Policy
   headers: HeadersDocument
   footers: FootersDocument
   themes: Theme
@@ -836,6 +856,7 @@ declare module "@vexcms/core" {
       | "user"
       | "pages"
       | "posts"
+      | "policies"
       | "headers"
       | "footers"
       | "themes"
@@ -859,6 +880,7 @@ declare module "@vexcms/core" {
       user: UserDocument
       pages: PagesDocument
       posts: Post
+      policies: Policy
       headers: HeadersDocument
       footers: FootersDocument
       themes: Theme
@@ -897,6 +919,13 @@ declare module "@vexcms/core" {
         textarea: "excerpt"
         richtext: "body"
         upload: "ogImage"
+        commitTs: "updatedAt"
+      }
+      policies: {
+        text: "title" | "slug"
+        date: "lastUpdated"
+        textarea: "description"
+        richtext: "body"
         commitTs: "updatedAt"
       }
       headers: {
@@ -1078,6 +1107,7 @@ declare module "@vexcms/core" {
         ogImage: { kind: "upload"; target: "images" }
       }
       posts: { ogImage: { kind: "upload"; target: "images" } }
+      policies: {}
       headers: {
         content: {
           kind: "blocks"
@@ -1130,6 +1160,7 @@ declare module "@vexcms/core" {
       }
       pages: { by_slug: readonly ["slug"]; by_updatedAt: readonly ["updatedAt"] }
       posts: { by_slug: readonly ["slug"]; by_updatedAt: readonly ["updatedAt"] }
+      policies: { by_slug: readonly ["slug"]; by_updatedAt: readonly ["updatedAt"] }
       headers: { by_name: readonly ["name"]; by_updatedAt: readonly ["updatedAt"] }
       footers: { by_name: readonly ["name"]; by_updatedAt: readonly ["updatedAt"] }
       themes: { by_name: readonly ["name"]; by_updatedAt: readonly ["updatedAt"] }

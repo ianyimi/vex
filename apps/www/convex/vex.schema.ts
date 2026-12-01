@@ -177,7 +177,7 @@ export const pages = defineTable({
           subheading: v.optional(v.string()),
           supportLink: v.optional(v.string()),
           items: v.array(
-            v.object({ id: v.optional(v.string()), question: v.string(), answer: v.string() })
+            v.object({ id: v.optional(v.string()), question: v.string(), answer: v.array(v.any()) })
           ),
         }),
         v.object({
@@ -228,6 +228,31 @@ export const posts = defineTable({
     filterFields: [],
   })
   .searchIndex("search_posts_slug", {
+    searchField: "slug",
+    filterFields: [],
+  })
+
+export const policies = defineTable({
+  title: v.string(),
+  slug: v.string(),
+  lastUpdated: v.number(),
+  description: v.optional(v.string()),
+  body: v.array(v.any()),
+  updatedAt: v.optional(v.commitTs()),
+  vex_status: v.optional(v.union(v.literal("draft"), v.literal("published"))),
+  vex_publishedAt: v.optional(v.number()),
+  vex_publishedId: v.optional(v.id("policies")),
+  vex_activeVersion: v.optional(v.number()),
+})
+  .index("by_slug", ["slug"])
+  .index("by_updatedAt", ["updatedAt"])
+  .index("by_status", ["vex_status"])
+  .index("by_published", ["vex_publishedId"])
+  .searchIndex("search_policies_title", {
+    searchField: "title",
+    filterFields: [],
+  })
+  .searchIndex("search_policies_slug", {
     searchField: "slug",
     filterFields: [],
   })

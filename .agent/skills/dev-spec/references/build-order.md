@@ -1,4 +1,4 @@
-# Build Order — the Six Rules
+# Build Order — the Seven Rules
 
 Order task groups so the developer can build, run, and test after EVERY step.
 
@@ -14,6 +14,10 @@ Order task groups so the developer can build, run, and test after EVERY step.
 5. **Tests colocated.** `foo.test.ts` ships in the same step as `foo.ts`. Never a "Tests"
    phase at the end.
 6. **Dependencies before dependents.** Utilities before orchestration; leaves before roots.
+7. **Manual checklist last.** The final group is `Manual checklist [agent]`, added after every
+   other group, including the live in-browser verification of every change, which stays its own
+   group and is never replaced or shortened. It writes the spec's `manual-checklist.md`
+   (`manual-checklist.md` reference).
 
 Self-check before presenting: for each step ask "can the developer run build + test right
 now and see progress?" If any answer is no, split or reorder.

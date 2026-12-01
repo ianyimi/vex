@@ -24,9 +24,11 @@ import {
   products,
   leads,
   posts,
+  policies,
 } from "./vex.schema"
 
 export default defineSchema({
+  policies,
   posts,
   testimonials,
   products,

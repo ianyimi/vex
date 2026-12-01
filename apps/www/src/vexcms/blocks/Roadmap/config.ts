@@ -14,7 +14,7 @@ export const roadmapBlock = defineBlock({
     subheading: text({
       label: "Subheading",
       defaultValue:
-        "What we've shipped and what's coming next. Vex CMS is actively developed — here's where we're headed.",
+        "What's shipped and what's coming next. VexCMS is actively developed — here's where we're headed.",
     }),
     items: array({
       label: "Roadmap Items",
@@ -40,9 +40,9 @@ export const roadmapBlock = defineBlock({
       }),
       defaultValue: [
         {
-          feature: "16 Field Types",
+          feature: "20 Field Types",
           description:
-            "text, url, color, number, checkbox, date, select, relationship, array, group, blocks, upload, richtext, json, email, and textarea.",
+            "text, url, color, number, checkbox, date, select, relationship, array, group, blocks, upload, richtext, json, email, textarea, keyValue, bytes, variant, and commitTs.",
           status: "shipped",
         },
         {

@@ -5,11 +5,14 @@ import Link from "next/link"
 import { Container } from "~/components/Container"
 
 /**
- * Body of `not-found.tsx`, split into its own client component because
+ * Body of `(site)/not-found.tsx`, split into its own client component because
  * `Container` calls `cn()` from `@vexcms/react`'s client bundle — a Server
  * Component (which `not-found.tsx` must stay, to keep its `metadata`
  * export) cannot call a client-only function. Same split as `app/tour/page.tsx`
  * + `TourContent.tsx`.
+ *
+ * Also the shared fallback inside `LiveDocumentBySlug` for a document that
+ * resolves to nothing.
  *
  * `min-h-[60vh] flex flex-col items-center justify-center`: vertically centers
  * within the viewport area between header and footer, mirroring root

@@ -16,6 +16,7 @@ they coordinate. It's the only file every session writes to. Binding together wi
 | LP      | `.agent/docs/specs/2026-11-11-live-preview-cross-page/` | LP-*                  |
 | FT      | `.agent/docs/specs/2026-11-22-field-type-coverage/`     | FT-*                  |
 | SK      | `.agent/docs/specs/2026-11-22-project-init-agent-skill/` | SK-*                  |
+| LEGAL   | `.agent/docs/specs/2026-11-29-legal-pages-founding-services/` | LEGAL-*       |
 
 ## Rules
 
@@ -64,7 +65,7 @@ they coordinate. It's the only file every session writes to. Binding together wi
 | `.github/workflows/*`                                                          | free |
 | `apps/www/src/app/layout.tsx`                                                  | free |
 | `apps/www/next.config.ts`                                                      | free |
-| `apps/www/e2e/routes.ts`                                                       | free |
+| `apps/www/e2e/routes.data.js` (re-exported by `routes.ts`)                     | free |
 | `apps/docs/astro.config.mjs`                                                   | free |
 | `apps/www/vitest.config.ts`                                                    | free |
 | `.agent/docs/product/v0.1.0-launch-plan.md` + `backlog.md` | free |
@@ -314,6 +315,24 @@ in throwaway scaffolds under `~/tmp/vex-pm/` on ports 3400–3499 with new Conve
 | PM-7 | CI matrix job + `verify-scaffold.mjs --pm`                   | PM-1; workflows lock   | done        | `scaffold-package-managers.yml` (npm, pnpm, yarn 4, bun; Deno + yarn 1 `continue-on-error`) called by `release.yml` before `release`; `--pm` green locally for npm/pnpm/yarn@4.19.0/bun/deno; actionlint clean |
 | PM-8 | Changesets (patch), backlog, cleanup, bookkeeping            | PM-1…7                 | done        | 2 patch changesets; backlog +5; `~/tmp/vex-pm*` deleted. Needs a new alpha (§ Human queue PM) |
 
+### LEGAL — legal pages, /founding, /services
+
+Agent-implemented (developer, 2026-11-29). Spec `2026-11-29-legal-pages-founding-services/`.
+Prices and terms wording live only in `apps/www/convex/seed.ts` (read from the git-ignored business
+plan); never in this board.
+
+| Row     | Step                                                     | Waits for                                  | Status      | Notes |
+| ------- | -------------------------------------------------------- | ------------------------------------------ | ----------- | ----- |
+| LEGAL-0 | Interview + spec                                         | —                                          | done        | |
+| LEGAL-1 | Board rows + locks                                       | LEGAL-0                                    | done        | |
+| LEGAL-2 | `richTextNodes` + `RichTextContent`                      | LEGAL-1                                    | done        | delegated same-origin link clicks → `router.push` |
+| LEGAL-3 | FAQ `answer` → richtext (www) + dev `pages` wipe/reinit  | LEGAL-2; `seed.ts` lock                    | done        | dev `pages` emptied via `convex import --replace`, pushed with `vex dev --once` (the running watcher had stopped regenerating after the failed push), reinit OK |
+| LEGAL-4 | `policies` collection, queries, routes, `@policy` modal | LEGAL-2; `layout.tsx` + `routes.data.js` locks | done    | `searchIndex` added on title/slug (`searchFields` requires it); `next typegen` refreshed `.next` route types |
+| LEGAL-5 | Seed: policies, /founding, /services, cost FAQ, footer   | LEGAL-3, LEGAL-4; `seed.ts` lock           | done        | dev reinit created `policy:{terms,refunds,privacy}`, `page:{founding,services}`; seed.test 5/5; www tests 44 files / 237 green |
+| LEGAL-6 | Template port: richtext FAQ (`marketing-site`)           | LEGAL-3                                    | done        | `richTextNodes.ts`, `RichTextContent.tsx`, FAQ config and renderer, and seed answers ported; schema and types regenerated from a raw base+overlay merge in tmp; scaffold-smoke `--bare` and full both pass; wp2 table +2 rows. Stale-copy pass (developer, 2026-11-29): template FAQ now mirrors www's home FAQ; the home roadmap preview and roadmap page show real shipped status |
+| LEGAL-7 | README, final sprint, cross-spec decisions, public-copy  | LEGAL-5                                    | done        | public-copy § Privacy contact/Release emails entry reworded + § Accessibility contact added. Stale-copy pass across www, apps/test, the template and the docs: "Vex CMS"/"Vex" → VexCMS (incl. page titles); false "generates queries" claims removed; field count 16/12 → 20, matching the docs and core's 20 non-layout builders; apps/test privacy/accessibility contacts quote public-copy. www and apps/test dev deployments reseeded |
+| LEGAL-8 | Live verification on :3030                               | LEGAL-5                                    | done        | 5 routes 200 with text in SSR HTML; footer → modal (URL changes), Esc → back, reload → full page; `/terms` link inside `/founding` opens the modal; axe 0 violations ×10 (5 routes × light/dark). Found and fixed a `RichText` hydration mismatch: Plate made up random node ids outside `NODE_ENV=test`; now `nodeId: false`, with a regression test proven to fail without the fix and a patch changeset |
+
 ## Human queue
 
 Append-only. Format: `- [ ] <session>-<step>: <what to do> → unblocks <rows>`.
@@ -372,6 +391,7 @@ Append-only. Format: `- [ ] <session>-<step>: <what to do> → unblocks <rows>`.
 
 - [ ] PM-3 (2026-11-27): delete the 12 Convex projects from the package-manager matrix (team `isaiah-anyimi-83b5b`): `vex-pm-{npm,pnpm,yarn1,yarn4,bun,deno}-{base,marketing}`. Local scaffolds are already deleted → closes PM-3
 - [ ] PM (2026-11-27): review + commit the package-manager work, push `dev`, then run the new workflow once before merging to `master` (`gh workflow run scaffold-package-managers.yml --ref dev`; it isn't on GitHub until pushed, so the agent couldn't dispatch it) — `release.yml` now waits on it, so its first run shouldn't be the release. Then publish the next alpha: alpha.41's create-vexcms only installs cleanly with pnpm 10 and bun (`2026-11-27-package-manager-support/matrix.md`). `copy-flip.patch` no longer applies to README.md, the quickstart and the package READMEs (now per-manager blocks) → LK-11's rebuild picks it up
+- [x] LEGAL-8 (2026-11-29): start `next dev` for www on :3030, then the agent runs Step 8 → done. Still yours: read the seeded copy on `/terms`, `/refunds`, `/privacy`, `/founding` and `/services` before Paddle sees it; make sure support@, agency@ and business@ deliver before prod (§ 5)
 
 ## Log
 
@@ -461,3 +481,5 @@ deviation.
 - 2026-11-28T08:25Z PM: the version-packages merge's matrix (run 46124542279) failed only on deno: `verify-scaffold.mjs --pm deno` installed `@vexcms/*` from npm, and the scaffold pinned `~0.1.0-alpha.42` before the Release job had published it (it can't wait: `release` needs the matrix). Deno links a `file:` spec to the `.tgz` without unpacking, so the Deno path now unpacks every tarball into `deno.json#links`. Verified in a clean copy bumped to an unpublished `0.1.0-alpha.999`: both templates green (install, typecheck, lint, build, start). `matrix.md`'s "deno uses the published release" note is now historical.
 - 2026-11-28T08:45Z PM: the same release run's `Release` job failed in `Test Packages` (before publish; npm `alpha` still 0.1.0-alpha.41): `@vexcms/react` `variant/Field.test.tsx` › "switching the picker resets the value…" looked the `SMS` option up synchronously right after opening the Base UI Select, whose popup renders asynchronously. Reproduced locally (40 repeats fail with the CI error, even unloaded); `findByRole` → 40/40 green with and without CPU load. The other 11 `getByRole("option")` sites already wait for the popup. `bytes` W9 (failed once in a local full-suite run) holds 40/40 under load; left unchanged.
 - 2026-11-28 Main: phase order corrected (developer). Deploy is now phase E and NOTIFY phase F: NOTIFY runs after everything is in production and is tested from the production deployments (www + its Convex prod, docs, the TEL receiver, PAY on the Paddle sandbox), before the REVIEW spec (G). UptimeRobot alerts go to the mobile app at deploy; Discord is added in NOTIFY. Final sprint §§ 7–8 and launch-plan item 25 updated.
+- 2026-11-29 LEGAL: LEGAL-0…5 and LEGAL-7 done; LEGAL-6 (template port) in progress; LEGAL-8 `human` because :3030 is down. Dev `pages` table was emptied and reseeded, since the FAQ `answer` field moved from string to richtext. Prod needs the same wipe before its deploy (final sprint § 7, cross-spec L4).
+- 2026-11-30 Main: PAY re-ordered (developer). The full Paddle integration runs now on the sandbox, in Paddle's setup order (catalog → /founding checkout → webhook fulfillment → sandbox tests → go-live audit), using Paddle's builder skills; the agent builds the sandbox catalog. The live verification is the developer's, submitted last, once the LLC rename is confirmed and the legal pages are on production. Final sprint § 5 Business and § 6 rewritten.
