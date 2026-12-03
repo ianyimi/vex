@@ -2,6 +2,7 @@ import { authSchema } from "@convex/auth/schema";
 import { betterAuthCollections } from "@vexcms/better-auth/client";
 import { defineConfig } from "@vexcms/core";
 import { uploadFile } from "@vexcms/file-storage-convex/client";
+import { foundingListings, foundingMembers, paddleEvents } from "@vexcms/paddle/collections";
 import { plateEditor } from "@vexcms/richtext-plate";
 
 import { access } from "~/auth/access";
@@ -112,6 +113,9 @@ const vexConfig = defineConfig({
     telemetryProjects,
     telemetryDeployments,
     telemetryDeploymentDays,
+    foundingMembers,
+    foundingListings,
+    paddleEvents,
   ],
   mediaCollections: [images],
   globals: [siteSettings],

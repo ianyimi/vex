@@ -231,6 +231,34 @@ duplicate index names.
   `v.float64()` versus `v.number()` and `v.nullable(x)` versus `v.union(x, v.null())` are treated
   as equal. Other spellings of the same validator show up as different.
 
+
+## Hiding a non-CMS table from the admin
+
+Not every table adopted this way is CMS content. A queue, cache, or other internal table can
+still go through VexCMS for its schema, types, and [server API](/guides/local-api/), while
+staying out of the admin panel entirely — set `admin.hidden: true`:
+
+```ts title="src/vexcms/collections/jobQueue.ts"
+import { defineCollection, text } from "@vexcms/core"
+
+export const jobQueue = defineCollection({
+  slug: "jobQueue",
+  admin: { hidden: true },
+  fields: {
+    status: text({ required: true, index: "by_status" }),
+  },
+})
+```
+
+A hidden collection never appears in the sidebar, the dashboard or `/admin/collections` card
+grids, or any saved view — and `/admin/collections/jobQueue` renders not-found, the same as a
+slug that doesn't exist. It otherwise behaves exactly like any other collection: its schema,
+generated types, hooks, and `@vexcms/core/server` API all work normally, and its access rules
+(if any) are untouched — `hidden` only affects the admin UI, never who can read or write through
+`find`/`get`/`create`/`update`/`delete`. A `relationship()` field that explicitly targets a
+hidden collection still resolves and renders its picker normally; only the hidden collection's
+own top-level admin surfaces disappear.
+
 ## Not covered yet
 
 VexCMS can't yet generate a collection from an existing `defineTable`, or point a collection at a

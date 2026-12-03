@@ -459,6 +459,23 @@ describe("defineCollection — admin.view field-slug typing", () => {
     expect(explicit.admin.view.state.pageSizeOptions).toEqual([10, 50]);
   });
 
+  it("defaults admin.hidden to false", () => {
+    const posts = defineCollection({
+      slug: "posts",
+      fields: { title: text({ required: true }) },
+    });
+    expect(posts.admin.hidden).toBe(false);
+  });
+
+  it("keeps an explicit admin.hidden: true", () => {
+    const queue = defineCollection({
+      slug: "jobQueue",
+      fields: { title: text({ required: true }) },
+      admin: { hidden: true },
+    });
+    expect(queue.admin.hidden).toBe(true);
+  });
+
   it("defaults admin.view.state.searchField to admin.view.state.searchFields[0] when unset", () => {
     const posts = defineCollection({
       slug: "posts",

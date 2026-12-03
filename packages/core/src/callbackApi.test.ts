@@ -112,4 +112,36 @@ describe("createVexCallbackApi", () => {
     expect(page).toMatchObject({ isDone: false });
     expect((page as unknown as { page: unknown[] }).page).toHaveLength(1);
   });
+
+  test("find() returns a single document or null when unique is true", async () => {
+    const t = convexTest(schema, modules);
+    const { found, missing } = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      await ctx.db.insert("posts", { title: "Only", slug: "only" });
+      const vex = createVexCallbackApi({ ctx: ctx as never, config: makeConfig() });
+      return {
+        found: await vex.find({ collection: "posts", unique: true } as never),
+        missing: await vex.find({
+          collection: "posts",
+          unique: true,
+          where: { field: "title", op: "eq", value: "Nope" },
+        } as never),
+      };
+    });
+    expect(found).toMatchObject({ title: "Only" });
+    expect(missing).toBeNull();
+  });
+
+  test("normalizeId validates an id against its own collection's table", async () => {
+    const t = convexTest(schema, modules);
+    const result = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      const postId = await ctx.db.insert("posts", { title: "Post", slug: "post" });
+      const vex = createVexCallbackApi({ ctx: ctx as never, config: makeConfig() });
+      return {
+        valid: vex.normalizeId({ collection: "posts", id: postId }),
+        invalid: vex.normalizeId({ collection: "posts", id: "not-an-id" }),
+      };
+    });
+    expect(result.valid).not.toBeNull();
+    expect(result.invalid).toBeNull();
+  });
 });

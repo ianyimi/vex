@@ -28,6 +28,19 @@ const notFoundMock = vi.mocked(notFound);
 const getTokenMock = vi.mocked(getToken);
 const fetchQueryMock = vi.mocked(fetchQuery);
 
+/** A typed fake of `draftMode()`'s resolved value — `DraftMode`'s own class type isn't
+ * exported from `next/headers`, so this mirrors its public shape directly; `enable`/
+ * `disable` are unused by `PostPage`, no-ops here. */
+interface FakeDraftMode {
+  isEnabled: boolean;
+  enable: () => void;
+  disable: () => void;
+}
+
+function fakeDraftMode(isEnabled: boolean): FakeDraftMode {
+  return { isEnabled, enable: vi.fn(), disable: vi.fn() };
+}
+
 /** Finds the `<PostContent>` element's own props inside a `PostPage` return value — either
  * the element directly (published branch) or the second child of the `<>meta, content</>`
  * fragment the Draft Mode branch returns. Casts assigned to named consts, never combined
@@ -53,7 +66,7 @@ beforeEach(() => {
 
 describe("PostPage (apps/test posts/[slug] page)", () => {
   it("404s a missing post outside Draft Mode, never calling fetchQuery", async () => {
-    draftModeMock.mockResolvedValue({ isEnabled: false } as never);
+    draftModeMock.mockResolvedValue(fakeDraftMode(false));
     vexQuery.mockResolvedValue([]);
 
     await expect(PostPage({ params: Promise.resolve({ slug: "never-published" }) })).rejects.toThrow(
@@ -64,7 +77,7 @@ describe("PostPage (apps/test posts/[slug] page)", () => {
   });
 
   it("renders the published post outside Draft Mode without calling fetchQuery", async () => {
-    draftModeMock.mockResolvedValue({ isEnabled: false } as never);
+    draftModeMock.mockResolvedValue(fakeDraftMode(false));
     vexQuery.mockResolvedValue([{ _id: "p1", slug: "hello-world", title: "Hello" }]);
 
     const element = await PostPage({ params: Promise.resolve({ slug: "hello-world" }) });
@@ -74,7 +87,7 @@ describe("PostPage (apps/test posts/[slug] page)", () => {
   });
 
   it("fetches the draft via getBySlugPreview with the editor's token in Draft Mode, skipping the published query and the 404 entirely", async () => {
-    draftModeMock.mockResolvedValue({ isEnabled: true } as never);
+    draftModeMock.mockResolvedValue(fakeDraftMode(true));
     getTokenMock.mockResolvedValue("editor-token");
     fetchQueryMock.mockResolvedValue([{ _id: "p1", slug: "never-published", title: "Draft" }]);
 
@@ -94,7 +107,7 @@ describe("PostPage (apps/test posts/[slug] page)", () => {
   });
 
   it("emits the `vex-session` meta hint in Draft Mode so convex.tsx's hasSessionHint() sees it before hydration", async () => {
-    draftModeMock.mockResolvedValue({ isEnabled: true } as never);
+    draftModeMock.mockResolvedValue(fakeDraftMode(true));
     getTokenMock.mockResolvedValue("editor-token");
     fetchQueryMock.mockResolvedValue([]);
 

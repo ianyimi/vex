@@ -174,6 +174,35 @@ export type CtaBlock = {
   actions?: { id?: string; label: string; href: string }[]
 }
 
+export type FoundingCheckoutBlock = {
+  blockType: "founding_checkout"
+  blockName?: string
+  id: string
+  heading: string
+  subheading?: string
+  items: { id?: string; question: string; answer: RichTextDocument }[]
+  buttonLabel: string
+  note?: string
+  soldOutLabel: string
+  unavailableLabel: string
+  errorLabel: string
+  successHeading: string
+  successBody: string
+  optInHeading: string
+  optInBody: string
+  githubUsernameLabel: string
+  githubUsernameHint?: string
+  githubUsernameError: string
+  displayNameLabel: string
+  consentLabel: string
+  optInButtonLabel: string
+  pendingLabel: string
+  listedBody: string
+  savedBody: string
+  githubSavedLabel: string
+  overCapBody: string
+}
+
 export type PageBlock =
   | HeroBlock
   | StatsBlock
@@ -184,6 +213,7 @@ export type PageBlock =
   | RoadmapBlock
   | FaqBlock
   | CtaBlock
+  | FoundingCheckoutBlock
 
 export interface PagesDocument extends VexDocumentShape {
   _id: Id<"pages">
@@ -669,6 +699,31 @@ export interface TelemetryDeploymentDay extends VexDocumentShape {
   latestConfig?: unknown
 }
 
+type FoundingMemberStatusOption = "active" | "overCap" | "refunded" | "disputed"
+export interface FoundingMember extends VexDocumentShape {
+  _id: Id<"foundingMembers">
+  transactionId: string
+  customerId?: string
+  email?: string
+  githubUsername?: string
+  status: FoundingMemberStatusOption
+  purchasedAt?: number
+  lastEventAt: number
+}
+
+export interface FoundingListing extends VexDocumentShape {
+  _id: Id<"foundingListings">
+  transactionId: string
+  displayName: string
+}
+
+export interface PaddleEvent extends VexDocumentShape {
+  _id: Id<"paddleEvents">
+  eventId: string
+  eventType: string
+  occurredAt: number
+}
+
 export interface SessionDocument extends VexDocumentShape {
   _id: Id<"session">
   expiresAt: number
@@ -810,6 +865,9 @@ export type CollectionSlug =
   | "telemetryProjects"
   | "telemetryDeployments"
   | "telemetryDeploymentDays"
+  | "foundingMembers"
+  | "foundingListings"
+  | "paddleEvents"
   | "session"
   | "account"
   | "verification"
@@ -838,6 +896,9 @@ export type DocumentBySlug = {
   telemetryProjects: TelemetryProject
   telemetryDeployments: TelemetryDeployment
   telemetryDeploymentDays: TelemetryDeploymentDay
+  foundingMembers: FoundingMember
+  foundingListings: FoundingListing
+  paddleEvents: PaddleEvent
   session: SessionDocument
   account: AccountDocument
   verification: VerificationDocument
@@ -867,6 +928,9 @@ declare module "@vexcms/core" {
       | "telemetryProjects"
       | "telemetryDeployments"
       | "telemetryDeploymentDays"
+      | "foundingMembers"
+      | "foundingListings"
+      | "paddleEvents"
       | "session"
       | "account"
       | "verification"
@@ -891,6 +955,9 @@ declare module "@vexcms/core" {
       telemetryProjects: TelemetryProject
       telemetryDeployments: TelemetryDeployment
       telemetryDeploymentDays: TelemetryDeploymentDay
+      foundingMembers: FoundingMember
+      foundingListings: FoundingListing
+      paddleEvents: PaddleEvent
       session: SessionDocument
       account: AccountDocument
       verification: VerificationDocument
@@ -1045,6 +1112,19 @@ declare module "@vexcms/core" {
         json: "editorIds" | "vexVersions" | "latestConfig"
         select: "hostKinds"
       }
+      foundingMembers: {
+        text: "transactionId" | "customerId" | "githubUsername"
+        email: "email"
+        select: "status"
+        date: "purchasedAt" | "lastEventAt"
+      }
+      foundingListings: {
+        text: "transactionId" | "displayName"
+      }
+      paddleEvents: {
+        text: "eventId" | "eventType"
+        date: "occurredAt"
+      }
       session: {
         date: "expiresAt" | "createdAt" | "updatedAt"
         text: "token" | "ipAddress" | "userAgent" | "impersonatedBy"
@@ -1131,6 +1211,9 @@ declare module "@vexcms/core" {
       telemetryProjects: {}
       telemetryDeployments: {}
       telemetryDeploymentDays: {}
+      foundingMembers: {}
+      foundingListings: {}
+      paddleEvents: {}
       session: { userId: { kind: "relationship"; target: "user"; scalar: true } }
       account: { userId: { kind: "relationship"; target: "user"; scalar: true } }
       verification: {}
@@ -1198,6 +1281,17 @@ declare module "@vexcms/core" {
         by_deploymentId: readonly ["deploymentId"]
         by_day: readonly ["day"]
       }
+      foundingMembers: {
+        by_transactionId: readonly ["transactionId"]
+        by_customerId: readonly ["customerId"]
+        by_email: readonly ["email"]
+        by_githubUsername: readonly ["githubUsername"]
+        by_status: readonly ["status"]
+        by_purchasedAt: readonly ["purchasedAt"]
+        by_lastEventAt: readonly ["lastEventAt"]
+      }
+      foundingListings: { by_transactionId: readonly ["transactionId"] }
+      paddleEvents: { by_eventId: readonly ["eventId"]; by_occurredAt: readonly ["occurredAt"] }
       session: {
         by_expiresAt: readonly ["expiresAt"]
         by_userId_expiresAt: readonly ["userId", "expiresAt"]

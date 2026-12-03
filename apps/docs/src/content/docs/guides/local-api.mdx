@@ -12,9 +12,9 @@ auth resolver.
 ## How it works
 
 - `vexServerApi()` binds your resolved `VexConfig` and an auth resolver once, returning a
-  project-wide `{ get, find, search, create, update, remove, globals }` surface. Every bound
-  function still takes `ctx` (a Convex query or mutation context) — it just no longer needs
-  `config`/`auth` passed per call.
+  project-wide `{ get, find, findIterator, search, create, update, replace, remove,
+  normalizeId, globals, system }` surface. Every bound function still takes `ctx` (a Convex
+  query or mutation context) — it just no longer needs `config`/`auth` passed per call.
 - When `config.access` is set, every call runs through `hasPermission` before it reads or
   writes anything — RBAC is enforced **inside** the Local API, not layered on top by your
   handler.
@@ -40,7 +40,7 @@ const getAuth = createGetAuth({
   sessionCollectionSlug: "session",
 });
 
-export const { get, find, search, create, update, remove, globals } =
+export const { get, find, findIterator, search, create, update, replace, remove, normalizeId, globals, system } =
   vexServerApi<DataModel>({ config, getAuth });
 ```
 
@@ -111,6 +111,86 @@ import { find } from "@vexcms/react/client";
 useQuery(find({ collection: "posts", where: (q) => q.eq("featured", true) }));
 ```
 
+### Expecting exactly one document: `unique`
+
+```ts
+export const bySlug = query({
+  args: { slug: v.string() },
+  handler: (ctx, args) =>
+    find({
+      ctx,
+      collection: "posts",
+      withIndex: { name: "by_slug", range: (q) => q.eq("slug", args.slug) },
+      unique: true,
+    }),
+});
+```
+
+`unique: true` is Convex's own `.unique()` semantics: `find` resolves to the single
+matching document, or `null`, instead of an array. It throws naming the collection when a
+second row matches the compiled query — the same `withIndex`/`where` narrowing a plain
+`find` applies, before readable filtering — so a slug (or any other field you expect to be
+distinct) that somehow collides fails loudly instead of silently returning whichever row
+happened to come first. Mutually exclusive with `limit` and `paginationOpts`.
+
+### Raw predicates: `filter`
+
+```ts
+find({
+  ctx,
+  collection: "posts",
+  filter: (q) => q.gt(q.field("score"), q.field("threshold")),
+})
+```
+
+`filter` is a server-only escape hatch for a predicate `where` cannot express — comparing
+two fields against each other, arithmetic — typed exactly as Convex's own `FilterBuilder`
+over the collection's document. It AND-s with `where` and every access constraint, never
+replaces them, and is never exposed on the network (`api.vex.find`/`api.vex.search`).
+
+### Pagination: every Convex option, and no short pages from access alone
+
+`paginationOpts` accepts every field Convex's own `PaginationOptions` does —
+`endCursor`, `maximumRowsRead`, `maximumBytesRead` — alongside `totalDocs`, and the
+returned page carries Convex's own `splitCursor`/`pageStatus` whenever Convex itself
+returns them, on top of `totalDocs`/`totalDocsCapped`/`viewerId`.
+
+Both `limit` and `paginationOpts` keep reading further raw rows, internally, whenever an
+access rule denies rows inside the window they already fetched — a `limit: 20` call
+still returns 20 readable documents even if a role's rule happens to deny the first few
+matching rows, and a paginated page keeps pulling the next raw round until it's full or
+the query is exhausted, so no readable document is ever skipped or returned twice across
+pages. Neither ever `.collect()`s the whole table to do this — only enough extra rounds
+to fill the request, up to an internal cap of 10,000 raw rows per call (well under
+Convex's own 32,000-documents-scanned transaction limit). A deny-all (or
+mostly-denying) access rule on a table larger than that returns a short or empty page
+once the cap is hit, instead of throwing or exhausting the transaction's scan budget —
+pagination still resumes correctly from the last raw round actually read.
+
+## Streaming many documents: `findIterator`
+
+```ts
+// convex/export.ts — process every post without loading them all into memory at once
+import { internalAction } from "./_generated/server";
+import { findIterator } from "./vexApi";
+
+export const exportAllPosts = internalAction({
+  handler: async (ctx) => {
+    for await (const post of findIterator({ ctx, collection: "posts" })) {
+      await writeToExport(post);
+    }
+  },
+});
+```
+
+`findIterator` is `find`'s async-iterable form — same args, minus `limit`, `paginationOpts`,
+`unique`, and `sort` (all four are meaningless for an unbounded, one-row-at-a-time read; pass
+`withIndex` for an ordered stream). It wraps `for await` directly over the compiled Convex
+query and yields one document at a time — after the same readable filtering, draft-merge,
+and populate/depth `find` applies in bulk — without ever collecting the full matching set
+into memory. Breaking out of the loop early (or returning/throwing from inside it) stops
+reading immediately; nothing past the break is fetched.
+
 ## Reading one document: `get`
 
 ```ts
@@ -157,6 +237,29 @@ its draft (with the draft's own `_id`) whenever a draft exists and the caller ma
 drafts, the same way `find({ drafts: true })` lists the draft in the published row's place.
 A caller without `readDrafts` gets the published row.
 
+## Validating an untrusted id: `normalizeId`
+
+```ts
+import { query } from "./_generated/server";
+import { v } from "convex/values";
+import { get, normalizeId } from "./vexApi";
+
+export const postById = query({
+  args: { id: v.string() },
+  handler: (ctx, args) => {
+    const id = normalizeId({ ctx, collection: "posts", id: args.id });
+    if (!id) return null;
+    return get({ ctx, id, collection: "posts" });
+  },
+});
+```
+
+Use `normalizeId` to turn an untrusted string argument (one that isn't already typed as
+`v.id("posts")` at the Convex args boundary) into a branded `Id<"posts">` before passing it
+to `get`/`update`/`remove`. It returns `null` when the string isn't a valid id for that
+collection's table — including a well-formed id from a different table — without a
+document fetch.
+
 ## Full-text search: `search`
 
 ```ts
@@ -178,8 +281,40 @@ export const searchPosts = query({
 });
 ```
 
-`searchIndexName` and `searchField` must match a `.searchIndex()` declared in the generated
-Convex schema. Pass `query: ""` to fall back to a plain `.take()` listing.
+`searchIndexName` must match a `.searchIndex()` declared in the generated Convex schema.
+Pass `query: ""` to fall back to a plain `.take()` listing. `searchField` is optional — it
+defaults to the field declaring `searchIndexName` as its own `searchIndex` (or the
+collection's auto-generated `useAsTitle` index) — so the common case only needs
+`searchIndexName`.
+
+```ts
+search({ ctx, collection: "posts", query: args.query, searchIndexName: "search_title" })
+```
+
+`search` also accepts `unique: true`, `filter`, and the same pagination guarantees as
+`find` — see [`unique`](#expecting-exactly-one-document-unique),
+[`filter`](#raw-predicates-filter), and
+[pagination](#pagination-every-convex-option-and-no-short-pages-from-access-alone) above.
+
+### Filtering inside the index: declared `filterFields`
+
+```ts
+// title: text({ searchIndex: { name: "search_title", filterFields: ["featured"] } })
+search({
+  ctx,
+  collection: "posts",
+  query: args.query,
+  searchIndexName: "search_title",
+  where: (q) => q.eq("featured", true),
+})
+```
+
+When `where` is a top-level, AND-combined equality on a field the search index declares in
+its own `filterFields` (`text()`'s `searchIndex: { name, filterFields }` option — see the
+[Fields guide](/fields/text/)), `search` compiles it INTO the search filter
+(`q.search(field, text).eq(filterField, value)`) instead of a post-`.filter()` — everything
+else in `where` (an `or`, a `not`, a nested `and`, a non-`eq` comparison, or an equality on
+a field the index doesn't declare) stays a post-filter as before.
 
 ## Writing: `create`, `update`, `remove`
 
@@ -217,19 +352,74 @@ validate the shape against your Convex schema at build time, not at the network 
 the document is left alone. `remove` accepts one or many ids in the same call — pass a
 single-element array for one document, or a longer array for a bulk delete.
 
+`create` resolves to the new document's id, typed as `Id<TCollectionSlug>` — no cast needed
+to use it as an id for that same collection. `create`/`update`/`get`/`find`/`remove` all
+resolve a collection from either your project's `collections` or its `mediaCollections`, so
+a media collection (e.g. `images`) can be addressed the same way as any other.
+
 `update` resolves to `{ id, base }`, and so do `globals.upsert`, `saveDraft` and `publish`.
 Each also takes an optional `base`, which rejects the write when another write has
 changed one of your fields since you read it. See
 [Concurrent edits](/guides/versioning-and-drafts/#concurrent-edits).
 
-A top-level `null` in `data` is an explicit unset signal, not a stored value, for a plain
-(non-nullable) field: sending `null` for an optional field removes its key entirely, the same
-as never setting it; for a required, non-nullable field it fails validation and names the
-field. A field with `nullable: true` is the exception — `null` is a real stored value for it,
-so sending `null` there writes `null`, not an unset. This only applies to the top level of
-`data`; a `null` nested inside a container's own value (an array item, a group's field, a
-keyValue row) is just that container's own stored value. See [Nullable
-values](/fields/text/#nullable-values).
+A top-level key set to `undefined` in `data` ALWAYS unsets the field — the same convention
+Convex's own `ctx.db.patch` uses — regardless of `nullable`/`required`; a required field left
+undefined still fails validation and names the field. A top-level `null` is translated
+instead, since JSON (the network boundary) has no `undefined`: `null` for a plain
+(non-nullable) field removes its key entirely, the same as never setting it, while `null` on
+a `nullable: true` field is a real stored value, so sending `null` there writes `null`, not
+an unset. Either rule only applies to the top level of `data`; a `null`/`undefined` nested
+inside a container's own value (an array item, a group's field, a keyValue row) is just that
+container's own stored value. See [Nullable values](/fields/text/#nullable-values).
+
+### Replacing a document in full: `replace`
+
+```ts
+export const restorePost = mutation({
+  args: { id: v.id("posts"), data: v.any() },
+  handler: (ctx, args) => replace({ ctx, collection: "posts", id: args.id, data: args.data }),
+});
+```
+
+`replace` runs through the same permission action, field validation, `beforeChange` hook,
+and `commitTs` stamping as `update` — the one difference is `data` itself. `update`'s `data`
+is a merge patch (an omitted key is left untouched); `replace`'s `data` is the document's
+next content IN FULL: a declared field the stored document carries but `data` omits is
+unset, the same way Convex's own `ctx.db.replace` drops any field you don't pass. On a
+versioned collection it follows `update`'s own draft rule — a draft row must go through
+`versions.saveDraft` — and a successful replace of a published row records a new published
+history version. There's no network (`api.vex.*`) twin: a whole-document overwrite from an
+untrusted client is unsafe to expose generically, since every field the client happens to
+omit silently unsets it.
+
+### Access overrides on `create`
+
+`access: { bypass: true }` bypasses every check `create` performs, including the extra
+permission check its draft-status path runs when the collection declares
+`versions.drafts: true` and the insert lands as a draft — a bypassed, unauthenticated
+`create({ ..., status: "draft" })` (e.g. from a seed script or a system mutation with no
+caller identity) succeeds exactly as a bypassed published create does.
+
+### Skipping `validate()` for seeding and fixtures
+
+`create` and `update` accept a server-only `skipValidation?: boolean` option that skips
+every field's `validate()` hook for that one write — schema/type shape validation
+(`required`, `min`, `max`, etc.) still runs. It exists for seeding or test-fixture code that
+needs to write a row a project's own `validate()` would otherwise reject — for example, a
+slug-uniqueness check that a fixture intentionally wants to violate (two rows sharing a slug,
+one published and one draft). **Never** set `skipValidation` on a path that forwards user
+input: it is not exposed on the network `collectionsApi` mutations, and should stay that way
+in any wrapper you write around `create`/`update`.
+
+```ts
+await create({
+  ctx,
+  collection: "posts",
+  access: { bypass: true },
+  data: { title: "Fixture", slug: "launch" },
+  skipValidation: true,
+});
+```
 
 ## Globals: `get`, `find`, `upsert`
 
@@ -274,6 +464,37 @@ Control guide.
 above — `null` on an optional, non-nullable field unsets it; `null` on a `nullable: true`
 field stores `null`; `null` on a required, non-nullable field fails validation.
 
+## System tables: `system.get`, `system.find`
+
+```ts
+import { query } from "./_generated/server";
+import { v } from "convex/values";
+import { system } from "./vexApi";
+
+export const fileMeta = query({
+  args: { id: v.id("_storage") },
+  handler: (ctx, args) => system.get({ ctx, table: "_storage", id: args.id }),
+});
+
+export const recentUploads = query({
+  handler: (ctx) => system.find({ ctx, table: "_storage", order: "desc", limit: 20 }),
+});
+```
+
+`system.get`/`system.find` are a thin, read-only wrapper around Convex's own
+`ctx.db.system` — `_storage` (file metadata: `sha256`, `size`, `contentType`) and
+`_scheduled_functions` (scheduled function state), typed straight from Convex's own
+`SystemDataModel`. `system.find` takes the same cheap query terminators every other Local
+API read does — `withIndex` (over the system indexes Convex itself declares on the table),
+`order`, `limit` (`limit: 0` means "return everything", same as collection `find`),
+`first`, `unique` — but no `where`, `populate`, or pagination.
+
+**There is no access layer for a system table** — there's no `VexConfig` resource to check
+a permission against, since `_storage`/`_scheduled_functions` aren't collections your
+project defines. `system.get`/`system.find` run unconditionally: gate who may reach them
+the same way you'd gate any other server-only helper (an admin-only query, an
+`internalQuery`, your own role check before calling it).
+
 ## Per-call access overrides: `access.action` / `access.bypass`
 
 Every Local API function accepts one grouped `access` option — server-side only, and never
@@ -310,20 +531,25 @@ function's default verb.
 
 ## Gotchas
 
-- **Bind once, per project — not per file.** Import `get`/`find`/`search`/`create`/
-  `update`/`remove`/`globals` from your own `convex/vexApi.ts`, never straight from
-  `@vexcms/core/server`, so `config`/`auth` are supplied in exactly one place. A raw call
-  takes `config` as a required argument, so omitting it is a type error — but `auth` stays
-  optional, and a raw call without it runs as `anonRole`, denying every rule that isn't
-  `"*": true` for that role.
+- **Bind once, per project — not per file.** Import `get`/`find`/`findIterator`/`search`/
+  `create`/`update`/`replace`/`remove`/`globals`/`system` from your own `convex/vexApi.ts`,
+  never straight from `@vexcms/core/server`, so `config`/`auth` are supplied in exactly one
+  place. A raw call takes `config` as a required argument, so omitting it is a type error —
+  but `auth` stays optional, and a raw call without it runs as `anonRole`, denying every
+  rule that isn't `"*": true` for that role.
 - **`access.action`/`access.bypass` are for server code you trust, not client input.**
   Accepting either from a Convex `args` validator lets a caller pick an action no role
   declared — see the [Access Control guide](/guides/access-control/) for why that's a deny
   bypass.
 - **`withIndex` beats `where`.** Both narrow the same query, but `where` still scans every
   document in whatever range (or full table) it's given; reach for a declared index first.
-- **`update`'s `data` is a merge patch, not a replacement.** Fields you don't include are
-  left untouched on the document — pass only what changed.
+- **`update`'s `data` is a merge patch, not a replacement — `replace`'s is the replacement.**
+  `update` leaves an omitted key untouched; `replace` unsets it, the same as Convex's own
+  `ctx.db.replace`. Use `replace` only when `data` really is the document's next content in
+  full.
+- **An explicit `undefined` unsets; an omitted key doesn't.** `update({ data: { field:
+  undefined } })` removes `field`'s stored value — build your patch object by omitting a key
+  you don't mean to touch, not by setting it to `undefined`.
 - **`remove`'s `ids` is always an array**, even for one document (`ids: [id]`) — there's no
   separate single-delete signature.
 - **Globals write through `upsert`, not `update`, and it merges.** `globals.upsert` creates
@@ -331,3 +557,13 @@ function's default verb.
   `create`/`update`, globals have one function that does both, since a global is always
   exactly one document. It authorizes the write as `create`/`update`, never `read` — see the
   [Globals guide](/guides/globals/#access-control).
+- **`system.get`/`system.find` have no access layer.** They read Convex's own system tables
+  directly — gate who may call them yourself; there's no `VexConfig` resource for a
+  `_storage`/`_scheduled_functions` permission check to run against.
+- **`limit`/`paginationOpts` never under-count because of access.** A deny rule
+  `resolveQueryConstraint` can't compile into the query (a bare predicate callback, a
+  multi-role union) only runs per-document, AFTER the raw rows are fetched — `find`/
+  `search` keep reading further rounds internally so `limit: N` still returns `N` readable
+  documents (or fewer only once the table is exhausted, or the internal 10,000-raw-row
+  cap is hit), and a paginated page keeps pulling more raw rows rather than handing back
+  a short page with gaps — short of that cap.

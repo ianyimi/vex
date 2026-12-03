@@ -5,8 +5,9 @@ import "../vex"
 
 import { api } from "../_generated/api"
 
-import { USER_ROLES } from "~/db/constants"
+import { TABLE_SLUG_TELEMETRY_CLI_EVENTS, TABLE_SLUG_TELEMETRY_DEPLOYMENTS, TABLE_SLUG_TELEMETRY_DEPLOYMENT_DAYS, TABLE_SLUG_TELEMETRY_PROJECTS, USER_ROLES } from "~/db/constants"
 import { createConvexTest, insertTestUser } from "~/testing/createConvexTest"
+import { create } from "~/vexcms/api"
 
 const TELEMETRY_COLLECTIONS = [
   "telemetryCliEvents",
@@ -19,47 +20,67 @@ async function insertTelemetryDoc(t: ReturnType<typeof createConvexTest>, collec
   return t.run(async (ctx): Promise<string> => {
     switch (collection) {
       case "telemetryCliEvents":
-        return ctx.db.insert("telemetryCliEvents", {
-          event: ["dev"],
-          schemaVersion: 2,
-          machineId: "machine-1",
-          isCi: false,
-          outcomeStatus: ["ok"],
-          framework: ["next"],
-          payload: {},
+        return create({
+          access: { bypass: true },
+          collection: TABLE_SLUG_TELEMETRY_CLI_EVENTS,
+          ctx,
+          data: {
+            event: ["dev"],
+            schemaVersion: 2,
+            machineId: "machine-1",
+            isCi: false,
+            outcomeStatus: ["ok"],
+            framework: ["next"],
+            payload: {},
+          },
         })
       case "telemetryProjects":
-        return ctx.db.insert("telemetryProjects", {
-          projectId: "project-1",
-          firstSeenAt: 1,
-          lastSeenAt: 1,
-          devEventCount: 1,
-          deployEventCount: 0,
-          createEventCount: 0,
-          failedEventCount: 0,
-          lastEvent: ["dev"],
-          lastOutcomeStatus: ["ok"],
-          framework: ["next"],
-          packageManager: ["pnpm"],
-          os: "darwin",
-          nodeMajor: 20,
+        return create({
+          access: { bypass: true },
+          collection: TABLE_SLUG_TELEMETRY_PROJECTS,
+          ctx,
+          data: {
+            projectId: "project-1",
+            firstSeenAt: 1,
+            lastSeenAt: 1,
+            devEventCount: 1,
+            deployEventCount: 0,
+            createEventCount: 0,
+            failedEventCount: 0,
+            lastEvent: ["dev"],
+            lastOutcomeStatus: ["ok"],
+            framework: ["next"],
+            packageManager: ["pnpm"],
+            os: "darwin",
+            nodeMajor: 20,
+          },
         })
       case "telemetryDeployments":
-        return ctx.db.insert("telemetryDeployments", {
-          deploymentId: "deployment-1",
-          firstSeenAt: 1,
-          lastSeenAt: 1,
+        return create({
+          access: { bypass: true },
+          collection: TABLE_SLUG_TELEMETRY_DEPLOYMENTS,
+          ctx,
+          data: {
+            deploymentId: "deployment-1",
+            firstSeenAt: 1,
+            lastSeenAt: 1,
+          },
         })
       case "telemetryDeploymentDays":
-        return ctx.db.insert("telemetryDeploymentDays", {
-          deploymentId: "deployment-1",
-          day: "2026-11-28",
-          nodeEnv: "production",
-          serverInitCount: 1,
-          adminInitCount: 0,
-          editorIds: [],
-          editorCount: 0,
-          hostKinds: ["custom"],
+        return create({
+          access: { bypass: true },
+          collection: TABLE_SLUG_TELEMETRY_DEPLOYMENT_DAYS,
+          ctx,
+          data: {
+            deploymentId: "deployment-1",
+            day: "2026-11-28",
+            nodeEnv: "production",
+            serverInitCount: 1,
+            adminInitCount: 0,
+            editorIds: [],
+            editorCount: 0,
+            hostKinds: ["custom"],
+          },
         })
     }
   })

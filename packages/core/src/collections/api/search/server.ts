@@ -1,5 +1,7 @@
 import type {
   DocumentByInfo,
+  ExpressionOrValue,
+  FilterBuilder,
   GenericDataModel,
   NamedTableInfo,
   QueryInitializer,
@@ -46,7 +48,9 @@ import { canonicalRowFilter, requiresPublishedOnly, VERSION_STATUSES } from "../
 import { resolveWhereFields } from "../../query/resolveWhereFields";
 import { mergeDraftCounterparts } from "../../query/mergeDraftCounterparts";
 import { resolveTotalDocsCap } from "../../query/resolveTotalDocsCap";
+import { takeReadable, paginateUntilFull } from "../../query/takeReadable";
 import { VexError } from "../../../errors";
+import { resolveSearchIndexConfig, splitSearchFilterFields, type SearchIndexEquality } from "../../query/resolveSearchIndex";
 
 /**
  * Server-side args for `search`.
@@ -79,8 +83,16 @@ export interface SearchServerArgs<
    * against the caller's field-read access, which throws a
    * `VexAccessError`: search hits on a field the caller cannot read
    * would leak its values just as much as a sortable column would.
+   *
+   * Optional: when omitted, defaults to the field declaring a `searchIndex`
+   * named `searchIndexName` ({@link resolveSearchIndexConfig}) — the
+   * collection's own schema already names it, so a caller passing both is
+   * repeating config the field declaration already carries. Throws a
+   * `VexError` (`code: "SEARCH_FIELD_NOT_DECLARED"`) when omitted and no
+   * field (or the collection's auto-generated title index) declares
+   * `searchIndexName`.
    */
-  searchField: string;
+  searchField?: string;
 
   /**
    * Always absent on `search` — typed `never` so a caller building args
@@ -105,6 +117,15 @@ export interface SearchServerArgs<
    * Uses Convex's native `.paginate(opts)` API under the hood.
    */
   paginationOpts?: PaginationOptions;
+
+  /**
+   * When `true`, expect at most one row at the compiled query — same
+   * point, same 2-row probe, same mutual exclusion with `limit`/
+   * `paginationOpts`, and same `NOT_UNIQUE`/`UNIQUE_WITH_LIMIT` error
+   * codes as `find`'s `unique`. @see {@link FindServerArgs.unique} in
+   * `find/server.ts` for the full semantics.
+   */
+  unique?: true;
   /**
    * Predicate over the collection's fields, applied to the search results.
    * Same builder as `find`'s `where`.
@@ -116,6 +137,15 @@ export interface SearchServerArgs<
    * ```
    */
   where?: VexWhere<TCollectionSlug>;
+
+  /**
+   * Server-only raw predicate, applied as an additional `.filter()` on
+   * the compiled query — AND-ed with `where` and every access constraint.
+   * Same contract as `FindServerArgs.filter` in `find/server.ts`: typed
+   * exactly as Convex's own `FilterBuilder` over this collection's
+   * document, never exposed on the network.
+   */
+  filter?: (q: FilterBuilder<NamedTableInfo<DataModel, TCollectionSlug>>) => ExpressionOrValue<boolean>;
   /** Same contract as `FindServerArgs.drafts` — see `find/server.ts`. */
   drafts?: boolean;
 }
@@ -128,6 +158,7 @@ export async function search<
   const D extends number = 0,
 >(
   args: SearchServerArgs<DataModel, TCollectionSlug, TPopulate, D> & {
+    unique?: never;
     paginationOpts?: never;
   },
   // Inlined rather than `SearchReturn<…>` so hover resolves to `Doc[]` — see the
@@ -142,9 +173,27 @@ export async function search<
   const D extends number = 0,
 >(
   args: SearchServerArgs<DataModel, TCollectionSlug, TPopulate, D> & {
+    unique?: never;
     paginationOpts: PaginationOptions;
   },
 ): Promise<PaginationResult<DocReturnItem<TCollectionSlug, TPopulate, D>>>;
+
+// Overload 3: unique: true → returns one document or null, same point
+// Convex's own `.unique()` inspects — see `SearchServerArgs.unique`.
+export async function search<
+  DataModel extends GenericDataModel,
+  TCollectionSlug extends CollectionSlug,
+  const TPopulate extends PopulateShape<TCollectionSlug> = Record<string, never>,
+  const D extends number = 0,
+>(
+  args: SearchServerArgs<DataModel, TCollectionSlug, TPopulate, D> & {
+    unique: true;
+    limit?: never;
+    paginationOpts?: never;
+  },
+  // Inlined rather than `GetReturn<…>` so hover resolves to `Doc | null` —
+  // see the display/assignability note in `../types`.
+): Promise<DocReturnItem<TCollectionSlug, TPopulate, D> | null>;
 
 /**
  * Search documents in a collection with optional pagination and total count.
@@ -154,6 +203,13 @@ export async function search<
  * `take(countLimit + 1)` cap and `totalDocs`/`totalDocsCapped` contract as
  * `find`; see its own JSDoc for the full explanation.
  *
+ * `searchField` must be declared in `admin.view.state.searchFields` (always
+ * a resolved array, `[]` when the collection declares none — not
+ * `undefined`) or the call is rejected; an empty array disables search
+ * entirely. A denied-field permission on an otherwise-readable collection
+ * (`scope: "any"`) is a hard reject too — unlike a fully denied `read`
+ * action, which stays the established empty-result behavior enforced
+ * downstream by `resolveQueryConstraint`/`readableDocuments`.
  * @param args - Search arguments including query, filters, pagination, and count options
  * @returns Array of documents, or a `PaginationResult` (`{ page,
  *   continueCursor, isDone }`, plus `totalDocs`/`totalDocsCapped` when the
@@ -182,7 +238,10 @@ export async function search<
 >(
   args: SearchServerArgs<DataModel, TCollectionSlug, TPopulate, D>,
 ): Promise<
-  SearchReturn<TCollectionSlug, TPopulate, D> | SearchReturnPaginated<TCollectionSlug, TPopulate, D>
+  | SearchReturn<TCollectionSlug, TPopulate, D>
+  | SearchReturnPaginated<TCollectionSlug, TPopulate, D>
+  | DocReturnItem<TCollectionSlug, TPopulate, D>
+  | null
 > {
   const rawSort = (args as { sort?: unknown }).sort;
   if (rawSort !== undefined) {
@@ -190,6 +249,13 @@ export async function search<
       code: "SORT_WHILE_SEARCHING",
       collection: args.collection,
       message: `search: collection "${args.collection}" was called with "sort" while searching. Search results are relevance-ordered — clear "sort" to search, or clear the search query to sort.`,
+    });
+  }
+  if (args.unique && (args.limit !== undefined || args.paginationOpts !== undefined)) {
+    throw new VexError({
+      code: "UNIQUE_WITH_LIMIT",
+      collection: args.collection,
+      message: `search: collection "${args.collection}" was called with "unique: true" together with "limit"/"paginationOpts". They are mutually exclusive — "unique" fetches at most 2 rows on its own to decide.`,
     });
   }
   const collectionConfig = findCollectionConfig({ config: args.config, slug: args.collection });
@@ -200,28 +266,30 @@ export async function search<
     }),
     fields: collectionConfig?.fields ?? {},
   });
-  // `admin.view.state.searchFields` is ALWAYS an array on a REAL
-  // `defineCollection()`-resolved config (`[]` when the project declares
-  // none, not `undefined` the way the deleted `admin.table.searchField`
-  // was) — `?.` on `view`/`state` too since a hand-rolled test fixture
-  // (`as unknown as VexConfig`) may not resolve them at all, in which
-  // case the check is skipped entirely (permissive, matching every other
-  // `?.`-guarded test-fixture fallback in this file). A REAL, resolved
-  // empty array is different: `admin.view.searchFields: []` means "no
-  // search fields declared" — the search bar itself is hidden
-  // client-side, and the server rejects every `searchField` here too (an
-  // empty array never `.includes()` anything), not just the fields the
-  // UI happens to not render for.
+  const resolvedSearchIndex = resolveSearchIndexConfig({
+    config: args.config,
+    collection: args.collection,
+    searchIndexName: args.searchIndexName,
+  });
+  const searchField = args.searchField ?? resolvedSearchIndex?.searchField;
+  if (searchField === undefined) {
+    throw new VexError({
+      code: "SEARCH_FIELD_NOT_DECLARED",
+      collection: args.collection,
+      message: `search: collection "${args.collection}" was called with searchIndexName "${args.searchIndexName}" but no "searchField" was given, and no field declares a searchIndex named "${args.searchIndexName}" to default it from.`,
+    });
+  }
+  const filterFields = resolvedSearchIndex?.filterFields ?? [];
   const searchFieldAllowList = collectionConfig?.admin.view?.state?.searchFields;
-  if (searchFieldAllowList !== undefined && !searchFieldAllowList.includes(args.searchField)) {
+  if (searchFieldAllowList !== undefined && !searchFieldAllowList.includes(searchField)) {
     throw new VexError({
       code: "SEARCH_FIELD_NOT_ALLOWED",
       collection: args.collection,
-      searchField: args.searchField,
+      searchField,
       message:
         searchFieldAllowList.length === 0
           ? `search: collection "${args.collection}" declares no admin.view.state.searchFields — search is disabled for this collection.`
-          : `search: collection "${args.collection}" was called with searchField "${args.searchField}", which is not declared in admin.view.state.searchFields (${searchFieldAllowList.join(", ")}).`,
+          : `search: collection "${args.collection}" was called with searchField "${searchField}", which is not declared in admin.view.state.searchFields (${searchFieldAllowList.join(", ")}).`,
     });
   }
 
@@ -231,13 +299,6 @@ export async function search<
     defaultAction: args.drafts === true ? DRAFT_ACTIONS.readDrafts : CRUD_ACTIONS.read,
     resource: args.collection,
   });
-  // A caller who may read SOME documents of this collection but not THIS
-  // field gets a hard reject. A caller denied the whole `read` action (a
-  // flat `false`/predicate, `scope: "any"` false) is unaffected here —
-  // that denial is enforced as always, downstream, by
-  // `resolveQueryConstraint` / `readableDocuments`, which filter to an
-  // empty result rather than throw; throwing here too would turn every
-  // deny-all search into an error instead of the established empty read.
   if (
     access !== undefined &&
     hasPermission({
@@ -257,12 +318,12 @@ export async function search<
       action,
       scope: PERMISSION_SCOPES.any,
     });
-    if (!isFieldAllowed(searchFieldPermissions, args.searchField)) {
+    if (!isFieldAllowed(searchFieldPermissions, searchField)) {
       throw new VexAccessError({
         resource,
         action,
-        field: args.searchField,
-        message: `search: collection "${args.collection}" was called with searchField "${args.searchField}", which the caller cannot read.`,
+        field: searchField,
+        message: `search: collection "${args.collection}" was called with searchField "${searchField}", which the caller cannot read.`,
       });
     }
   }
@@ -295,11 +356,14 @@ export async function search<
     collection: args.collection,
     drafts: args.drafts,
   });
+  const { indexFilters, remainder } = args.query
+    ? splitSearchFilterFields({ where: where as VexWhereNode<string> | undefined, filterFields })
+    : { indexFilters: [] as SearchIndexEquality[], remainder: where as VexWhereNode<string> | undefined };
   const filter = andConvexQueryFilters({
     filters: [
       accessFilter,
       whereToConvexQueryFilter({
-        where: where as VexWhere<string> | undefined,
+        where: remainder as VexWhere<string> | undefined,
         fields: whereFieldNames({ config: args.config, collection: args.collection }),
       }),
       draftCanonicalFilter,
@@ -321,23 +385,38 @@ export async function search<
     auth: args.auth,
     resource,
   });
-  const searchQuery = buildQuery({
-    ...args,
-    filter,
-  });
+  const buildMainQuery = () =>
+    buildQuery({
+      ...args,
+      searchField,
+      filter,
+      indexFilters,
+      rawFilter: args.filter,
+    });
 
   const readable = (fetched: readonly DocumentByInfo<NamedTableInfo<DataModel, string>>[]) =>
     readableDocuments({ docs: fetched, access, auth: args.auth, resource, action, whereFields, fields: collectionConfig?.fields });
 
   let docs: DocumentByInfo<NamedTableInfo<DataModel, string>>[];
-  let convexPaginationResult: Awaited<ReturnType<typeof searchQuery.paginate>> | undefined;
-  if (args.paginationOpts) {
-    convexPaginationResult = await searchQuery.paginate(args.paginationOpts);
-    docs = readable(convexPaginationResult.page);
+  let convexPaginationResult: Awaited<ReturnType<ReturnType<typeof buildMainQuery>["paginate"]>> | undefined;
+  if (args.unique) {
+    const uniqueRows = await buildMainQuery().take(2);
+    if (uniqueRows.length > 1) {
+      throw new VexError({
+        code: "NOT_UNIQUE",
+        collection: args.collection,
+        message: `search: collection "${args.collection}" was called with "unique: true", but more than one document matched.`,
+      });
+    }
+    docs = readable(uniqueRows);
+  } else if (args.paginationOpts) {
+    const paginated = await paginateUntilFull({ buildQuery: buildMainQuery, paginationOpts: args.paginationOpts, readable });
+    convexPaginationResult = paginated.convexResult;
+    docs = paginated.page;
   } else if (args.limit !== undefined && args.limit > 0) {
-    docs = readable(await searchQuery.take(args.limit));
+    docs = await takeReadable({ query: buildMainQuery(), limit: args.limit, readable });
   } else {
-    docs = readable(await searchQuery.collect());
+    docs = readable(await buildMainQuery().collect());
   }
 
   // Draft-pair pagination fix: `docs` is already canonical-row-only (via
@@ -377,6 +456,10 @@ export async function search<
           args.auth,
         )) as unknown as DocReturnItem<TCollectionSlug, TPopulate, D>[]);
 
+  if (args.unique) {
+    return finalDocs[0] ?? null;
+  }
+
   if (args.paginationOpts) {
     // See `find/server.ts`'s identical `viewerId` doc comment.
     const viewerId = (args.auth?.user?._id as string | undefined) ?? null;
@@ -398,7 +481,7 @@ export async function search<
       // results, so a higher cap could never be exceeded and the "+" would
       // silently never show.
       const countLimit = Math.min(collectionConfig?.admin.view?.state?.countLimit ?? 10000, 1023);
-      const countQuery = buildQuery({ ...args, filter }); // Same search params
+      const countQuery = buildQuery({ ...args, searchField, filter, indexFilters, rawFilter: args.filter }); // Same search params
       const { totalDocs, totalDocsCapped } = await resolveTotalDocsCap({ countQuery, countLimit, readable });
       return {
         ...convexPaginationResult,
@@ -428,15 +511,26 @@ function buildQuery<
   const TPopulate extends PopulateShape<TCollectionSlug> = Record<string, never>,
   const D extends number = 0,
 >(
-  args: Omit<SearchServerArgs<DataModel, TCollectionSlug, TPopulate, D>, "where"> & {
+  args: Omit<SearchServerArgs<DataModel, TCollectionSlug, TPopulate, D>, "where" | "searchField"> & {
+    searchField: string;
     filter?: ConvexQueryFilterFn;
+    indexFilters?: SearchIndexEquality[];
+    rawFilter?: (q: FilterBuilder<NamedTableInfo<DataModel, TCollectionSlug>>) => ExpressionOrValue<boolean>;
   },
 ): QueryInitializer<NamedTableInfo<DataModel, TCollectionSlug>> {
   let q = args.ctx.db.query(args.collection);
   if (args.query) {
+    const withIndexFilters = (sq: { eq: (field: string, value: unknown) => unknown }) => {
+      let chain = sq;
+      for (const { field, value } of args.indexFilters ?? []) {
+        chain = chain.eq(field, value) as typeof chain;
+      }
+      return chain;
+    };
     // @ts-expect-error building query piece by piece from query args
-    q = q.withSearchIndex(args.searchIndexName, (q) => q.search(args.searchField, args.query));
+    q = q.withSearchIndex(args.searchIndexName, (sq) => withIndexFilters(sq.search(args.searchField, args.query)));
   }
   if (args.filter) q = q.filter(args.filter);
+  if (args.rawFilter) q = q.filter(args.rawFilter);
   return q;
 }

@@ -62,9 +62,17 @@ export const posts = defineCollection({
     // validation. Return the document to write. Here: when `author` is empty,
     // set it to whoever is saving. `beforeChangeHook` types `ctx` against this
     // project's `DataModel`; an inline `beforeChange: async ({ doc }) => doc` works too.
+    //
+    // `vex` is the same read-only API a field's `validate()` and a live-preview
+    // resolver receive — it reads another collection (here, `users`) without the
+    // import-cycle a bound `~/vexcms/api` import would create from inside a
+    // collection file, and without reaching into `ctx.db` directly (P-031).
+    // `access: { bypass: true }` is needed here: the signed-in author has no
+    // `read` access on `users` by default (`~/auth/access.ts`), only on their
+    // own row through other rules, and this lookup is by `email`, not by id.
     beforeChange: beforeChangeHook<typeof TABLE_SLUG_POSTS, DataModel>(
       TABLE_SLUG_POSTS,
-      async ({ doc, ctx }) => {
+      async ({ doc, ctx, vex }) => {
         if (doc.author?.length) {
           return doc
         }
@@ -72,10 +80,12 @@ export const posts = defineCollection({
         if (!email) {
           return doc
         }
-        const author = await ctx.db
-          .query(TABLE_SLUG_USERS)
-          .withIndex("by_email", (q) => q.eq("email", email))
-          .unique()
+        const author = await vex.find({
+          collection: TABLE_SLUG_USERS,
+          withIndex: { name: "by_email", range: (q) => q.eq("email", email) },
+          unique: true,
+          access: { bypass: true },
+        })
         return author ? { ...doc, author: [author._id] } : doc
       },
     ),
@@ -93,9 +103,9 @@ export const posts = defineCollection({
       index: "by_slug",
       searchIndex: { name: "search_posts_slug", filterFields: [] },
       // There is no `unique: true`; uniqueness is a server-side check in `validate`.
-      validate: async ({ value, doc, ctx }) => {
+      validate: async ({ value, doc, vex }) => {
         await assertUniqueAmongPublished({
-          ctx,
+          vex,
           collection: TABLE_SLUG_POSTS,
           indexName: "by_slug",
           field: "slug",

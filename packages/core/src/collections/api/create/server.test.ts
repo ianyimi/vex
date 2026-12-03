@@ -758,3 +758,133 @@ describe("create (server) — commitTs on-policy", () => {
     expect(draftDoc?.updatedAt).toBeInstanceOf(CommitTsPlaceholder);
   });
 });
+
+describe("create (server) — media collections", () => {
+  // Regression (LI-19 companion): `create()` only searched `config.collections`,
+  // so a media document (e.g. `images`) had no bound server-API insert path and
+  // every seed/fixture calling `create({ collection: "images", ... })` threw
+  // "No collection registered".
+  test("inserts a document into a media collection and it is findable", async () => {
+    const t = convexTest(schema, modules);
+    const mediaOnly = { collections: [], mediaCollections: [postsResource] } as unknown as VexConfig;
+    const id = await t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
+      create({ ctx, config: mediaOnly, collection: "posts", data: { title: "Cover", slug: "cover" } }),
+    );
+    const doc = await t.run((ctx: GenericMutationCtx<GenericDataModel>) => ctx.db.get(id as never));
+    expect(doc).toMatchObject({ title: "Cover", slug: "cover" });
+  });
+});
+
+describe("create (server) — draft-status bypass", () => {
+  const versionedPosts = defineCollection({
+    slug: "posts",
+    fields: { title: text(), slug: text() },
+    versions: { drafts: true },
+  });
+
+  // Bug: the draft-status branch checked `DRAFT_ACTIONS.saveDraft` against
+  // `args.config.access` directly, never consulting `args.access` — so
+  // `access: { bypass: true }` had no effect and a system mutation with no
+  // caller identity was unconditionally denied.
+  test("a bypassed create with status: draft and no identity succeeds", async () => {
+    const t = convexTest(schema, modules);
+    const config = {
+      collections: [versionedPosts],
+      access: defineAccess({
+        roles: ["editor"] as const,
+        resources: [versionedPosts],
+        userCollectionSlug: "users",
+        userRolesField: "roles",
+        permissions: { editor: { posts: { create: true } } },
+      }),
+    } as unknown as VexConfig;
+
+    const id = await t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
+      create({
+        ctx,
+        config,
+        collection: "posts",
+        access: { bypass: true },
+        data: { title: "System draft", slug: "system-draft" },
+        status: "draft",
+      }),
+    );
+    const doc = await t.run((ctx: GenericMutationCtx<GenericDataModel>) => ctx.db.get(id as never));
+    expect(doc?.vex_status).toBe("draft");
+  });
+
+  test("without bypass, the same unauthenticated draft create is still denied", async () => {
+    const t = convexTest(schema, modules);
+    const config = {
+      collections: [versionedPosts],
+      access: defineAccess({
+        roles: ["editor"] as const,
+        resources: [versionedPosts],
+        userCollectionSlug: "users",
+        userRolesField: "roles",
+        permissions: { editor: { posts: { create: true } } },
+      }),
+    } as unknown as VexConfig;
+
+    await expect(
+      t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
+        create({
+          ctx,
+          config,
+          collection: "posts",
+          data: { title: "No auth", slug: "no-auth" },
+          status: "draft",
+        }),
+      ),
+    ).rejects.toThrow(VexAccessError);
+  });
+});
+
+describe("create (server) — skipValidation", () => {
+  test("skipValidation: true lets a duplicate-slug insert through a validator that would otherwise reject it", async () => {
+    const collection = defineCollection({
+      slug: "posts",
+      fields: {
+        slug: text({
+          validate: async ({ value, ctx }) => {
+            const existing = await ctx.db.query("posts").filter((q) => q.eq(q.field("slug"), value)).first();
+            if (existing) throw new Error("Slug must be unique.");
+          },
+        }),
+      },
+    });
+    const config = { collections: [collection] } as unknown as VexConfig;
+    const t = convexTest(schema, modules);
+    await t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
+      create({ ctx, config, collection: "posts", data: { title: "Post", slug: "dup" } }),
+    );
+    const secondId = await t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
+      create({ ctx, config, collection: "posts", data: { title: "Post 2", slug: "dup" }, skipValidation: true }),
+    );
+    expect(typeof secondId).toBe("string");
+  });
+
+  test("without skipValidation, the same duplicate-slug insert is still rejected", async () => {
+    const collection = defineCollection({
+      slug: "posts",
+      fields: {
+        slug: text({
+          validate: async ({ value, ctx }) => {
+            const existing = await ctx.db.query("posts").filter((q) => q.eq(q.field("slug"), value)).first();
+            if (existing) throw new Error("Slug must be unique.");
+          },
+        }),
+      },
+    });
+    const config = { collections: [collection] } as unknown as VexConfig;
+    const t = convexTest(schema, modules);
+    await t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
+      create({ ctx, config, collection: "posts", data: { title: "Post", slug: "dup2" } }),
+    );
+    await expect(
+      t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
+        create({ ctx, config, collection: "posts", data: { title: "Post 2", slug: "dup2" } }),
+      ),
+    ).rejects.toThrow(ConvexError);
+  });
+});

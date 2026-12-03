@@ -1,8 +1,7 @@
-import { type Id } from "@convex/_generated/dataModel"
 import { v } from "convex/values"
 
 import { TABLE_SLUG_SESSIONS, TABLE_SLUG_USERS } from "~/db/constants"
-import { find, get } from "~/vexcms/api"
+import { find, get, normalizeId } from "~/vexcms/api"
 
 import { query } from "../_generated/server"
 
@@ -30,10 +29,10 @@ export const getSessionWithUser = query({
       return null
     }
 
-    const userId = session.userId
+    const userId = normalizeId({ ctx, collection: TABLE_SLUG_USERS, id: session.userId ?? "" })
     if (!userId) return null
 
-    const user = await get({ ctx, collection: TABLE_SLUG_USERS, id: userId as Id<typeof TABLE_SLUG_USERS>, access: { bypass: true } })
+    const user = await get({ ctx, collection: TABLE_SLUG_USERS, id: userId, access: { bypass: true } })
     if (!user) return null
     return {
       session: {

@@ -22,19 +22,21 @@ export const posts = defineCollection({
     slug: text({ required: true, index: "by_slug" }),
   },
   hooks: {
-    beforeChange: async ({ doc, operation, ctx }) => {
+    beforeChange: async ({ doc, operation, vex }) => {
       // Runs inline in the write path, before the document is committed.
       // Return the (possibly modified) doc, or throw to reject the write.
+      // `vex` is the same read-only API a field's `validate()` receives — use
+      // it to read another collection/global instead of `ctx.db` directly.
       return { ...doc, slug: doc.slug.toLowerCase() };
     },
-    beforeDelete: async ({ doc, ctx }) => {
+    beforeDelete: async ({ doc, vex }) => {
       // Runs inline, before a hard delete. Throw to abort the delete.
       if (doc.pinned) throw new Error("Cannot delete a pinned post.");
     },
-    afterChange: async ({ operation, oldDoc, newDoc, ctx }) => {
+    afterChange: async ({ operation, oldDoc, newDoc, vex }) => {
       // Runs after the write has committed, via convex-helpers triggers.
     },
-    afterDelete: async ({ oldDoc, ctx }) => {
+    afterDelete: async ({ oldDoc, vex }) => {
       // Runs after a hard delete has committed.
     },
   },
@@ -43,10 +45,10 @@ export const posts = defineCollection({
 
 | Hook | Runs | Can reject the write | Receives |
 | --- | --- | --- | --- |
-| `beforeChange` | Inline, before `create`/`update` commits | Yes (throw) | `{ operation, doc, ctx, collection }` — return the doc to persist |
-| `beforeDelete` | Inline, before a hard `remove()` commits | Yes (throw) | `{ id, doc, ctx, collection }` |
-| `afterChange` | After `create`/`update` commits | No | `{ operation, id, oldDoc, newDoc, ctx, collection, commitTs }` |
-| `afterDelete` | After a hard `remove()` commits | No | `{ id, oldDoc, ctx, collection, commitTs }` |
+| `beforeChange` | Inline, before `create`/`update` commits | Yes (throw) | `{ operation, doc, ctx, vex, collection }` — return the doc to persist |
+| `beforeDelete` | Inline, before a hard `remove()` commits | Yes (throw) | `{ id, doc, ctx, vex, collection }` |
+| `afterChange` | After `create`/`update` commits | No | `{ operation, id, oldDoc, newDoc, ctx, vex, collection, commitTs }` |
+| `afterDelete` | After a hard `remove()` commits | No | `{ id, oldDoc, ctx, vex, collection, commitTs }` |
 
 `beforeChange`/`beforeDelete` run for every `create`/`update`/`remove` call, with no extra
 setup. `afterChange`/`afterDelete` additionally require wrapping your app's `mutation`/

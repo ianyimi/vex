@@ -1513,3 +1513,235 @@ describe("search (server) — admin.view.state.searchFields: [] disables search"
     ).rejects.toThrow(/SEARCH_FIELD_NOT_ALLOWED/);
   });
 });
+
+// ── `unique: true` — same semantics as `find`'s `unique` ───────────────────
+describe("search (server) — unique", () => {
+  test("0 matching rows returns null", async () => {
+    const t = convexTest(schema, modules);
+    const result = await t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
+      search({ ctx, collection: "posts", config: fixtureConfig, query: "", searchIndexName: "search_title", searchField: "title", unique: true }),
+    );
+    expect(result).toBeNull();
+  });
+
+  test("1 matching row returns the document, not an array", async () => {
+    const t = convexTest(schema, modules);
+    const result = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      await ctx.db.insert("posts", { title: "Hello", slug: "hello" });
+      return search({ ctx, collection: "posts", config: fixtureConfig, query: "", searchIndexName: "search_title", searchField: "title", unique: true });
+    });
+    expect(Array.isArray(result)).toBe(false);
+    expect((result as any)?.title).toBe("Hello");
+  });
+
+  test("2 matching rows throws a VexError naming the collection", async () => {
+    const t = convexTest(schema, modules);
+    await expect(
+      t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+        await ctx.db.insert("posts", { title: "A", slug: "a" });
+        await ctx.db.insert("posts", { title: "B", slug: "b" });
+        return search({ ctx, collection: "posts", config: fixtureConfig, query: "", searchIndexName: "search_title", searchField: "title", unique: true });
+      }),
+    ).rejects.toThrow(/NOT_UNIQUE/);
+  });
+
+  test("unique together with limit throws UNIQUE_WITH_LIMIT", async () => {
+    const t = convexTest(schema, modules);
+    await expect(
+      t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
+        search({
+          ctx,
+          collection: "posts",
+          config: fixtureConfig,
+          query: "",
+          searchIndexName: "search_title",
+          searchField: "title",
+          unique: true,
+          limit: 1,
+        } as any),
+      ),
+    ).rejects.toThrow(/UNIQUE_WITH_LIMIT/);
+  });
+
+  test("unique together with paginationOpts throws UNIQUE_WITH_LIMIT", async () => {
+    const t = convexTest(schema, modules);
+    await expect(
+      t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
+        search({
+          ctx,
+          collection: "posts",
+          config: fixtureConfig,
+          query: "",
+          searchIndexName: "search_title",
+          searchField: "title",
+          unique: true,
+          paginationOpts: { numItems: 1, cursor: null },
+        } as any),
+      ),
+    ).rejects.toThrow(/UNIQUE_WITH_LIMIT/);
+  });
+});
+
+// ── Raw `filter` passthrough (server-only FilterBuilder predicate) ─────────
+describe("search (server) — filter (raw FilterBuilder passthrough)", () => {
+  test("compares two fields against each other — not expressible via `where`", async () => {
+    const t = convexTest(schema, modules);
+    const docs = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      await ctx.db.insert("posts", { title: "same", slug: "same" });
+      await ctx.db.insert("posts", { title: "alpha", slug: "beta" });
+      await ctx.db.insert("posts", { title: "same", slug: "same" });
+      return search({
+        ctx,
+        collection: "posts",
+        config: fixtureConfig,
+        query: "",
+        searchIndexName: "search_title",
+        searchField: "title",
+        filter: (q: any) => q.eq(q.field("title"), q.field("slug")),
+      });
+    });
+    expect(docs).toHaveLength(2);
+    expect(docs.every((d: any) => d.title === d.slug)).toBe(true);
+  });
+});
+
+// ── `searchField` default, resolved from the field's own declared `searchIndex` ──
+describe("search (server) — searchField default", () => {
+  const defaultableResource = defineCollection({
+    slug: "posts",
+    fields: {
+      title: text({ searchIndex: { name: "search_title", filterFields: ["featured"] } }),
+      featured: checkbox(),
+    },
+    admin: { view: { searchFields: ["title"] } },
+  });
+  const defaultableConfig = { collections: [defaultableResource] } as unknown as VexConfig;
+
+  test("omitting searchField resolves it from the field declaring searchIndexName", async () => {
+    const t = convexTest(schema, modules);
+    const docs = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      await ctx.db.insert("posts", { title: "Hello", slug: "hello" });
+      return search({
+        ctx,
+        collection: "posts",
+        config: defaultableConfig,
+        query: "",
+        searchIndexName: "search_title",
+      } as any);
+    });
+    expect(docs).toHaveLength(1);
+  });
+
+  test("throws SEARCH_FIELD_NOT_DECLARED when omitted and no field declares the index", async () => {
+    const t = convexTest(schema, modules);
+    await expect(
+      t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
+        search({
+          ctx,
+          collection: "posts",
+          config: defaultableConfig,
+          query: "",
+          searchIndexName: "search_unknown",
+        } as any),
+      ),
+    ).rejects.toThrow(/SEARCH_FIELD_NOT_DECLARED/);
+  });
+
+  test("an eq on a declared filter field in `where` still narrows results when query is empty (search index not engaged)", async () => {
+    const t = convexTest(schema, modules);
+    const docs = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      await ctx.db.insert("posts", { title: "A", slug: "a", featured: true });
+      await ctx.db.insert("posts", { title: "B", slug: "b", featured: false });
+      return search({
+        ctx,
+        collection: "posts",
+        config: defaultableConfig,
+        query: "",
+        searchIndexName: "search_title",
+        where: (q: any) => q.eq("featured", true),
+      } as any);
+    });
+    expect(docs.map((d: any) => d.title)).toEqual(["A"]);
+  });
+});
+
+// ── `limit`/`paginationOpts` must keep reading past rows an access rule
+// drops — same fix as `find`, see `collections/query/takeReadable.ts`.
+const searchUndercountResource = defineCollection({
+  slug: "posts",
+  fields: { title: text({ searchIndex: { name: "search_title", filterFields: [] } }), slug: text(), featured: checkbox() },
+  admin: { view: { searchFields: ["title"] } },
+});
+const searchUndercountConfig = {
+  collections: [searchUndercountResource],
+  access: defineAccess({
+    roles: ["viewer"] as const,
+    resources: [searchUndercountResource],
+    userCollectionSlug: "users",
+    userRolesField: "roles",
+    permissions: {
+      viewer: { posts: { read: ({ data }: { data?: { featured?: boolean } }) => data?.featured !== true } },
+    },
+  }),
+} as unknown as VexConfig;
+const searchUndercountViewerAuth = { user: { _id: "u1", roles: "viewer" } };
+
+describe("search (server) — limit/pagination keep reading past unreadable rows", () => {
+  test("limit: N still returns N readable docs when the first N raw rows include unreadable ones", async () => {
+    const t = convexTest(schema, modules);
+    const docs = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      for (let i = 0; i < 5; i++) await ctx.db.insert("posts", { title: `Hidden ${i}`, slug: `h-${i}`, featured: true });
+      for (let i = 0; i < 5; i++) await ctx.db.insert("posts", { title: `Visible ${i}`, slug: `v-${i}`, featured: false });
+      return search({
+        ctx,
+        collection: "posts",
+        config: searchUndercountConfig,
+        auth: searchUndercountViewerAuth,
+        query: "",
+        searchIndexName: "search_title",
+        searchField: "title",
+        limit: 3,
+      });
+    });
+    expect(docs.map((d: any) => d.title)).toEqual(["Visible 0", "Visible 1", "Visible 2"]);
+  });
+
+  test("paginationOpts across pages has no gaps or duplicates when readable rows are interleaved with denied ones", async () => {
+    const t = convexTest(schema, modules);
+    const { all, pages } = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      const deniedPattern = [true, false, true, true, false, false, true, false, true, false];
+      for (let i = 0; i < deniedPattern.length; i++) {
+        await ctx.db.insert("posts", { title: `P${i}`, slug: `p-${i}`, featured: deniedPattern[i] });
+      }
+      const all = await search({
+        ctx,
+        collection: "posts",
+        config: searchUndercountConfig,
+        auth: searchUndercountViewerAuth,
+        query: "",
+        searchIndexName: "search_title",
+        searchField: "title",
+      });
+      const pages: unknown[] = [];
+      let cursor: string | null = null;
+      let isDone = false;
+      while (!isDone) {
+        const page: any = await search({
+          ctx,
+          collection: "posts",
+          config: searchUndercountConfig,
+          auth: searchUndercountViewerAuth,
+          query: "",
+          searchIndexName: "search_title",
+          searchField: "title",
+          paginationOpts: { numItems: 2, cursor },
+        });
+        pages.push(...page.page);
+        cursor = page.continueCursor;
+        isDone = page.isDone;
+      }
+      return { all, pages };
+    });
+    expect((pages as any[]).map((d: any) => d.title)).toEqual(all.map((d: any) => d.title));
+  });
+});

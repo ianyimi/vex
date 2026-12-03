@@ -44,9 +44,9 @@ export const policies = defineCollection({
       index: "by_slug",
       searchIndex: { name: "search_policies_slug", filterFields: [] },
       description: "URL-friendly policy path, e.g. terms.",
-      validate: async ({ value, doc, ctx }) => {
+      validate: async ({ value, doc, vex }) => {
         await assertUniqueAmongPublished({
-          ctx,
+          vex,
           collection: TABLE_SLUG_POLICIES,
           indexName: "by_slug",
           field: "slug",

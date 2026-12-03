@@ -35,6 +35,19 @@ export const testCollection = defineCollection({
   },
 });
 
+/**
+ * App-owned table that goes through vex (full schema/types/server API) but is
+ * never CMS content — `admin.hidden: true` keeps it out of every admin nav/index
+ * surface while leaving access rules untouched.
+ */
+export const hiddenTestCollection = defineCollection({
+  slug: "jobQueue",
+  admin: { hidden: true },
+  fields: {
+    status: text({ index: "by_status" }),
+  },
+});
+
 const access = defineAccess({
   roles: ["denied", "allowed", "scoped"] as const,
   resources: [testCollection],

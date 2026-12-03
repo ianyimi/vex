@@ -17,6 +17,7 @@ they coordinate. It's the only file every session writes to. Binding together wi
 | FT      | `.agent/docs/specs/2026-11-22-field-type-coverage/`     | FT-*                  |
 | SK      | `.agent/docs/specs/2026-11-22-project-init-agent-skill/` | SK-*                  |
 | LEGAL   | `.agent/docs/specs/2026-11-29-legal-pages-founding-services/` | LEGAL-*       |
+| PAY     | `.agent/docs/specs/2026-12-01-paddle-founding-checkout/` | PAY-*         |
 
 ## Rules
 
@@ -333,6 +334,27 @@ plan); never in this board.
 | LEGAL-7 | README, final sprint, cross-spec decisions, public-copy  | LEGAL-5                                    | done        | public-copy § Privacy contact/Release emails entry reworded + § Accessibility contact added. Stale-copy pass across www, apps/test, the template and the docs: "Vex CMS"/"Vex" → VexCMS (incl. page titles); false "generates queries" claims removed; field count 16/12 → 20, matching the docs and core's 20 non-layout builders; apps/test privacy/accessibility contacts quote public-copy. www and apps/test dev deployments reseeded |
 | LEGAL-8 | Live verification on :3030                               | LEGAL-5                                    | done        | 5 routes 200 with text in SSR HTML; footer → modal (URL changes), Esc → back, reload → full page; `/terms` link inside `/founding` opens the modal; axe 0 violations ×10 (5 routes × light/dark). Found and fixed a `RichText` hydration mismatch: Plate made up random node ids outside `NODE_ENV=test`; now `nodeId: false`, with a regression test proven to fail without the fix and a patch changeset |
 
+### PAY — Paddle founding checkout (sandbox)
+
+Agent-implemented (developer, 2026-12-01). Spec `2026-12-01-paddle-founding-checkout/`. Paddle
+**sandbox only**; the live account is never touched. Prices, the seat cap and catalog amounts live
+only in git-ignored files, Convex env and `apps/www/convex/seed.ts`; never in this board. Developer
+exception to P-024 / rule 8, scoped to PAY-7: one `next build` + `next start -p 3031` of www for the
+CSP check, stopped afterwards; :3030 and its deployment untouched.
+
+| Row   | Step                                                   | Waits for                                   | Status      | Notes |
+| ----- | ------------------------------------------------------ | ------------------------------------------- | ----------- | ----- |
+| PAY-0 | Interview + spec                                       | —                                           | done        | developer took every recommendation (Q1–Q15) |
+| PAY-1 | Setup: Paddle skills, env names, board                 | PAY-0; human: sandbox keys                  | done        | admin key has write; dev Convex env: `PADDLE_ENV`, founding product/price IDs, `FOUNDING_SEAT_CAP` |
+| PAY-2 | Catalog (sandbox) + `scripts/paddle.mjs`               | PAY-1                                       | done        | sandbox catalog created, `catalog --check` reports no drift; default payment link `https://vexcms.dev/founding` |
+| PAY-3 | `@vexcms/paddle` package + collections                 | PAY-2; package.json + `next.config.ts` locks | done       | 36 package tests; access tests 9 |
+| PAY-4 | /founding checkout block, CSP, availability            | PAY-3; `seed.ts` lock                       | done        | no Paddle request before click; overlay opens on :3030 |
+| PAY-5 | Webhook fulfillment + listing opt-in                   | PAY-4                                       | done        | destination `ntfset_01m8t5qq9wd23k138ccz8wh3j4`; good sig 200, bad 500 |
+| PAY-6 | Sandbox testing                                        | PAY-5                                       | done        | 17 scenarios in `sandbox-tests.md`; 3 fixes (overlay close, overCap notice, payment errors) |
+| PAY-7 | Live verification (CSP on a prod build, axe)           | PAY-6                                       | done        | :3031 build stopped; CSP measured through a full purchase (0 violations; added `style-src`/`connect-src` CDN, dropped API origins); axe 0 in light, dark and the success panel |
+| PAY-8 | Go-live audit + `go-live.md`                           | PAY-7                                       | done        | sandbox audit + phase-E and live runbook |
+| PAY-9 | Records + manual checklist                             | PAY-8                                       | done        | cross-spec P1–P5, final sprint §§ 6/7/11, tech-stack, naming rule, backlog entry; `manual-checklist.md` |
+
 ## Human queue
 
 Append-only. Format: `- [ ] <session>-<step>: <what to do> → unblocks <rows>`.
@@ -392,6 +414,8 @@ Append-only. Format: `- [ ] <session>-<step>: <what to do> → unblocks <rows>`.
 - [ ] PM-3 (2026-11-27): delete the 12 Convex projects from the package-manager matrix (team `isaiah-anyimi-83b5b`): `vex-pm-{npm,pnpm,yarn1,yarn4,bun,deno}-{base,marketing}`. Local scaffolds are already deleted → closes PM-3
 - [ ] PM (2026-11-27): review + commit the package-manager work, push `dev`, then run the new workflow once before merging to `master` (`gh workflow run scaffold-package-managers.yml --ref dev`; it isn't on GitHub until pushed, so the agent couldn't dispatch it) — `release.yml` now waits on it, so its first run shouldn't be the release. Then publish the next alpha: alpha.41's create-vexcms only installs cleanly with pnpm 10 and bun (`2026-11-27-package-manager-support/matrix.md`). `copy-flip.patch` no longer applies to README.md, the quickstart and the package READMEs (now per-manager blocks) → LK-11's rebuild picks it up
 - [x] LEGAL-8 (2026-11-29): start `next dev` for www on :3030, then the agent runs Step 8 → done. Still yours: read the seeded copy on `/terms`, `/refunds`, `/privacy`, `/founding` and `/services` before Paddle sees it; make sure support@, agency@ and business@ deliver before prod (§ 5)
+- [ ] PAY-10 (2026-12-02): founding offer changed (cross-spec P6). Read the reseeded `/founding`, `/terms`, `/refunds` and `/privacy` (LAWYER REVIEW markers); update `04-pricing.md` to match. Ask Paddle in writing whether the free Pro promise still counts as a pre-order and which tax category fits priority support (`go-live.md` § 1). Also decide how GitHub usernames are tracked when buyers send them → unblocks Release gate
+- [ ] PAY-11 (2026-12-02): offer revised again (cross-spec P6): bug-report priority (not feature requests) until Pro, then Pro free; 10× roadmap votes. GitHub username and display name are now collected before payment, so the "decide how usernames are tracked" part of PAY-10 is done. Still yours: read the reseeded copy; decide how the 10× votes are tallied (GitHub reactions can't be weighted, so this means a manual count against `foundingMembers.githubUsername`) and whether that perk also ends at Pro; then the Paddle questions from PAY-10 → unblocks Release gate
 
 ## Log
 
@@ -483,3 +507,30 @@ deviation.
 - 2026-11-28 Main: phase order corrected (developer). Deploy is now phase E and NOTIFY phase F: NOTIFY runs after everything is in production and is tested from the production deployments (www + its Convex prod, docs, the TEL receiver, PAY on the Paddle sandbox), before the REVIEW spec (G). UptimeRobot alerts go to the mobile app at deploy; Discord is added in NOTIFY. Final sprint §§ 7–8 and launch-plan item 25 updated.
 - 2026-11-29 LEGAL: LEGAL-0…5 and LEGAL-7 done; LEGAL-6 (template port) in progress; LEGAL-8 `human` because :3030 is down. Dev `pages` table was emptied and reseeded, since the FAQ `answer` field moved from string to richtext. Prod needs the same wipe before its deploy (final sprint § 7, cross-spec L4).
 - 2026-11-30 Main: PAY re-ordered (developer). The full Paddle integration runs now on the sandbox, in Paddle's setup order (catalog → /founding checkout → webhook fulfillment → sandbox tests → go-live audit), using Paddle's builder skills; the agent builds the sandbox catalog. The live verification is the developer's, submitted last, once the LLC rename is confirmed and the legal pages are on production. Final sprint § 5 Business and § 6 rewritten.
+- 2026-12-02 PAY: PAY-1…9 done on the Paddle sandbox; the live account was never touched. Seventeen sandbox scenarios passed (`sandbox-tests.md`), with three fixes: the overlay closes on completion, an over-cap buyer sees a refund notice (`overCap` status + seeded `overCapBody`), and payment errors stay in the overlay. Dev Convex env holds the sandbox IDs and `FOUNDING_SEAT_CAP=30`. Generalizing `@vexcms/paddle` (picker fields, render components) is backlogged (developer).
+- 2026-12-02 PAY: PAY-10 (developer request). The `/founding` button now sits in the left column under "Founding member": the `founding_checkout` block took over the two-column layout and the FAQ items, the FAQ accordion became a shared `src/components/FaqAccordion.tsx`, and the separate `founding-faq` block is gone. Offer copy changed per cross-spec P6. `scripts/paddle.mjs catalog` now syncs names and descriptions too; archived entities are left alone because Paddle freezes them. Sandbox catalog updated with no drift; dev reseeded.
+- 2026-12-02 PAY: PAY-11 (developer request). `/founding` collects an optional GitHub username and a consented README display name **before** payment and sends them as Paddle `customData`. Paddle has no custom checkout fields. The webhook re-validates the values and stores them on active sales only (`foundingMembers.githubUsername`, a new indexed field; `foundingListings`). Payment-link checkouts get the same form after paying (`listing.optIn` now takes either value). Offer copy revised per P6; the sandbox purchase stored `octocat` and listed the chosen name.
+- 2026-12-02 PAY: PAY-12 (developer). Vote weight is now worded as "extra weight" and has no end date; only bug-report priority ends when Pro launches. Founders' weighted votes will be counted against `foundingMembers.githubUsername`, later on a www admin metrics page. The Paddle overlay shows the price name and product image, not the product description, so the founding price name now carries the summary and the product shows the VexCMS mark (sandbox, no drift). The pending state shows a centered spinner. Developer decisions: production stays on the Paddle sandbox until everything else is ready, and the legal-page copy review (PAY-10/11) moves into the phase-G REVIEW pass.
+- 2026-12-02 PAY: polish, all 10 items fixed.
+  - The email lookup and the over-cap refund now retry after 1 min, 10 min, 1 h and 6 h; NOTIFY gets `emailFetchFailed` / `overCapRefundFailed` only after the last failure.
+  - The Paddle API client keeps the HTTP status when an error body isn't JSON.
+  - The sold-out and unavailable notices now replace the form in place (the form stays invisible and inert underneath). The display-name field is always shown and disabled until consent. Both were measured on :3030 at 390 and 1280 px.
+  - Renames: `listing.optIn` is now `saveDetails`, and `listing.status` now returns `{ state, githubUsername }`.
+  - The success panel shows the seeded `githubSavedLabel`; checked with a sandbox purchase.
+  - The `useFoundingDetails` hook is extracted; the naming rule text is updated; spec.md is synced (decisions 9, 12, 17, 20, 21, plus a new Edge cases section); manual-checklist rows 1 and 3 are updated.
+  - `pnpm check:vercel` passed.
+- 2026-12-02 PAY: PAY-14 (developer, P-031). Raw `ctx.db` is gone from `apps/www` and `apps/test` Convex code and tests. Founding, telemetry, the anonymous-user purge, images, both seeds and the www test fixtures now use the bound vex server API, and the mutations are built on `vexMutation`/`vexInternalMutation`.
+  - **`@vexcms/core` (patch changesets).** New `normalizeId`. `create` returns `GenericId<T>`. The draft path of `create` honours `access.bypass`. Server-only `skipValidation` on `create`/`update`. Media collections are accepted by the server ops. `url()` accepts site-relative paths, so `apps/test`'s brand links are relative again.
+  - **Lint.** An ESLint `no-restricted-syntax` rule now bans `ctx.db` in both apps. Exempt: `apps/test` `images.typecheck.ts` (it tests raw types) and `www` `readOnlyAccess.test.ts`'s `snapshot()` (whole-table reads of vex system tables), both with a stated reason.
+  - **Dev checks.** `seed:reinit` before/after exports were identical. A simulated webhook returned 200.
+- 2026-12-02 PAY: PAY-15, the P-031 polish (all 5 fixed), plus `find({ unique: true })` in `@vexcms/core`.
+  - **`find({ unique: true })`** behaves like Convex `.unique()`: it returns `Doc | null` and throws `NOT_UNIQUE` on a second match. It can't be combined with `limit` or `paginationOpts`, and a type test pins it. `search`, `globals.find` and `publishedSlugs` didn't get it; each reason is in the docs.
+  - **Call sites:** the founding and telemetry lookups that used `.unique()` before the conversion use `unique: true` again. The telemetry deletions now remove every matching row.
+  - **Polish fixes:** the url field docs are corrected, the admin open-link button works for site-relative URLs, the lint rule also catches the destructured and computed forms, and the `apps/test` seed lost its `create` casts.
+  - **Checks:** workspace typecheck, lint, tests and `check:vercel` are all green.
+- 2026-12-02 PAY: PAY-16, server API parity with `ctx.db` (developer decisions).
+  - **Read:** `filter` (raw Convex FilterBuilder, server-only), `unique` on `search`, `findIterator` for streaming, Convex pagination options/results pinned, and search `where` equality on the index's filter fields compiled into the search index (`searchField` now optional).
+  - **`limit` fix:** `limit`/`paginationOpts` no longer return too few when an access rule can't compile into the query. `first` was not added (same as `limit: 1`).
+  - **Write:** `replace` (server-only), `system.get`/`system.find` over `_storage`/`_scheduled_functions`, and `undefined` unsets in `update` (explicit and tested).
+  - **Admin:** `admin.hidden` hides a collection from the admin. Every app table is already a vex collection.
+  - **Checks:** workspace typecheck/lint/tests, `check:vercel`, dev reinit and the sandbox webhook are all green.

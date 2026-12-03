@@ -7,7 +7,8 @@ import type { UrlFieldInput, UrlField } from "./types";
 /**
  * Creates a URL field with all defaults applied.
  *
- * URL fields store absolute URLs as strings and render them as clickable
+ * URL fields store absolute URLs or site-relative paths (single leading
+ * `/`; protocol-relative `//host/...` rejected) and render them as clickable
  * links in the admin data table. Common uses: website links, canonical
  * URLs, external resource references, social profile URLs.
  *

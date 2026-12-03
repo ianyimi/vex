@@ -26,6 +26,7 @@ catalog:
   "@inquirer/prompts": 7.10.1
   "@lezer/highlight": 1.2.5
   "@lhci/cli": 0.16.0
+  "@paddle/paddle-js": 1.6.6
   "@platejs/basic-nodes": 53.0.0
   "@platejs/code-block": 53.0.0
   "@platejs/link": 53.3.5

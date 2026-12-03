@@ -7,7 +7,7 @@ import { vexServerApi } from "@vexcms/core/server";
 import { TABLE_SLUG_ORGANIZATIONS, TABLE_SLUG_SESSIONS, TABLE_SLUG_USERS } from "~/db/constants";
 import config from "~/vex.config.server";
 
-export const { get, find, search, create, remove, update, globals, publishedSlugs } =
+export const { get, find, search, create, remove, replace, system, update, globals, publishedSlugs, normalizeId } =
   vexServerApi<DataModel>({
     config,
     getAuth: createGetAuth({

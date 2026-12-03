@@ -55,7 +55,7 @@ async function buildDocumentMetadata(props: {
   const title = (firstNonBlank(props.title, props.settings.metaTitle, siteName) ?? "Untitled") + TITLE_SUFFIX
   const description = firstNonBlank(props.description, props.settings.metaDescription, props.settings.description)
 
-  const siteOgImageId = (props.settings.ogImage as string[] | undefined)?.[0]
+  const siteOgImageId = props.settings.ogImage?.[0]
   const ogImageId = props.ogImageId ?? siteOgImageId
   const ogImageUrl = ogImageId ? await resolveMediaUrl(ogImageId) : undefined
 
@@ -126,7 +126,7 @@ export async function generatePageMetadata(props: { slug?: string }): Promise<Me
     return await buildDocumentMetadata({
       canonicalPath,
       description: pageData?.metaDescription,
-      ogImageId: (pageData?.ogImage as string[] | undefined)?.[0],
+      ogImageId: pageData?.ogImage?.[0],
       settings,
       title: firstNonBlank(pageData?.metaTitle, pageData?.title),
     })
@@ -163,7 +163,7 @@ export async function generatePostMetadata(props: { slug: string }): Promise<Met
     return await buildDocumentMetadata({
       canonicalPath: `/posts/${props.slug}`,
       description: postData.excerpt,
-      ogImageId: (postData.ogImage as string[] | undefined)?.[0],
+      ogImageId: postData.ogImage?.[0],
       settings,
       title: postData.title,
     })

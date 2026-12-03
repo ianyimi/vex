@@ -1,12 +1,15 @@
 ---
 title: url field
-description: Stores absolute URLs as strings and renders them as clickable links in the admin data table.
+description: Stores absolute URLs or site-relative paths as strings and renders them as clickable links in the admin data table.
 ---
 
-A `url()` field stores absolute URLs as strings. It validates that the input
-starts with a URL scheme (`http://` or `https://`) and renders the value as a
-clickable link in the admin data table. Common uses include website links,
-canonical URLs, external resource references, and social profile URLs.
+A `url()` field stores a link as a string. It validates that the input
+is either an absolute URL (starting with a scheme such as `http://` or
+`https://`) or a site-relative path starting with exactly one `/` (e.g.
+`/brand/logo.svg`). A protocol-relative path (`//host/...`) is rejected.
+Values render as a clickable link in the admin data table. Common uses
+include website links, canonical URLs, external resource references, social
+profile URLs, and links to static assets served by the same site.
 
 ## Config options
 

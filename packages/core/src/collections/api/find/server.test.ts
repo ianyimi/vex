@@ -1,3 +1,4 @@
+import { MAX_RAW_ROWS_PER_CALL } from "../../query/takeReadable";
 import { convexTest } from "convex-test";
 import type { GenericDataModel, GenericMutationCtx } from "convex/server";
 import { describe, expect, test, vi } from "vitest";
@@ -7,7 +8,7 @@ import type { VexWhere } from "../../../db/queryArgs";
 import type { DocumentBySlug } from "../../../types/generated";
 import * as _generatedApi from "../../../db/test/convex/_generated/api";
 import schema from "../../../db/test/convex/schema";
-import { find } from "./server";
+import { find, findIterator } from "./server";
 import { defineCollection, text, checkbox, select, relationship } from "../../../index";
 import { defineAccess } from "../../../access/config";
 
@@ -1491,6 +1492,40 @@ describe("find (server) — a rule that permits nothing", () => {
   });
 });
 
+describe("find (server) — fill-loop raw-row cap", () => {
+  test("a deny-all access rule on a table larger than the cap returns a short page without throwing, and pagination resumes correctly", async () => {
+    const t = convexTest(schema, modules);
+    const totalRows = MAX_RAW_ROWS_PER_CALL + 500;
+    await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      for (let i = 0; i < totalRows; i++) {
+        await ctx.db.insert("posts", { title: `Post ${i}`, slug: `s-${i}` });
+      }
+    });
+    const result: any = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) =>
+      find({
+        ctx,
+        collection: "posts",
+        config: denyAllReadAccess,
+        auth: contributorAuth,
+        paginationOpts: { numItems: 50, cursor: null },
+      } as any),
+    );
+    expect(result.page).toEqual([]);
+    expect(result.isDone).toBe(false);
+
+    const resumed: any = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) =>
+      find({
+        ctx,
+        collection: "posts",
+        config: denyAllReadAccess,
+        auth: contributorAuth,
+        paginationOpts: { numItems: 50, cursor: result.continueCursor },
+      } as any),
+    );
+    expect(resumed.page).toEqual([]);
+  }, 60000);
+});
+
 // `read` is deliberately undeclared: the pinned deny posture refuses it, so rows coming
 // back under `listFeatured` prove the CHECKED ACTION actually switched — a passing call
 // cannot be explained by the default verb.
@@ -1993,6 +2028,157 @@ describe("find (server) — versioned collection status filtering", () => {
     });
 
     expect(result).toHaveLength(1);
+  });
+});
+
+describe("find (server) — unique", () => {
+  const uniquePostsResource = defineCollection({
+    slug: "posts",
+    fields: { title: text(), slug: text() },
+  });
+
+  const unreadableRowAccess = {
+    collections: [uniquePostsResource],
+    access: defineAccess({
+      roles: ["viewer"] as const,
+      resources: [uniquePostsResource],
+      userCollectionSlug: "users",
+      userRolesField: "roles",
+      permissions: {
+        viewer: {
+          posts: {
+            read: ({ data }: { data?: { slug?: string } }) => data?.slug !== "secret",
+          },
+        },
+      },
+    }),
+  } as unknown as VexConfig;
+  const viewerAuthForUnreadableRow = { user: { _id: "u1", roles: "viewer" } };
+
+  test("0 matching rows returns null", async () => {
+    const t = convexTest(schema, modules);
+    const result = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) =>
+      find({
+        ctx,
+        collection: "posts",
+        config: fixtureConfig,
+        withIndex: { name: "by_slug", range: (q: any) => q.eq("slug", "missing") },
+        unique: true,
+      }),
+    );
+    expect(result).toBeNull();
+  });
+
+  test("1 matching row returns the document, not an array", async () => {
+    const t = convexTest(schema, modules);
+    const result = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      await ctx.db.insert("posts", { title: "Hello", slug: "hello" });
+      return find({
+        ctx,
+        collection: "posts",
+        config: fixtureConfig,
+        withIndex: { name: "by_slug", range: (q: any) => q.eq("slug", "hello") },
+        unique: true,
+      });
+    });
+    expect(Array.isArray(result)).toBe(false);
+    expect((result as any)?.title).toBe("Hello");
+  });
+
+  test("2 matching rows throws a VexError naming the collection", async () => {
+    const t = convexTest(schema, modules);
+    await expect(
+      t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+        await ctx.db.insert("posts", { title: "First", slug: "dup" });
+        await ctx.db.insert("posts", { title: "Second", slug: "dup" });
+        return find({
+          ctx,
+          collection: "posts",
+          config: fixtureConfig,
+          withIndex: { name: "by_slug", range: (q: any) => q.eq("slug", "dup") },
+          unique: true,
+        });
+      }),
+    ).rejects.toThrow(/(?=.*"code":"NOT_UNIQUE")(?=.*"collection":"posts")/);
+  });
+
+  test("a single matching row the caller cannot read returns null, not a throw", async () => {
+    const t = convexTest(schema, modules);
+    const result = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      await ctx.db.insert("posts", { title: "Secret", slug: "secret" });
+      return find({
+        ctx,
+        collection: "posts",
+        config: unreadableRowAccess,
+        auth: viewerAuthForUnreadableRow,
+        withIndex: { name: "by_slug", range: (q: any) => q.eq("slug", "secret") },
+        unique: true,
+      });
+    });
+    expect(result).toBeNull();
+  });
+
+  test("unique: true combined with limit throws at runtime (not just at the type level)", async () => {
+    const t = convexTest(schema, modules);
+    await expect(
+      t.run(async (ctx: GenericMutationCtx<GenericDataModel>) =>
+        find({ ctx, collection: "posts", config: fixtureConfig, unique: true, limit: 1 } as any),
+      ),
+    ).rejects.toThrow(/"code":"UNIQUE_WITH_LIMIT"/);
+  });
+
+  test("unique: true combined with paginationOpts throws at runtime (not just at the type level)", async () => {
+    const t = convexTest(schema, modules);
+    await expect(
+      t.run(async (ctx: GenericMutationCtx<GenericDataModel>) =>
+        find({
+          ctx,
+          collection: "posts",
+          config: fixtureConfig,
+          unique: true,
+          paginationOpts: { numItems: 10, cursor: null },
+        } as any),
+      ),
+    ).rejects.toThrow(/"code":"UNIQUE_WITH_LIMIT"/);
+  });
+
+  /**
+   * The two-row draft model means a published row and its active draft share
+   * every index key a `withIndex` range narrows on. `find`'s own
+   * `canonicalRowFilter` already excludes the counterpart draft from the
+   * COMPILED query before `unique` ever counts rows, so this must resolve
+   * to the merged draft row, not throw `NOT_UNIQUE`.
+   */
+  test("a published row and its draft twin count as one match, not two", async () => {
+    const t = convexTest(schema, modules);
+    const { draftId, result } = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      const publishedId = await ctx.db.insert("posts", {
+        title: "Hello",
+        slug: "hello",
+        vex_status: "published",
+      });
+      const draftId = await ctx.db.insert("posts", {
+        title: "Hello (draft edit)",
+        slug: "hello",
+        vex_status: "draft",
+        vex_publishedId: publishedId,
+      });
+      return {
+        draftId,
+        result: await find({
+          ctx,
+          collection: "posts",
+          config: versionedConfigWithAccess,
+          auth: editorAuth,
+          drafts: true,
+          unique: true,
+          withIndex: { name: "by_slug", range: (q: any) => q.eq("slug", "hello") },
+        }),
+      };
+    });
+    expect(result).not.toBeNull();
+    expect((result as any)._id).toBe(draftId);
+    expect((result as any).hasUnpublishedChanges).toBe(true);
   });
 });
 
@@ -3207,6 +3393,197 @@ describe("find (server) — total count cap, undercount regression", () => {
     });
     expect(result.totalDocsCapped).toBe(true);
     expect(result.totalDocs).toBe(2);
+  });
+});
+
+// ── Raw `filter` passthrough (server-only FilterBuilder predicate) ─────────
+describe("find (server) — filter (raw FilterBuilder passthrough)", () => {
+  test("compares two fields against each other — not expressible via `where`", async () => {
+    const t = convexTest(schema, modules);
+    const docs = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      await ctx.db.insert("posts", { title: "same", slug: "same" });
+      await ctx.db.insert("posts", { title: "alpha", slug: "beta" });
+      await ctx.db.insert("posts", { title: "same", slug: "same" });
+      return find({
+        ctx,
+        collection: "posts",
+        config: fixtureConfig,
+        filter: (q: any) => q.eq(q.field("title"), q.field("slug")),
+      });
+    });
+    expect(docs).toHaveLength(2);
+    expect(docs.every((d: any) => d.title === d.slug)).toBe(true);
+  });
+
+  test("ANDs with `where` and the draft-status constraint rather than replacing them", async () => {
+    const t = convexTest(schema, modules);
+    const docs = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      await ctx.db.insert("posts", { title: "same", slug: "same", featured: true });
+      await ctx.db.insert("posts", { title: "same", slug: "same", featured: false });
+      return find({
+        ctx,
+        collection: "posts",
+        config: fixtureConfig,
+        where: (q: any) => q.eq("featured", true),
+        filter: (q: any) => q.eq(q.field("title"), q.field("slug")),
+      });
+    });
+    expect(docs).toHaveLength(1);
+    expect((docs[0] as any).featured).toBe(true);
+  });
+});
+
+// ── Pagination option/result parity with Convex's own `PaginationOptions`/
+// `PaginationResult` — `endCursor`/`maximumRowsRead`/`maximumBytesRead` pass
+// through to `.paginate()` untouched, and `splitCursor`/`pageStatus` survive
+// the result spread when Convex returns them. `convex-test` never produces
+// `splitCursor`/`pageStatus` on its own (no real scan-size limits to split
+// against), so this wraps `ctx.db.query` to inject them onto a REAL paginate
+// call's result, proving the spread in `find`'s own return doesn't drop them.
+describe("find (server) — pagination option/result parity", () => {
+  test("forwards endCursor/maximumRowsRead/maximumBytesRead and preserves splitCursor/pageStatus", async () => {
+    const t = convexTest(schema, modules);
+    const { result, capturedOpts } = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      for (let i = 0; i < 5; i++) await ctx.db.insert("posts", { title: `P${i}`, slug: `s-${i}` });
+      let capturedOpts: unknown;
+      const originalQuery = ctx.db.query.bind(ctx.db);
+      (ctx.db as any).query = ((table: string) => {
+        const q = originalQuery(table as never);
+        const originalPaginate = q.paginate.bind(q);
+        (q as any).paginate = async (opts: unknown) => {
+          capturedOpts = opts;
+          const raw = await originalPaginate(opts as never);
+          return { ...raw, splitCursor: "fake-split-cursor", pageStatus: "SplitRecommended" };
+        };
+        return q;
+      }) as typeof ctx.db.query;
+      const result = await find({
+        ctx,
+        collection: "posts",
+        config: fixtureConfig,
+        paginationOpts: { numItems: 2, cursor: null, endCursor: null, maximumRowsRead: 50, maximumBytesRead: 500000 },
+      });
+      return { result, capturedOpts };
+    });
+    expect(capturedOpts).toMatchObject({ endCursor: null, maximumRowsRead: 50, maximumBytesRead: 500000 });
+    expect((result as any).splitCursor).toBe("fake-split-cursor");
+    expect((result as any).pageStatus).toBe("SplitRecommended");
+  });
+});
+
+// ── `findIterator` — streaming async-iterable form of `find` ───────────────
+describe("find (server) — findIterator (streaming)", () => {
+  test("yields the same documents find() would return, one at a time", async () => {
+    const t = convexTest(schema, modules);
+    const titles = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      await ctx.db.insert("posts", { title: "First", slug: "first" });
+      await ctx.db.insert("posts", { title: "Second", slug: "second" });
+      await ctx.db.insert("posts", { title: "Third", slug: "third" });
+      const seen: string[] = [];
+      for await (const doc of findIterator({ ctx, collection: "posts", config: fixtureConfig })) {
+        seen.push((doc as any).title);
+      }
+      return seen;
+    });
+    expect(titles).toEqual(["First", "Second", "Third"]);
+  });
+
+  test("an early `break` stops reading further rows", async () => {
+    const t = convexTest(schema, modules);
+    const titles = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      for (let i = 0; i < 10; i++) await ctx.db.insert("posts", { title: `P${i}`, slug: `s-${i}` });
+      const seen: string[] = [];
+      for await (const doc of findIterator({ ctx, collection: "posts", config: fixtureConfig })) {
+        seen.push((doc as any).title);
+        if (seen.length === 2) break;
+      }
+      return seen;
+    });
+    expect(titles).toEqual(["P0", "P1"]);
+  });
+
+  test("applies the same per-document access filtering as find()", async () => {
+    const t = convexTest(schema, modules);
+    const titles = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      await ctx.db.insert("posts", { title: "Hidden", slug: "hidden", featured: true });
+      await ctx.db.insert("posts", { title: "Visible", slug: "visible", featured: false });
+      const seen: string[] = [];
+      for await (const doc of findIterator({
+        ctx,
+        collection: "posts",
+        config: undercountConfig,
+        auth: undercountViewerAuth,
+      })) {
+        seen.push((doc as any).title);
+      }
+      return seen;
+    });
+    expect(titles).toEqual(["Visible"]);
+  });
+});
+
+// ── `limit`/`paginationOpts` must keep reading past rows an access rule
+// drops, never under-counting just because the drop happened early in the
+// raw scan — see `collections/query/takeReadable.ts`.
+describe("find (server) — limit/pagination keep reading past unreadable rows", () => {
+  test("limit: N still returns N readable docs when the first N raw rows include unreadable ones", async () => {
+    const t = convexTest(schema, modules);
+    const docs = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      for (let i = 0; i < 5; i++) await ctx.db.insert("posts", { title: `Hidden ${i}`, slug: `h-${i}`, featured: true });
+      for (let i = 0; i < 5; i++) await ctx.db.insert("posts", { title: `Visible ${i}`, slug: `v-${i}`, featured: false });
+      return find({
+        ctx,
+        collection: "posts",
+        config: undercountConfig,
+        auth: undercountViewerAuth,
+        limit: 3,
+      });
+    });
+    expect(docs.map((d: any) => d.title)).toEqual(["Visible 0", "Visible 1", "Visible 2"]);
+  });
+
+  test("limit larger than the readable set returns fewer once the query is exhausted, never throws", async () => {
+    const t = convexTest(schema, modules);
+    const docs = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      for (let i = 0; i < 5; i++) await ctx.db.insert("posts", { title: `Hidden ${i}`, slug: `h-${i}`, featured: true });
+      await ctx.db.insert("posts", { title: "Visible", slug: "v", featured: false });
+      return find({
+        ctx,
+        collection: "posts",
+        config: undercountConfig,
+        auth: undercountViewerAuth,
+        limit: 10,
+      });
+    });
+    expect(docs).toHaveLength(1);
+  });
+
+  test("paginationOpts across pages has no gaps or duplicates when readable rows are interleaved with denied ones", async () => {
+    const t = convexTest(schema, modules);
+    const { all, pages } = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      const deniedPattern = [true, false, true, true, false, false, true, false, true, false];
+      for (let i = 0; i < deniedPattern.length; i++) {
+        await ctx.db.insert("posts", { title: `P${i}`, slug: `p-${i}`, featured: deniedPattern[i] });
+      }
+      const all = await find({ ctx, collection: "posts", config: undercountConfig, auth: undercountViewerAuth });
+      const pages: unknown[] = [];
+      let cursor: string | null = null;
+      let isDone = false;
+      while (!isDone) {
+        const page: any = await find({
+          ctx,
+          collection: "posts",
+          config: undercountConfig,
+          auth: undercountViewerAuth,
+          paginationOpts: { numItems: 2, cursor },
+        });
+        pages.push(...page.page);
+        cursor = page.continueCursor;
+        isDone = page.isDone;
+      }
+      return { all, pages };
+    });
+    expect((pages as any[]).map((d: any) => d.title)).toEqual(all.map((d: any) => d.title));
   });
 });
 

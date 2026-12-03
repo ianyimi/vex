@@ -314,6 +314,24 @@ export interface AdminCollectionConfigInput<
   icon?: IconName;
 
   /**
+   * Hides this collection from every admin UI surface — sidebar nav, the
+   * dashboard and `/admin/collections` card grids, and direct
+   * `/admin/collections/<slug>` navigation (rendered as not-found) — while
+   * keeping its schema, types, server API (`@vexcms/core/server`), and hooks
+   * fully usable. Meant for app-owned Convex tables that go through vex for
+   * their data layer but are never CMS content (e.g. a queue or cache table).
+   *
+   * **UI-only, not access control.** Access rules are completely untouched:
+   * a hidden collection is exactly as readable/writable through `find`/`get`/
+   * `create`/`update`/`delete` as before — don't rely on `hidden` to keep
+   * data private. A relationship field that explicitly targets a hidden
+   * collection still resolves and renders its picker normally; only the
+   * collection's OWN top-level admin surfaces disappear.
+   *
+   * @default false
+   */
+  hidden?: boolean;
+  /**
    * The default ("All") view — the view active whenever the URL carries no
    * `view=` param, AND the collection-wide list
    * settings that used to live on the now-deleted `admin.table`
@@ -391,6 +409,8 @@ export interface AdminCollectionConfig<
   /** The field used as the document's human-readable title in the admin panel. */
   useAsTitle: ConvexSystemField | NoInfer<TFieldSlug>;
   icon?: IconName;
+  /** Whether this collection is hidden from every admin UI surface. UI-only — see {@link AdminCollectionConfigInput.hidden}. @default false */
+  hidden: boolean;
 
   /** The resolved default ("All") view — always present, and every collection-wide list setting that used to live on the now-deleted `admin.table`. See {@link ResolvedDefaultView}. */
   view: ResolvedDefaultView<TFieldSlug>;

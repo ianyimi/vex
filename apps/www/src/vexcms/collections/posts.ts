@@ -43,9 +43,9 @@ export const posts = defineCollection({
       index: "by_slug",
       searchIndex: { name: "search_posts_slug", filterFields: [] },
       description: "URL-friendly post path, e.g. vexcms-0-1-0.",
-      validate: async ({ value, doc, ctx }) => {
+      validate: async ({ value, doc, vex }) => {
         await assertUniqueAmongPublished({
-          ctx,
+          vex,
           collection: TABLE_SLUG_POSTS,
           indexName: "by_slug",
           field: "slug",

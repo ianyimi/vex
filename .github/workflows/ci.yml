@@ -97,8 +97,17 @@ jobs:
           NEXT_PUBLIC_CONVEX_SITE_URL: ${{ secrets.NEXT_PUBLIC_CONVEX_SITE_URL }}
           NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL }}
 
+      - name: Generate www Route Types
+        # CI never builds apps/www (Vercel does), but its tsconfig includes the
+        # `.next/types` route types `next build` would emit. `next typegen` writes
+        # them without a build; SKIP_ENV_VALIDATION only lets next.config.ts load,
+        # and typegen makes no Convex calls. Same approach as apps/test on fork PRs.
+        run: pnpm --filter www exec next typegen
+        env:
+          SKIP_ENV_VALIDATION: "1"
+
       - name: Typecheck Packages
-        run: pnpm --filter "@vexcms/*" --filter "create-vexcms" --filter "docs" --filter "test" typecheck
+        run: pnpm --filter "@vexcms/*" --filter "create-vexcms" --filter "docs" --filter "test" --filter www typecheck
 
       - name: Test Packages
         run: pnpm --filter "@vexcms/*" --filter "create-vexcms" --filter www test

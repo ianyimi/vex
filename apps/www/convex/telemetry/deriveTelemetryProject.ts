@@ -176,7 +176,7 @@ function deriveScaffoldColumns(
  *   carries one.
  * @param props.existing - The project's current row, or `null` for a
  *   project's first-ever event.
- * @returns The complete column set for `ctx.db.insert`/`ctx.db.patch`.
+ * @returns The complete column set for the server API's `create`/`update`.
  */
 export function deriveTelemetryProject(props: {
   event: CliTelemetryEvent

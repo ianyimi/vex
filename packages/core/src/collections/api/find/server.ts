@@ -1,4 +1,11 @@
-import type { GenericDataModel, GenericDocument, NamedTableInfo, QueryInitializer } from "convex/server";
+import type {
+  ExpressionOrValue,
+  FilterBuilder,
+  GenericDataModel,
+  GenericDocument,
+  NamedTableInfo,
+  QueryInitializer,
+} from "convex/server";
 
 import type { CollectionSlug } from "../../../types/generated";
 import type { VexConfig } from "../../../config";
@@ -40,6 +47,7 @@ import { canonicalRowFilter, composeStatusQueryConstraint } from "../../../versi
 import { resolveQueryIndex } from "../../query/resolveQueryIndex";
 import { mergeDraftCounterparts } from "../../query/mergeDraftCounterparts";
 import { resolveWhereFields } from "../../query/resolveWhereFields";
+import { takeReadable, paginateUntilFull } from "../../query/takeReadable";
 import { resolveTotalDocsCap } from "../../query/resolveTotalDocsCap";
 import type { CollectionTableSort } from "../../types";
 import { VexError } from "../../../errors";
@@ -72,6 +80,43 @@ export interface FindServerArgs<
   limit?: number;
 
   /**
+   * When `true`, expect at most one row at the compiled query — the same
+   * point Convex's own `.unique()` inspects: after `withIndex`/`where`/the
+   * draft-status constraint are folded into the query, but before
+   * per-document readable filtering, draft-counterpart merging, or
+   * populate. Fetches at most 2 rows to decide; throws a `VexError`
+   * (`code: "NOT_UNIQUE"`) naming the collection when a second row is
+   * found, regardless of whether either row is itself readable by the
+   * caller — matching `.unique()`'s own "throws on the raw query, not the
+   * filtered result" behavior. Returns the single matching document —
+   * after readable filtering, draft merge, and populate/depth — or `null`
+   * when none match, or the lone match is unreadable.
+   *
+   * Mutually exclusive with `limit` and `paginationOpts`, both at the type
+   * level (the overload admitting `unique: true` requires `limit`/
+   * `paginationOpts` to be absent) and at runtime (`code:
+   * "UNIQUE_WITH_LIMIT"` if combined through an untyped call).
+   *
+   * A draft and its published counterpart share every index key a
+   * `where`/`withIndex` range narrows on, but the canonical-row filter
+   * `find` already applies to its query (see `drafts` above) excludes the
+   * counterpart draft from the compiled query before `unique` ever counts
+   * rows — the draft-twin pair counts as one match, not two.
+   *
+   * @example
+   * ```ts
+   * const bySlug = await find({
+   *   ctx,
+   *   collection: "posts",
+   *   withIndex: { name: "by_slug", range: (q) => q.eq("slug", "hello") },
+   *   unique: true,
+   * });
+   * // bySlug: SessionDocument | null
+   * ```
+   */
+  unique?: true;
+
+  /**
    * Result ordering. Equivalent to `.order("asc" | "desc")` on the Convex
    * query. Defaults to `"asc"` (insertion order).
    */
@@ -91,6 +136,27 @@ export interface FindServerArgs<
    * ```
    */
   where?: VexWhere<TCollectionSlug>;
+
+  /**
+   * Server-only raw predicate, applied as an additional `.filter()` on
+   * the compiled query — AND-ed with `where` and every access constraint,
+   * never a replacement for either. Typed exactly as Convex's own
+   * `FilterBuilder` over this collection's document (`q.eq`, `q.gt`,
+   * `q.add`, field-to-field comparisons — the full `.filter()` vocabulary),
+   * not the portable, serializable {@link VexWhere} tree `where` is. Use
+   * it for a predicate `where` cannot express (comparing two fields
+   * against each other, arithmetic); keep `where` for anything that must
+   * survive a save or a network hop.
+   *
+   * Never exposed on the network (`api.vex.find`) — a server-only escape
+   * hatch, same tier as `access`/`skipValidation` on the other ops.
+   *
+   * @example
+   * ```ts
+   * find({ ctx, config, collection: "posts", filter: (q) => q.gt(q.field("score"), q.field("threshold")) })
+   * ```
+   */
+  filter?: (q: FilterBuilder<NamedTableInfo<DataModel, TCollectionSlug>>) => ExpressionOrValue<boolean>;
 
   /**
    * Index to read through, with an optional range over its fields in
@@ -157,7 +223,7 @@ export interface FindServerArgs<
   drafts?: boolean;
 }
 
-// Overload 1: WITHOUT paginationOpts → returns array (most common case)
+// Overload 1: WITHOUT paginationOpts, not unique → returns array (most common case)
 export async function find<
   DataModel extends GenericDataModel,
   TCollectionSlug extends CollectionSlug,
@@ -165,13 +231,14 @@ export async function find<
   const D extends number = 0,
 >(
   args: FindServerArgs<DataModel, TCollectionSlug, TPopulate, D> & {
+    unique?: never;
     paginationOpts?: never;
   },
   // Inlined rather than `FindReturn<…>` so hover resolves to `Doc[]` — see the
   // display/assignability note in `../types`.
 ): Promise<DocReturnItem<TCollectionSlug, TPopulate, D>[]>;
 
-// Overload 2: WITH paginationOpts → returns PaginationResult
+// Overload 2: WITH paginationOpts, not unique → returns PaginationResult
 export async function find<
   DataModel extends GenericDataModel,
   TCollectionSlug extends CollectionSlug,
@@ -179,9 +246,27 @@ export async function find<
   const D extends number = 0,
 >(
   args: FindServerArgs<DataModel, TCollectionSlug, TPopulate, D> & {
+    unique?: never;
     paginationOpts: PaginationOptions;
   },
 ): Promise<PaginationResult<DocReturnItem<TCollectionSlug, TPopulate, D>>>;
+
+// Overload 3: unique: true → returns one document or null, same point Convex's
+// own `.unique()` inspects — see `FindServerArgs.unique`.
+export async function find<
+  DataModel extends GenericDataModel,
+  TCollectionSlug extends CollectionSlug,
+  const TPopulate extends PopulateShape<TCollectionSlug> = Record<string, never>,
+  const D extends number = 0,
+>(
+  args: FindServerArgs<DataModel, TCollectionSlug, TPopulate, D> & {
+    unique: true;
+    limit?: never;
+    paginationOpts?: never;
+  },
+  // Inlined rather than `GetReturn<…>` so hover resolves to `Doc | null` —
+  // see the display/assignability note in `../types`.
+): Promise<DocReturnItem<TCollectionSlug, TPopulate, D> | null>;
 
 /**
  * Find documents in a collection with optional pagination and total count.
@@ -199,10 +284,10 @@ export async function find<
  * type error, and a raw call omitting `auth` runs as `anonRole`.
  *
  * @param args - Find arguments including filters, sort, pagination, and count options
- * @returns Array of documents, or a `PaginationResult` (`{ page,
+ * @returns Array of documents, a single document or `null` when `unique: true`
+ *   (see {@link FindServerArgs.unique}), or a `PaginationResult` (`{ page,
  *   continueCursor, isDone }`, plus `totalDocs`/`totalDocsCapped` when the
  *   first page requested a count) when `paginationOpts` is given
- *
  * @example
  * ```ts
  * // Without pagination
@@ -235,7 +320,10 @@ export async function find<
 >(
   args: FindServerArgs<DataModel, TCollectionSlug, TPopulate, D>,
 ): Promise<
-  FindReturn<TCollectionSlug, TPopulate, D> | FindReturnPaginated<TCollectionSlug, TPopulate, D>
+  | FindReturn<TCollectionSlug, TPopulate, D>
+  | FindReturnPaginated<TCollectionSlug, TPopulate, D>
+  | DocReturnItem<TCollectionSlug, TPopulate, D>
+  | null
 > {
   // Effective drafts flag + the action it resolves under — see `resolveReadCall`
   // for the fallback a caller without `readDrafts` gets.
@@ -251,6 +339,13 @@ export async function find<
       code: "SORT_WITH_INDEX",
       collection: args.collection,
       message: `find: collection "${args.collection}" was called with both "sort" and "withIndex". Clients send "sort" (portable) or "withIndex" (explicit), never both.`,
+    });
+  }
+  if (args.unique && (args.limit !== undefined || args.paginationOpts !== undefined)) {
+    throw new VexError({
+      code: "UNIQUE_WITH_LIMIT",
+      collection: args.collection,
+      message: `find: collection "${args.collection}" was called with "unique: true" together with "limit"/"paginationOpts". They are mutually exclusive — "unique" fetches at most 2 rows on its own to decide.`,
     });
   }
   const accessIndex = resolveAccessQueryIndex({
@@ -355,26 +450,39 @@ export async function find<
   // NOT clobber `args.order` when the caller never asked for a `sort` at
   // all, so the pushdown-resolved order only applies when `sort` was set.
   const resolvedOrder = args.sort ? (queryIndexResolution?.order ?? args.order) : args.order;
-  const findQuery = buildQuery<DataModel, TCollectionSlug, TPopulate, D>({
-    ...args,
-    order: resolvedOrder,
-    resolvedIndex,
-    filter: andConvexQueryFilters({ filters: [accessFilter, callerFilter, draftCanonicalFilter] }),
-  });
+  const buildMainQuery = () =>
+    buildQuery<DataModel, TCollectionSlug, TPopulate, D>({
+      ...args,
+      order: resolvedOrder,
+      resolvedIndex,
+      filter: andConvexQueryFilters({ filters: [accessFilter, callerFilter, draftCanonicalFilter] }),
+      rawFilter: args.filter,
+    });
 
   const readable = (fetched: readonly GenericDocument[]) =>
     readableDocuments({ docs: fetched, access, auth: args.auth, resource, action, whereFields, fields: collectionConfig?.fields });
 
-  // 4. paginate OR take
+  // 4. unique OR paginate OR take
   let docs;
-  let convexPaginationResult: Awaited<ReturnType<typeof findQuery.paginate>> | undefined;
-  if (args.paginationOpts) {
-    convexPaginationResult = await findQuery.paginate(args.paginationOpts);
-    docs = readable(convexPaginationResult.page);
+  let convexPaginationResult: Awaited<ReturnType<ReturnType<typeof buildMainQuery>["paginate"]>> | undefined;
+  if (args.unique) {
+    const uniqueRows = await buildMainQuery().take(2);
+    if (uniqueRows.length > 1) {
+      throw new VexError({
+        code: "NOT_UNIQUE",
+        collection: args.collection,
+        message: `find: collection "${args.collection}" was called with "unique: true", but more than one document matched.`,
+      });
+    }
+    docs = readable(uniqueRows);
+  } else if (args.paginationOpts) {
+    const paginated = await paginateUntilFull({ buildQuery: buildMainQuery, paginationOpts: args.paginationOpts, readable });
+    convexPaginationResult = paginated.convexResult;
+    docs = paginated.page;
   } else if (args.limit !== undefined && args.limit > 0) {
-    docs = readable(await findQuery.take(args.limit));
+    docs = await takeReadable({ query: buildMainQuery(), limit: args.limit, readable });
   } else {
-    docs = readable(await findQuery.collect());
+    docs = readable(await buildMainQuery().collect());
   }
 
   // Draft-pair pagination fix: `docs` is already canonical-row-only (via
@@ -415,6 +523,10 @@ export async function find<
           args.auth,
         )) as unknown as FindReturn<TCollectionSlug, TPopulate, D>);
 
+  if (args.unique) {
+    return finalDocs[0] ?? null;
+  }
+
   if (args.paginationOpts && convexPaginationResult) {
     // The caller's identity, stamped onto every paginated page so the client can tell
     // a page resolved under the IDENTITY IT EXPECTS apart from one that's merely
@@ -446,6 +558,7 @@ export async function find<
         order: resolvedOrder,
         resolvedIndex,
         filter: andConvexQueryFilters({ filters: [accessFilter, callerFilter, draftCanonicalFilter] }),
+        rawFilter: args.filter,
       }); // Same filters as main query
       const { totalDocs, totalDocsCapped } = await resolveTotalDocsCap({ countQuery, countLimit, readable });
       return {
@@ -477,6 +590,7 @@ function buildQuery<
   props: FindServerArgs<DataModel, TCollectionSlug, TPopulate, D> & {
     resolvedIndex?: ConvexQueryIndex;
     filter?: ConvexQueryFilterFn;
+    rawFilter?: (q: FilterBuilder<NamedTableInfo<DataModel, TCollectionSlug>>) => ExpressionOrValue<boolean>;
   },
 ): QueryInitializer<NamedTableInfo<DataModel, TCollectionSlug>> {
   let q = props.ctx.db.query(props.collection);
@@ -493,6 +607,157 @@ function buildQuery<
   if (props.order) q = q.order(props.order);
   // 3. filter — access constraint and caller `where`, already and-ed by `andConvexQueryFilters`.
   if (props.filter) q = q.filter(props.filter);
+  // 4. rawFilter — server-only passthrough predicate, AND-ed on top via a second `.filter()`.
+  if (props.rawFilter) q = q.filter(props.rawFilter);
 
   return q;
+}
+
+/**
+ * Streaming counterpart of `find` — an async-iterable form that wraps
+ * `for await` directly over the compiled Convex query (the same
+ * `withIndex` → `order` → `filter` → `rawFilter` chain `find` builds) and
+ * yields one document at a time, after the SAME per-document pipeline
+ * `find` applies in bulk: readable filtering, draft-counterpart merge, and
+ * populate/depth — never collecting the full matching set into memory.
+ *
+ * Takes the same args as `find`, minus `limit`, `paginationOpts`,
+ * `unique`, and `sort` — all four are incompatible with an unbounded,
+ * one-at-a-time read: `limit`/`paginationOpts` bound or page a result set
+ * this never materializes as one; `unique` needs an upfront 2-row probe;
+ * `sort`'s index pushdown is pointless when nothing downstream competes
+ * for an index slot by result-set size. Pass `withIndex` directly for an
+ * ordered stream.
+ *
+ * Breaking out of a `for await` loop early (or any other early
+ * return/throw from the loop body) closes the underlying Convex query
+ * iterator via the async generator's own `return()` — no extra rows are
+ * read past the break.
+ *
+ * Populate runs per document rather than batched across a page, trading
+ * `find`'s batched-relationship-query efficiency for the O(1) memory this
+ * exists to provide — expected for any true stream.
+ *
+ * @param args - Same as {@link FindServerArgs}, minus `limit`,
+ *   `paginationOpts`, `unique`, and `sort`.
+ * @returns An `AsyncGenerator` yielding each readable, merged, populated document.
+ * @example
+ * ```ts
+ * for await (const post of findIterator({ ctx, config, collection: "posts" })) {
+ *   if (post.slug === target) break; // stops reading immediately
+ * }
+ * ```
+ */
+export async function* findIterator<
+  DataModel extends GenericDataModel,
+  TCollectionSlug extends CollectionSlug,
+  const TPopulate extends PopulateShape<TCollectionSlug> = Record<string, never>,
+  const D extends number = 0,
+>(
+  args: Omit<FindServerArgs<DataModel, TCollectionSlug, TPopulate, D>, "limit" | "paginationOpts" | "unique" | "sort">,
+): AsyncGenerator<DocReturnItem<TCollectionSlug, TPopulate, D>> {
+  const { access, action, resource, wantsDrafts } = resolveReadCall({
+    config: args.config,
+    access: args.access,
+    auth: args.auth,
+    collection: args.collection,
+    drafts: args.drafts,
+  });
+  const accessIndex = resolveAccessQueryIndex({
+    access,
+    user: args.auth?.user ?? null,
+    organization: args.auth?.organization,
+    resource,
+    action,
+  });
+  const collectionConfig = findCollectionConfig({ config: args.config, slug: args.collection });
+  const where = normalizeArrayStoredWhere({
+    where: convertCommitTsWhereToNs({
+      where: args.where as VexWhereNode<string> | undefined,
+      fields: collectionConfig?.fields ?? {},
+    }),
+    fields: collectionConfig?.fields ?? {},
+  });
+  const callerIndex = withIndexToConvexQueryIndex({
+    withIndex: args.withIndex as { name: string; range?: (q: never) => ConstraintResult } | undefined,
+  });
+  const callerFilter = whereToConvexQueryFilter({
+    where: where as VexWhere<string> | undefined,
+    fields: whereFieldNames({ config: args.config, collection: args.collection }),
+  });
+  const whereFields = await resolveWhereFields({
+    ctx: args.ctx,
+    config: args.config as VexConfig,
+    collection: args.collection,
+    collectionConfig,
+    where: where as VexWhereNode<string> | undefined,
+    access,
+    callerAccess: args.access,
+    auth: args.auth,
+    resource,
+  });
+  const rbacResolvedIndex = pickConvexQueryIndex({ accessIndex, callerIndex });
+  const rbacFilter = resolveQueryConstraint({
+    access,
+    user: args.auth?.user ?? null,
+    organization: args.auth?.organization,
+    resource,
+    action,
+    indexAlreadyApplied: accessIndex !== undefined && rbacResolvedIndex?.name === accessIndex.name,
+  });
+  const { resolvedIndex, accessFilter } = composeStatusQueryConstraint({
+    config: args.config,
+    collection: args.collection,
+    drafts: wantsDrafts,
+    resolvedIndex: rbacResolvedIndex,
+    accessFilter: rbacFilter,
+  });
+  const draftCanonicalFilter = canonicalRowFilter({
+    config: args.config,
+    collection: args.collection,
+    drafts: wantsDrafts,
+  });
+  const findQuery = buildQuery<DataModel, TCollectionSlug, TPopulate, D>({
+    ...(args as FindServerArgs<DataModel, TCollectionSlug, TPopulate, D>),
+    order: args.order,
+    resolvedIndex,
+    filter: andConvexQueryFilters({ filters: [accessFilter, callerFilter, draftCanonicalFilter] }),
+    rawFilter: args.filter,
+  });
+
+  const readable = (fetched: readonly GenericDocument[]) =>
+    readableDocuments({ docs: fetched, access, auth: args.auth, resource, action, whereFields, fields: collectionConfig?.fields });
+
+  const effectivePopulate =
+    args.populate ??
+    (args.depth !== undefined && args.depth > 0 && args.config
+      ? buildDepthPopulate<TPopulate>(args.config, args.collection, args.depth)
+      : undefined);
+  const hasPopulate = effectivePopulate !== undefined && Object.keys(effectivePopulate).length > 0;
+
+  for await (const raw of findQuery) {
+    const [doc] = readable([raw]);
+    if (doc === undefined) continue;
+
+    let merged: GenericDocument = doc;
+    if (wantsDrafts && collectionConfig?.versions?.drafts === true) {
+      const [withDraft] = await mergeDraftCounterparts({
+        ctx: args.ctx,
+        collection: args.collection,
+        docs: [doc],
+        access,
+        auth: args.auth,
+        resource,
+        action,
+        fields: collectionConfig?.fields,
+      });
+      if (withDraft !== undefined) merged = withDraft;
+    }
+
+    const [finalDoc] = !hasPopulate
+      ? [merged]
+      : await populateDocs(args.ctx, [merged], effectivePopulate as TPopulate, wantsDrafts, args.config, access, args.auth);
+    if (finalDoc === undefined) continue;
+    yield finalDoc as unknown as DocReturnItem<TCollectionSlug, TPopulate, D>;
+  }
 }

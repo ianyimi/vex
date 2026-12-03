@@ -1,16 +1,27 @@
 import { v } from "convex/values"
 
+import { find, remove } from "~/vexcms/api"
+
+import { TABLE_SLUG_TELEMETRY_CLI_EVENTS, TABLE_SLUG_TELEMETRY_DEPLOYMENTS, TABLE_SLUG_TELEMETRY_DEPLOYMENT_DAYS, TABLE_SLUG_TELEMETRY_PROJECTS } from "~/db/constants"
+
 import type { MutationCtx } from "../_generated/server"
 
-import { internalMutation } from "../_generated/server"
+import { vexInternalMutation } from "../vex"
 
 async function deleteTelemetryDeploymentDays(props: { ctx: MutationCtx; deploymentId: string }): Promise<void> {
-  const days = await props.ctx.db
-    .query("telemetryDeploymentDays")
-    .withIndex("by_deploymentId", (q) => q.eq("deploymentId", props.deploymentId))
-    .collect()
-  for (const day of days) {
-    await props.ctx.db.delete(day._id)
+  const days = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_TELEMETRY_DEPLOYMENT_DAYS,
+    ctx: props.ctx,
+    withIndex: { name: "by_deploymentId", range: (q) => q.eq("deploymentId", props.deploymentId) },
+  })
+  if (days.length > 0) {
+    await remove({
+      access: { bypass: true },
+      collection: TABLE_SLUG_TELEMETRY_DEPLOYMENT_DAYS,
+      ctx: props.ctx,
+      ids: days.map((day) => day._id),
+    })
   }
 }
 
@@ -22,32 +33,48 @@ async function deleteTelemetryDeploymentDays(props: { ctx: MutationCtx; deployme
  * linked to this project) are untouched — {@link deleteTelemetryDeployment}
  * covers those.
  */
-export const deleteTelemetryProject = internalMutation({
+export const deleteTelemetryProject = vexInternalMutation({
   args: { projectId: v.string() },
   handler: async (ctx, args) => {
-    const events = await ctx.db
-      .query("telemetryCliEvents")
-      .withIndex("by_projectId", (q) => q.eq("projectId", args.projectId))
-      .collect()
-    for (const event of events) {
-      await ctx.db.delete(event._id)
+    const events = await find({
+      access: { bypass: true },
+      collection: TABLE_SLUG_TELEMETRY_CLI_EVENTS,
+      ctx,
+      withIndex: { name: "by_projectId", range: (q) => q.eq("projectId", args.projectId) },
+    })
+    if (events.length > 0) {
+      await remove({
+        access: { bypass: true },
+        collection: TABLE_SLUG_TELEMETRY_CLI_EVENTS,
+        ctx,
+        ids: events.map((event) => event._id),
+      })
     }
 
-    const project = await ctx.db
-      .query("telemetryProjects")
-      .withIndex("by_projectId", (q) => q.eq("projectId", args.projectId))
-      .unique()
-    if (project) {
-      await ctx.db.delete(project._id)
+    const projects = await find({
+      access: { bypass: true },
+      collection: TABLE_SLUG_TELEMETRY_PROJECTS,
+      ctx,
+      withIndex: { name: "by_projectId", range: (q) => q.eq("projectId", args.projectId) },
+    })
+    if (projects.length > 0) {
+      await remove({
+        access: { bypass: true },
+        collection: TABLE_SLUG_TELEMETRY_PROJECTS,
+        ctx,
+        ids: projects.map((project) => project._id),
+      })
     }
 
-    const deployments = await ctx.db
-      .query("telemetryDeployments")
-      .withIndex("by_projectId", (q) => q.eq("projectId", args.projectId))
-      .collect()
+    const deployments = await find({
+      access: { bypass: true },
+      collection: TABLE_SLUG_TELEMETRY_DEPLOYMENTS,
+      ctx,
+      withIndex: { name: "by_projectId", range: (q) => q.eq("projectId", args.projectId) },
+    })
     for (const deployment of deployments) {
       await deleteTelemetryDeploymentDays({ ctx, deploymentId: deployment.deploymentId })
-      await ctx.db.delete(deployment._id)
+      await remove({ access: { bypass: true }, collection: TABLE_SLUG_TELEMETRY_DEPLOYMENTS, ctx, ids: [deployment._id] })
     }
   },
 })
@@ -59,16 +86,23 @@ export const deleteTelemetryProject = internalMutation({
  * machine). Leaves `telemetryCliEvents`/`telemetryProjects` untouched —
  * {@link deleteTelemetryProject} covers those.
  */
-export const deleteTelemetryDeployment = internalMutation({
+export const deleteTelemetryDeployment = vexInternalMutation({
   args: { deploymentId: v.string() },
   handler: async (ctx, args) => {
-    const deployment = await ctx.db
-      .query("telemetryDeployments")
-      .withIndex("by_deploymentId", (q) => q.eq("deploymentId", args.deploymentId))
-      .unique()
-    if (!deployment) return
+    const deployments = await find({
+      access: { bypass: true },
+      collection: TABLE_SLUG_TELEMETRY_DEPLOYMENTS,
+      ctx,
+      withIndex: { name: "by_deploymentId", range: (q) => q.eq("deploymentId", args.deploymentId) },
+    })
+    if (deployments.length === 0) return
 
     await deleteTelemetryDeploymentDays({ ctx, deploymentId: args.deploymentId })
-    await ctx.db.delete(deployment._id)
+    await remove({
+      access: { bypass: true },
+      collection: TABLE_SLUG_TELEMETRY_DEPLOYMENTS,
+      ctx,
+      ids: deployments.map((deployment) => deployment._id),
+    })
   },
 })

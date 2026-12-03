@@ -365,9 +365,13 @@ or global's slug, which is also the field factory's first type parameter:
 import { text, VexError } from "@vexcms/core"
 
 slug: text<typeof TABLE_SLUG_PAGES>({
-  validate: async ({ value, doc, ctx }) => {
-    const existing = await ctx.db.query("pages")
-      .withIndex("by_slug", (q) => q.eq("slug", value)).first()
+  validate: async ({ value, doc, vex }) => {
+    const existing = await vex.find({
+      collection: "pages",
+      withIndex: { name: "by_slug", range: (q) => q.eq("slug", value) },
+      unique: true,
+      access: { bypass: true },
+    })
     if (existing && existing._id !== doc._id) {
       throw new VexError({ code: "SLUG_CONFLICT", message: "Slug already in use." })
     }
@@ -394,9 +398,9 @@ typing a validator declared away from its field, but no config needs them.
 
 Collections run a shared write pipeline: `hasPermission` → `beforeChange` (may transform the
 payload or reject the write by throwing) → the generated Zod schema → each field's own
-`validate()` (async, server-only, receives `ctx` — safe for a `ctx.db` uniqueness query
-because Convex mutations are transactional) → the write → `afterChange` / `afterDelete`.
-`beforeDelete` runs the same way ahead of a hard delete.
+`validate()` (async, server-only, receives `ctx` and `vex` — safe for a `vex.find`
+uniqueness query because Convex mutations are transactional) → the write → `afterChange` /
+`afterDelete`. `beforeDelete` runs the same way ahead of a hard delete.
 
 ```typescript
 import { defineCollection, text, beforeChangeHook, textValidator, VexError } from "@vexcms/core"

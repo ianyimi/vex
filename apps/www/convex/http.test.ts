@@ -3,8 +3,9 @@ import { describe, expect, it } from "vitest"
 
 import "./vex"
 
-import { TELEMETRY_SCHEMA_VERSION } from "~/db/constants"
+import { TABLE_SLUG_TELEMETRY_CLI_EVENTS, TELEMETRY_SCHEMA_VERSION } from "~/db/constants"
 import { createConvexTest } from "~/testing/createConvexTest"
+import { find } from "~/vexcms/api"
 
 function cliEventBody(overrides: Record<string, unknown> = {}) {
   return {
@@ -37,7 +38,7 @@ describe("POST /telemetry/events", () => {
     })
 
     expect(response.status).toBe(204)
-    const events = await t.run((ctx) => ctx.db.query("telemetryCliEvents").collect())
+    const events = await t.run((ctx) => find({ access: { bypass: true }, collection: TABLE_SLUG_TELEMETRY_CLI_EVENTS, ctx }))
     expect(events).toHaveLength(0)
   })
 
@@ -50,7 +51,7 @@ describe("POST /telemetry/events", () => {
     })
 
     expect(response.status).toBe(413)
-    const events = await t.run((ctx) => ctx.db.query("telemetryCliEvents").collect())
+    const events = await t.run((ctx) => find({ access: { bypass: true }, collection: TABLE_SLUG_TELEMETRY_CLI_EVENTS, ctx }))
     expect(events).toHaveLength(0)
   })
 
@@ -63,7 +64,7 @@ describe("POST /telemetry/events", () => {
     })
 
     expect(response.status).toBe(204)
-    const events = await t.run((ctx) => ctx.db.query("telemetryCliEvents").collect())
+    const events = await t.run((ctx) => find({ access: { bypass: true }, collection: TABLE_SLUG_TELEMETRY_CLI_EVENTS, ctx }))
     expect(events).toHaveLength(1)
     expect(events[0]?.projectId).toBe("project-1")
   })

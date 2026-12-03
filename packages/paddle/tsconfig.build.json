@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {},
+    // Resolve workspace deps through their published `types` entry (dist/*.d.ts)
+    // rather than the `source` condition, so sibling source stays outside this
+    // program's `rootDir` (TS6059). Turbo's `dependsOn: ["^build"]` builds them first.
+    "customConditions": []
+  },
+  "exclude": [
+    "src/**/*.test.ts"
+  ]
+}

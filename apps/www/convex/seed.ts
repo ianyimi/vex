@@ -2,7 +2,7 @@ import type { RichTextDocument } from "@vexcms/core";
 import type { WithoutSystemFields } from "convex/server";
 
 import { assignArrayItemIds } from "@vexcms/core";
-import { getGlobal, upsertGlobal } from "@vexcms/core/server";
+import { saveDraft } from "@vexcms/core/server";
 
 import {
   GLOBAL_SLUG_SITE_SETTINGS,
@@ -30,6 +30,7 @@ import {
   BLOCK_SLUG_FAQ,
   BLOCK_SLUG_FEATURES,
   BLOCK_SLUG_FOOTER,
+  BLOCK_SLUG_FOUNDING_CHECKOUT,
   BLOCK_SLUG_HEADER,
   BLOCK_SLUG_HERO,
   BLOCK_SLUG_HOW_IT_WORKS,
@@ -38,10 +39,12 @@ import {
   BLOCK_SLUG_STATS,
 } from "~/vexcms/blocks/constants";
 import { footers, headers, pages, products } from "~/vexcms/collections";
+import { create, find, globals, update } from "~/vexcms/api";
 
 import type { Doc } from "./_generated/dataModel";
 
-import { internalMutation, type MutationCtx } from "./_generated/server";
+import { type MutationCtx } from "./_generated/server";
+import { vexInternalMutation } from "./vex";
 
 /**
  * The 6 tweakcn theme presets, lifted verbatim from
@@ -497,7 +500,7 @@ const LEGAL_ENTITY_NAME = "VexCMS LLC";
 const LEGAL_ENTITY_ADDRESS = "2108 N St, Ste N, Sacramento, CA 95816";
 
 /** "Last updated" on every policy: the date their text last changed. Bump it with any wording change. */
-const POLICIES_LAST_UPDATED = Date.UTC(2026, 10, 29);
+const POLICIES_LAST_UPDATED = Date.UTC(2026, 11, 2);
 
 const PADDLE_BUYER_TERMS_URL = "https://www.paddle.com/legal/checkout-buyer-terms";
 const PADDLE_PRIVACY_URL = "https://www.paddle.com/legal/privacy";
@@ -507,7 +510,7 @@ function mailto(address: string) {
   return link({ url: `mailto:${address}`, text: address });
 }
 
-/** The terms of service: Paddle's seller minimums plus the founding member licence. */
+/** The terms of service: Paddle's seller minimums plus founding membership. */
 const termsBody: RichTextDocument = [
   heading({ level: 2, text: "Who we are" }),
   paragraph(
@@ -534,24 +537,25 @@ const termsBody: RichTextDocument = [
     link({ url: "/refunds", text: "refund policy" }),
     " explains when you can get your money back.",
   ),
-  heading({ level: 2, text: "Founding member licence" }),
-  // LAWYER REVIEW: lifetime and licence scope
+  heading({ level: 2, text: "Founding membership" }),
+  // LAWYER REVIEW: what founding membership sells
   paragraph(
-    "A founding member licence is a one-time payment. It gives you lifetime access to every paid add-on VexCMS ships for your own projects, including ones that don't exist yet. It doesn't cover client work under the Agency tier or an enterprise contract; those are priced and handled separately.",
+    "Founding membership is a one-time payment. Until Pro launches, it gives you priority on your own bug reports: we triage and fix bugs you report before others. Feature requests aren't bugs and get no priority. Your votes on roadmap and feature-request discussions also carry extra weight, with no end date. Both use the GitHub username you give at checkout, which is optional.",
   ),
-  // LAWYER REVIEW: pre-order, Pro in 2027, 2027-12-31 refund
   paragraph(
-    "Today this is a licence for software that hasn't shipped yet. Pro is coming in 2027. If nothing has shipped by December 31, 2027, you can ask for a refund after that date, as the ",
-    link({ url: "/refunds", text: "refund policy" }),
-    " describes.",
+    "When Pro launches, bug-report priority ends, your extra vote weight stays, and founding members get Pro free, as described below.",
+  ),
+  // LAWYER REVIEW: goodwill Pro licence, not part of the purchase
+  paragraph(
+    "As a thank-you, founding members get a free licence to Pro for their own projects when it launches. That's a commitment from us on top of what you pay for, not the thing you're buying. It doesn't cover client work under the Agency tier or an enterprise contract; those are priced and handled separately.",
   ),
   // LAWYER REVIEW: back the project, not an investment
   paragraph(
-    "This is a licence purchase, not an investment. There's no profit share, no equity and no return beyond the licence itself. You're backing a project you want to see built.",
+    "This is not an investment. There's no profit share, no equity and no return beyond founding membership itself. You're backing a project you want to see built.",
   ),
   // LAWYER REVIEW: listing consent
   paragraph(
-    "A founding member is listed in the Founding members section of the VexCMS README only after opting in after checkout, under a display name they choose. You can opt out at any time by emailing ",
+    "A founding member is listed in the Founding members section of the VexCMS README only if they opt in, before paying or right after, under a display name they choose. You can opt out at any time by emailing ",
     mailto("business@vexcms.dev"),
     ", and a refunded purchase is removed from the list.",
   ),
@@ -600,16 +604,11 @@ const termsBody: RichTextDocument = [
   paragraph("Questions about these terms: ", mailto("support@vexcms.dev"), "."),
 ];
 
-/** The refund policy: Paddle's 14-day minimum plus the founding member ship-date refund. */
+/** The refund policy: Paddle's 14-day minimum. */
 const refundsBody: RichTextDocument = [
   heading({ level: 2, text: "14 days, no questions asked" }),
   paragraph(
     "You can get a full refund on any purchase within 14 days of buying it, for any reason.",
-  ),
-  // LAWYER REVIEW: pre-order, Pro in 2027, 2027-12-31 refund
-  heading({ level: 2, text: "If Pro hasn't shipped by the end of 2027" }),
-  paragraph(
-    "A founding member licence is bought before Pro exists. If nothing has shipped by December 31, 2027, you can ask for a full refund at any time after that date.",
   ),
   heading({ level: 2, text: "How to ask for a refund" }),
   paragraph(
@@ -623,7 +622,7 @@ const refundsBody: RichTextDocument = [
   ),
   heading({ level: 2, text: "What a refund ends" }),
   paragraph(
-    "A refund ends the licence it paid for and removes your name from the Founding members list.",
+    "A refund ends the founding membership it paid for, including the free Pro licence, and removes your name from the Founding members list.",
   ),
   heading({ level: 2, text: "Services" }),
   paragraph(
@@ -693,12 +692,12 @@ const privacyBody: RichTextDocument = [
   paragraph(
     "Purchases go through Paddle, our reseller and merchant of record. Paddle collects your payment and billing details as an independent controller under ",
     link({ url: PADDLE_PRIVACY_URL, text: "its own privacy notice" }),
-    "; we never see your card details. From Paddle we receive your email address, name, country, and Paddle's customer and transaction ids, and nothing else. We use them to deliver your licence, honour it when Pro ships, answer support requests and handle refunds. Legal basis: performing our contract with you.",
+    "; we never see your card details. From Paddle we receive your email address, name, country, and Paddle's customer and transaction ids. If you enter a GitHub username or a README display name before paying, it travels with your checkout through Paddle and we store it with your purchase record. We use these to prioritise your bug reports, weight your roadmap votes, honour the free Pro licence, answer support requests and handle refunds. Legal basis: performing our contract with you.",
   ),
   // LAWYER REVIEW: listing consent
   heading({ level: 3, text: "The Founding members list" }),
   paragraph(
-    "If you opt in after checkout, we publish the display name you choose (never your billing name) in the Founding members section of the VexCMS README. Legal basis: your consent. Withdraw it at any time by emailing ",
+    "If you opt in (before paying or right after), we publish the display name you choose (never your billing name) in the Founding members section of the VexCMS README. Legal basis: your consent. Withdraw it at any time by emailing ",
     mailto("business@vexcms.dev"),
     ", and we remove the name at the next README update. A refund removes it too.",
   ),
@@ -749,7 +748,7 @@ const privacyBody: RichTextDocument = [
   bulletItem("Anonymous demo accounts: 24 hours"),
   bulletItem("CLI and runtime telemetry: until you ask us to delete it"),
   bulletItem(
-    "Purchase records: while the licence exists, then as long as tax and accounting law requires",
+    "Purchase records: while the founding membership exists, then as long as tax and accounting law requires",
   ),
   bulletItem("The Founding members list: until you opt out or are refunded"),
   bulletItem("Email: as long as the conversation needs it"),
@@ -812,13 +811,21 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
 
   let activeThemeId: null | string = null;
   for (const preset of THEME_PRESETS) {
-    const existing = await ctx.db
-      .query(TABLE_SLUG_THEMES)
-      .withIndex("by_name", (q) => q.eq("name", preset.name))
-      .first();
+    const [existing] = await find({
+      access: { bypass: true },
+      collection: TABLE_SLUG_THEMES,
+      ctx,
+      withIndex: { name: "by_name", range: (q) => q.eq("name", preset.name) },
+    });
     if (existing) {
       if (mode === "patch") {
-        await ctx.db.patch(TABLE_SLUG_THEMES, existing._id, preset);
+        await update({
+          access: { bypass: true },
+          collection: TABLE_SLUG_THEMES,
+          ctx,
+          data: preset,
+          id: existing._id,
+        });
         patched.push(`theme:${preset.name}`);
       } else {
         skipped.push(`theme:${preset.name}`);
@@ -828,16 +835,15 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
       }
       continue;
     }
-    const id = await ctx.db.insert(TABLE_SLUG_THEMES, preset);
+    const id = await create({ access: { bypass: true }, collection: TABLE_SLUG_THEMES, ctx, data: preset });
     created.push(`theme:${preset.name}`);
     if (preset.name === "Stark × Ember") {
       activeThemeId = id;
     }
   }
 
-  const existingSettings = await getGlobal({
+  const existingSettings = await globals.get({
     ctx,
-    config,
     slug: GLOBAL_SLUG_SITE_SETTINGS,
     access: { bypass: true },
   });
@@ -850,11 +856,10 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
   if (existingSettings && mode !== "patch") {
     skipped.push("siteSettings");
   } else {
-    // `upsertGlobal` merges field by field, so passing only the seeded keys
+    // `globals.upsert` merges field by field, so passing only the seeded keys
     // leaves `adminTheme` and every SEO field an editor had set untouched.
-    await upsertGlobal({
+    await globals.upsert({
       ctx,
-      config,
       slug: GLOBAL_SLUG_SITE_SETTINGS,
       data: siteSettingsDoc,
       access: { bypass: true },
@@ -866,10 +871,12 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
     }
   }
 
-  const existingHeader = await ctx.db
-    .query(TABLE_SLUG_HEADERS)
-    .withIndex("by_name", (q) => q.eq("name", "Main Header"))
-    .first();
+  const [existingHeader] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_HEADERS,
+    ctx,
+    withIndex: { name: "by_name", range: (q) => q.eq("name", "Main Header") },
+  });
   const headerDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_HEADERS>> = assignArrayItemIds({
     fields: headers.fields,
     data: {
@@ -897,23 +904,25 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
         },
       ],
     },
-  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_HEADERS>>;
+  });
   if (existingHeader) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_HEADERS, existingHeader._id, headerDoc);
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_HEADERS, ctx, data: headerDoc, id: existingHeader._id });
       patched.push("header");
     } else {
       skipped.push("header");
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_HEADERS, headerDoc);
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_HEADERS, ctx, data: headerDoc });
     created.push("header");
   }
 
-  const existingFooter = await ctx.db
-    .query(TABLE_SLUG_FOOTERS)
-    .withIndex("by_name", (q) => q.eq("name", "Main Footer"))
-    .first();
+  const [existingFooter] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_FOOTERS,
+    ctx,
+    withIndex: { name: "by_name", range: (q) => q.eq("name", "Main Footer") },
+  });
   const footerDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_FOOTERS>> = assignArrayItemIds({
     fields: footers.fields,
     data: {
@@ -957,26 +966,25 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
         },
       ],
     },
-  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_FOOTERS>>;
+  });
   if (existingFooter) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_FOOTERS, existingFooter._id, footerDoc);
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_FOOTERS, ctx, data: footerDoc, id: existingFooter._id });
       patched.push("footer");
     } else {
       skipped.push("footer");
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_FOOTERS, footerDoc);
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_FOOTERS, ctx, data: footerDoc });
     created.push("footer");
   }
 
-  const existingHome = await ctx.db
-    .query(TABLE_SLUG_PAGES)
-    .withIndex("by_slug", (q) => q.eq("slug", "home"))
-    // `pages` is versioned: a draft row shares its published row's slug, and
-    // patching the draft here would leave two published rows.
-    .filter((q) => q.neq(q.field("vex_status"), "draft"))
-    .first();
+  const [existingHome] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_PAGES,
+    ctx,
+    withIndex: { name: "by_slug", range: (q) => q.eq("slug", "home") },
+  });
   const homePageDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>> = assignArrayItemIds({
     fields: pages.fields,
     data: {
@@ -984,7 +992,6 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
       slug: "home",
       // `pages` is versioned (`versions.drafts`): reads are published-only, so a
       // seeded row without this is invisible on the public site.
-      vex_status: "published",
       blocks: [
         {
           blockType: BLOCK_SLUG_HERO,
@@ -1376,26 +1383,25 @@ export const featuredPosts = query({
         },
       ],
     },
-  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>>;
+  });
   if (existingHome) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_PAGES, existingHome._id, homePageDoc);
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: homePageDoc, id: existingHome._id });
       patched.push("page:home");
     } else {
       skipped.push("page:home");
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_PAGES, homePageDoc);
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: homePageDoc, status: "published" });
     created.push("page:home");
   }
 
-  const existingFeatures = await ctx.db
-    .query(TABLE_SLUG_PAGES)
-    .withIndex("by_slug", (q) => q.eq("slug", "features"))
-    // `pages` is versioned: a draft row shares its published row's slug, and
-    // patching the draft here would leave two published rows.
-    .filter((q) => q.neq(q.field("vex_status"), "draft"))
-    .first();
+  const [existingFeatures] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_PAGES,
+    ctx,
+    withIndex: { name: "by_slug", range: (q) => q.eq("slug", "features") },
+  });
   const featuresPageDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>> = assignArrayItemIds({
     fields: pages.fields,
     data: {
@@ -1403,7 +1409,6 @@ export const featuredPosts = query({
       slug: "features",
       // `pages` is versioned (`versions.drafts`): reads are published-only, so a
       // seeded row without this is invisible on the public site.
-      vex_status: "published",
       blocks: [
         {
           blockType: BLOCK_SLUG_HERO,
@@ -1680,26 +1685,25 @@ export const testimonials = defineTable({
         },
       ],
     },
-  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>>;
+  });
   if (existingFeatures) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_PAGES, existingFeatures._id, featuresPageDoc);
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: featuresPageDoc, id: existingFeatures._id });
       patched.push("page:features");
     } else {
       skipped.push("page:features");
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_PAGES, featuresPageDoc);
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: featuresPageDoc, status: "published" });
     created.push("page:features");
   }
 
-  const existingRoadmapPage = await ctx.db
-    .query(TABLE_SLUG_PAGES)
-    .withIndex("by_slug", (q) => q.eq("slug", "roadmap"))
-    // `pages` is versioned: a draft row shares its published row's slug, and
-    // patching the draft here would leave two published rows.
-    .filter((q) => q.neq(q.field("vex_status"), "draft"))
-    .first();
+  const [existingRoadmapPage] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_PAGES,
+    ctx,
+    withIndex: { name: "by_slug", range: (q) => q.eq("slug", "roadmap") },
+  });
   const roadmapPageDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>> = assignArrayItemIds({
     fields: pages.fields,
     data: {
@@ -1707,7 +1711,6 @@ export const testimonials = defineTable({
       slug: "roadmap",
       // `pages` is versioned (`versions.drafts`): reads are published-only, so a
       // seeded row without this is invisible on the public site.
-      vex_status: "published",
       blocks: [
         {
           blockType: BLOCK_SLUG_HERO,
@@ -1968,30 +1971,30 @@ export const testimonials = defineTable({
         },
       ],
     },
-  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>>;
+  });
   if (existingRoadmapPage) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_PAGES, existingRoadmapPage._id, roadmapPageDoc);
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: roadmapPageDoc, id: existingRoadmapPage._id });
       patched.push("page:roadmap");
     } else {
       skipped.push("page:roadmap");
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_PAGES, roadmapPageDoc);
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: roadmapPageDoc, status: "published" });
     created.push("page:roadmap");
   }
 
-  const existingBrandPage = await ctx.db
-    .query(TABLE_SLUG_PAGES)
-    .withIndex("by_slug", (q) => q.eq("slug", "brand"))
-    .filter((q) => q.neq(q.field("vex_status"), "draft"))
-    .first();
+  const [existingBrandPage] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_PAGES,
+    ctx,
+    withIndex: { name: "by_slug", range: (q) => q.eq("slug", "brand") },
+  });
   const brandPageDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>> = assignArrayItemIds({
     fields: pages.fields,
     data: {
       title: "Brand",
       slug: "brand",
-      vex_status: "published",
       blocks: [
         {
           blockType: BLOCK_SLUG_HERO,
@@ -2021,31 +2024,31 @@ export const testimonials = defineTable({
         },
       ],
     },
-  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>>;
+  });
   if (existingBrandPage) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_PAGES, existingBrandPage._id, brandPageDoc);
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: brandPageDoc, id: existingBrandPage._id });
       patched.push("page:brand");
     } else {
       skipped.push("page:brand");
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_PAGES, brandPageDoc);
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: brandPageDoc, status: "published" });
     created.push("page:brand");
   }
 
-  const existingAccessibilityPage = await ctx.db
-    .query(TABLE_SLUG_PAGES)
-    .withIndex("by_slug", (q) => q.eq("slug", "accessibility"))
-    .filter((q) => q.neq(q.field("vex_status"), "draft"))
-    .first();
+  const [existingAccessibilityPage] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_PAGES,
+    ctx,
+    withIndex: { name: "by_slug", range: (q) => q.eq("slug", "accessibility") },
+  });
   const accessibilityPageDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>> =
     assignArrayItemIds({
       fields: pages.fields,
       data: {
         title: "Accessibility",
         slug: "accessibility",
-        vex_status: "published",
         blocks: [
           {
             blockType: BLOCK_SLUG_HERO,
@@ -2103,30 +2106,30 @@ export const testimonials = defineTable({
           },
         ],
       },
-    }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>>;
+    });
   if (existingAccessibilityPage) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_PAGES, existingAccessibilityPage._id, accessibilityPageDoc);
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: accessibilityPageDoc, id: existingAccessibilityPage._id });
       patched.push("page:accessibility");
     } else {
       skipped.push("page:accessibility");
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_PAGES, accessibilityPageDoc);
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: accessibilityPageDoc, status: "published" });
     created.push("page:accessibility");
   }
 
-  const existingFoundingPage = await ctx.db
-    .query(TABLE_SLUG_PAGES)
-    .withIndex("by_slug", (q) => q.eq("slug", "founding"))
-    .filter((q) => q.neq(q.field("vex_status"), "draft"))
-    .first();
+  const [existingFoundingPage] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_PAGES,
+    ctx,
+    withIndex: { name: "by_slug", range: (q) => q.eq("slug", "founding") },
+  });
   const foundingPageDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>> = assignArrayItemIds({
     fields: pages.fields,
     data: {
       title: "Founding members",
       slug: "founding",
-      vex_status: "published",
       blocks: [
         {
           blockType: BLOCK_SLUG_HERO,
@@ -2139,35 +2142,64 @@ export const testimonials = defineTable({
             "VexCMS is built and maintained by one developer. If you want to back that work directly — not wait for a feature, not negotiate a contract — this is the way to do it today.",
         },
         {
-          blockType: BLOCK_SLUG_FAQ,
-          blockName: "FAQ",
-          id: "founding-faq",
+          blockType: BLOCK_SLUG_FOUNDING_CHECKOUT,
+          blockName: "Founding checkout",
+          id: "founding-checkout",
           heading: "Founding member",
-          subheading: "",
-          supportLink: "",
+          // LAWYER REVIEW: what founding membership sells
+          subheading:
+            "Priority on your bug reports until Pro launches, extra weight on your roadmap votes for good, and Pro free for your own projects when it launches.",
+          buttonLabel: "Back as a founding member — $795",
+          note: "One-time payment. Paddle, our merchant of record, runs the checkout and emails your receipt.",
+          soldOutLabel:
+            "Every founding seat is taken. Thank you to everyone who backed the project.",
+          unavailableLabel: "The founding checkout isn't open yet.",
+          errorLabel: "The checkout couldn't open. Please try again, or email business@vexcms.dev.",
+          githubUsernameLabel: "GitHub username (optional)",
+          githubUsernameHint:
+            "So we can recognise your bug reports and count your roadmap votes as extra.",
+          githubUsernameError: "That isn't a valid GitHub username.",
+          consentLabel: "List me as a founding member in the VexCMS README.",
+          displayNameLabel: "Display name (not your billing name)",
+          successHeading: "Thank you for backing VexCMS",
+          successBody:
+            "Paddle has emailed your receipt. You can ask for a refund within 14 days, no questions asked.",
+          optInHeading: "Your founding details",
+          optInBody:
+            "Add your GitHub username so your bug reports get priority and your roadmap votes carry extra weight, and choose whether to be listed in the README. Both are optional; opt out of the listing any time by emailing business@vexcms.dev.",
+          optInButtonLabel: "Save",
+          savedBody: "Saved. Thanks!",
+          githubSavedLabel: "Bug reports from @{username} get priority.",
+          pendingLabel: "Confirming purchase…",
+          listedBody: "You're on the list. Your name appears at the next README update.",
+          overCapBody:
+            "The last founding seat sold just before your payment went through, so we've refunded it in full. Paddle emails you when the refund is processed.",
           items: [
             {
               question: "What do I get?",
-              // LAWYER REVIEW: lifetime and licence scope
+              // LAWYER REVIEW: what founding membership sells
               answer: [
                 paragraph(
-                  "A founding member licence gives you lifetime access to every paid add-on VexCMS ships for your own projects, including ones that don't exist yet. It doesn't cover client work under the Agency tier or an enterprise contract — those are priced and handled separately.",
+                  "Until Pro launches, priority on your own bug reports: open them on GitHub as usual and we triage and fix them before others. Feature requests aren't bugs and get no priority — instead, your votes on roadmap and feature-request discussions carry extra weight, for as long as we hold those votes.",
                 ),
-                paragraph("Founding member — $795, one time. Lifetime, for your own projects."),
                 paragraph(
-                  "Prices go up as the project reaches milestones — buy now, keep this price forever. Limited to the first 30 founding seats, expandable to 50 later.",
+                  "Both work through the GitHub username you can enter before paying. When Pro launches, bug-report priority ends, your extra vote weight stays, and you get Pro free for your own projects.",
+                ),
+                paragraph("Founding member — $795, one time."),
+                paragraph(
+                  "Prices go up as the project reaches milestones. Limited to the first 30 founding seats, expandable to 50 later.",
                 ),
               ],
             },
             {
-              question: "What do I get today, and what comes later?",
-              // LAWYER REVIEW: pre-order, Pro in 2027, 2027-12-31 refund
+              question: "What else comes with it?",
+              // LAWYER REVIEW: goodwill Pro licence, not part of the purchase
               answer: [
                 paragraph(
-                  "Today, this is a licence for software that doesn't exist yet. Pro is coming in 2027. You're not buying a shipped product — you're backing the work that builds it.",
+                  "Early access to Pro betas as they're built, and your name in the Founding members list in the VexCMS README if you opt in.",
                 ),
                 paragraph(
-                  "What you get right away: your name listed as a founding member in VexCMS's own Sponsors section, if you opt in; early access to Pro betas as they're built; and priority on your own bug reports. What you get later is the licence itself, once it ships.",
+                  "When Pro launches (planned for 2027), founding members get a free Pro licence for their own projects, as a thank-you on top of what you pay for. It doesn't cover client work under the Agency tier or an enterprise contract — those are priced and handled separately.",
                 ),
               ],
             },
@@ -2175,16 +2207,15 @@ export const testimonials = defineTable({
               question: "What are the terms?",
               // LAWYER REVIEW: back the project, not an investment
               answer: [
-                bulletItem("This is a one-time payment. You never pay for this licence again."),
-                bulletItem("Refund within 14 days of purchase, no questions asked."),
                 bulletItem(
-                  "If nothing has shipped by December 31, 2027, you can also ask for a refund after that.",
+                  "This is a one-time payment. You never pay for founding membership again.",
                 ),
+                bulletItem("Refund within 14 days of purchase, no questions asked."),
                 bulletItem(
                   "Our order process is conducted by our online reseller Paddle.com. Paddle.com is the merchant of record for all our orders and provides all customer service inquiries. Paddle's buyer terms (and its own 14-day refund right) apply to your purchase.",
                 ),
                 bulletItem(
-                  "This is a licence purchase, not an investment. There's no profit share, no equity, no return beyond the licence itself — you're backing a project you want to see built, the way you'd back a creator's work anywhere else.",
+                  "This is not an investment. There's no profit share, no equity, no return beyond founding membership itself — you're backing a project you want to see built, the way you'd back a creator's work anywhere else.",
                 ),
                 paragraph(
                   "The full ",
@@ -2200,7 +2231,7 @@ export const testimonials = defineTable({
               // LAWYER REVIEW: listing consent
               answer: [
                 paragraph(
-                  "Only if you say yes. After checkout you can opt in to the Founding members list in the VexCMS README, under a display name you choose — never your billing name. Change your mind any time: email ",
+                  "Only if you say yes. Tick the box above the button before paying and choose a display name — never your billing name — for the Founding members list in the VexCMS README. Change your mind any time: email ",
                   mailto("business@vexcms.dev"),
                   " and the name comes off at the next README update. A refund removes it too.",
                 ),
@@ -2208,36 +2239,42 @@ export const testimonials = defineTable({
             },
             {
               question: "Who do I contact?",
-              answer: [paragraph("Questions about founding membership: ", mailto("business@vexcms.dev"), ".")],
+              answer: [
+                paragraph(
+                  "Questions about founding membership: ",
+                  mailto("business@vexcms.dev"),
+                  ".",
+                ),
+              ],
             },
           ],
         },
       ],
     },
-  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>>;
+  });
   if (existingFoundingPage) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_PAGES, existingFoundingPage._id, foundingPageDoc);
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: foundingPageDoc, id: existingFoundingPage._id });
       patched.push("page:founding");
     } else {
       skipped.push("page:founding");
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_PAGES, foundingPageDoc);
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: foundingPageDoc, status: "published" });
     created.push("page:founding");
   }
 
-  const existingServicesPage = await ctx.db
-    .query(TABLE_SLUG_PAGES)
-    .withIndex("by_slug", (q) => q.eq("slug", "services"))
-    .filter((q) => q.neq(q.field("vex_status"), "draft"))
-    .first();
+  const [existingServicesPage] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_PAGES,
+    ctx,
+    withIndex: { name: "by_slug", range: (q) => q.eq("slug", "services") },
+  });
   const servicesPageDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>> = assignArrayItemIds({
     fields: pages.fields,
     data: {
       title: "Services",
       slug: "services",
-      vex_status: "published",
       blocks: [
         {
           blockType: BLOCK_SLUG_HERO,
@@ -2315,16 +2352,16 @@ export const testimonials = defineTable({
         },
       ],
     },
-  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>>;
+  });
   if (existingServicesPage) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_PAGES, existingServicesPage._id, servicesPageDoc);
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: servicesPageDoc, id: existingServicesPage._id });
       patched.push("page:services");
     } else {
       skipped.push("page:services");
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_PAGES, servicesPageDoc);
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: servicesPageDoc, status: "published" });
     created.push("page:services");
   }
 
@@ -2332,16 +2369,14 @@ export const testimonials = defineTable({
     {
       title: "Terms of service",
       slug: POLICY_SLUGS.terms,
-      vex_status: "published",
       lastUpdated: POLICIES_LAST_UPDATED,
       description:
-        "The terms for using vexcms.dev and buying VexCMS licences, sold through Paddle as merchant of record.",
+        "The terms for using vexcms.dev and buying founding membership, sold through Paddle as merchant of record.",
       body: termsBody,
     },
     {
       title: "Refund policy",
       slug: POLICY_SLUGS.refunds,
-      vex_status: "published",
       lastUpdated: POLICIES_LAST_UPDATED,
       description:
         "Every purchase is refundable within 14 days, no questions asked. This page explains how to ask and what a refund ends.",
@@ -2350,7 +2385,6 @@ export const testimonials = defineTable({
     {
       title: "Privacy notice",
       slug: POLICY_SLUGS.privacy,
-      vex_status: "published",
       lastUpdated: POLICIES_LAST_UPDATED,
       description:
         "What vexcms.dev, the CLI and deployed VexCMS sites collect, why, who receives it, how long it's kept, and your rights.",
@@ -2358,20 +2392,21 @@ export const testimonials = defineTable({
     },
   ];
   for (const policyDoc of policyDocs) {
-    const existingPolicy = await ctx.db
-      .query(TABLE_SLUG_POLICIES)
-      .withIndex("by_slug", (q) => q.eq("slug", policyDoc.slug))
-      .filter((q) => q.neq(q.field("vex_status"), "draft"))
-      .first();
+    const [existingPolicy] = await find({
+      access: { bypass: true },
+      collection: TABLE_SLUG_POLICIES,
+      ctx,
+      withIndex: { name: "by_slug", range: (q) => q.eq("slug", policyDoc.slug) },
+    });
     if (existingPolicy) {
       if (mode === "patch") {
-        await ctx.db.patch(TABLE_SLUG_POLICIES, existingPolicy._id, policyDoc);
+        await update({ access: { bypass: true }, collection: TABLE_SLUG_POLICIES, ctx, data: policyDoc, id: existingPolicy._id });
         patched.push(`policy:${policyDoc.slug}`);
       } else {
         skipped.push(`policy:${policyDoc.slug}`);
       }
     } else {
-      await ctx.db.insert(TABLE_SLUG_POLICIES, policyDoc);
+      await create({ access: { bypass: true }, collection: TABLE_SLUG_POLICIES, ctx, data: policyDoc, status: "published" });
       created.push(`policy:${policyDoc.slug}`);
     }
   }
@@ -2382,18 +2417,21 @@ export const testimonials = defineTable({
   // so the locator cannot filter on `vex_status: "published"` the way the
   // page locators above do — collect by slug and prefer a non-draft row, the
   // same preference order `getBySlugPreview` already uses.
-  const announcementRows = await ctx.db
-    .query(TABLE_SLUG_POSTS)
-    .withIndex("by_slug", (q) => q.eq("slug", "vexcms-0-1-0"))
-    .collect();
+  const announcementRows = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_POSTS,
+    ctx,
+    drafts: true,
+    withIndex: { name: "by_slug", range: (q) => q.eq("slug", "vexcms-0-1-0") },
+  });
   const existingAnnouncementPost =
     announcementRows.find((row) => row.vex_status !== "draft") ?? announcementRows[0];
+  const announcementSeedStatus = "draft" as const;
   const announcementPostDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_POSTS>> = {
     title: "VexCMS 0.1.0",
     slug: "vexcms-0-1-0",
     excerpt:
       "PLACEHOLDER — replace before D1: VexCMS is Apache-2.0 licensed, built and maintained by one developer.",
-    vex_status: "draft",
     body: [
       { type: "h2", children: [{ text: "VexCMS 0.1.0" }] },
       { type: "p", children: [{ text: "VexCMS is Apache-2.0 licensed." }] },
@@ -2465,17 +2503,37 @@ export const testimonials = defineTable({
     existingAnnouncementPost !== undefined && existingAnnouncementPost.vex_status !== "draft";
   if (existingAnnouncementPost) {
     if (mode === "patch") {
-      if (announcementPublishedInAdmin && announcementPostDoc.vex_status === "draft") {
+      if (announcementPublishedInAdmin && announcementSeedStatus === "draft") {
         skipped.push("post:vexcms-0-1-0 (published in admin; seed is draft)");
+      } else if (announcementPublishedInAdmin) {
+        await update({ access: { bypass: true }, collection: TABLE_SLUG_POSTS, ctx, data: announcementPostDoc, id: existingAnnouncementPost._id });
+        patched.push("post:vexcms-0-1-0");
       } else {
-        await ctx.db.patch(TABLE_SLUG_POSTS, existingAnnouncementPost._id, announcementPostDoc);
+        // `update()` unconditionally rejects a draft-status row ("use
+        // versions.saveDraft to edit it" — `update/server.ts`); the
+        // announcement is still a draft pre-D1, so patching it goes
+        // through `saveDraft` instead.
+        await saveDraft({
+          access: { bypass: true },
+          collection: TABLE_SLUG_POSTS,
+          config,
+          ctx,
+          data: announcementPostDoc,
+          id: existingAnnouncementPost._id,
+        });
         patched.push("post:vexcms-0-1-0");
       }
     } else {
       skipped.push("post:vexcms-0-1-0");
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_POSTS, announcementPostDoc);
+    await create({
+      access: { bypass: true },
+      collection: TABLE_SLUG_POSTS,
+      ctx,
+      data: announcementPostDoc,
+      status: announcementSeedStatus,
+    });
     created.push("post:vexcms-0-1-0");
   }
 
@@ -2489,11 +2547,11 @@ export const testimonials = defineTable({
   // Review" hidden-where preset). `contributorId` is only set when the
   // `user` table already has rows — www seeds before the first sign-in, so
   // it can be empty and this must never throw.
-  const existingTestimonials = await ctx.db.query(TABLE_SLUG_TESTIMONIALS).take(1);
+  const existingTestimonials = await find({ access: { bypass: true }, collection: TABLE_SLUG_TESTIMONIALS, ctx, limit: 1 });
   if (existingTestimonials.length > 0) {
     skipped.push("testimonials (already seeded)");
   } else {
-    const contributors = await ctx.db.query(TABLE_SLUG_USERS).take(3);
+    const contributors = await find({ access: { bypass: true }, collection: TABLE_SLUG_USERS, ctx, limit: 3 });
     const sources = Object.values(TESTIMONIAL_SOURCES);
     const companies = [
       "Northwind",
@@ -2519,17 +2577,22 @@ export const testimonials = defineTable({
     ];
     for (let i = 0; i < 200; i++) {
       const name = names[i % names.length];
-      await ctx.db.insert(TABLE_SLUG_TESTIMONIALS, {
-        customerName: `${name} ${i}`,
-        company: companies[i % companies.length],
-        quote: `Testimonial #${i} — switching to VexCMS cut our admin workflow time dramatically.`,
-        rating: (i % 5) + 1,
-        source: [sources[i % sources.length]],
-        featured: i % 3 === 0,
-        approved: i % 3 !== 1,
-        contributorId:
-          contributors.length > 0 ? [contributors[i % contributors.length]._id] : undefined,
-        internalScore: 10 + ((i * 7) % 90),
+      await create({
+        access: { bypass: true },
+        collection: TABLE_SLUG_TESTIMONIALS,
+        ctx,
+        data: {
+          customerName: `${name} ${i}`,
+          company: companies[i % companies.length],
+          quote: `Testimonial #${i} — switching to VexCMS cut our admin workflow time dramatically.`,
+          rating: (i % 5) + 1,
+          source: [sources[i % sources.length]],
+          featured: i % 3 === 0,
+          approved: i % 3 !== 1,
+          contributorId:
+            contributors.length > 0 ? [contributors[i % contributors.length]._id] : undefined,
+          internalScore: 10 + ((i * 7) % 90),
+        },
       });
     }
     created.push("testimonials x200");
@@ -2542,7 +2605,7 @@ export const testimonials = defineTable({
   // values, `archived` true for every 5th row (hidden from the Catalog/
   // Pricing preset views), `highlights`/`specs`/`metadata` populated so the
   // Fields tab has real nested data to show.
-  const existingProducts = await ctx.db.query(TABLE_SLUG_PRODUCTS).take(1);
+  const existingProducts = await find({ access: { bypass: true }, collection: TABLE_SLUG_PRODUCTS, ctx, limit: 1 });
   if (existingProducts.length > 0) {
     skipped.push("products (already seeded)");
   } else {
@@ -2563,9 +2626,11 @@ export const testimonials = defineTable({
     for (let i = 0; i < 10; i++) {
       const productName = productNames[i];
       const slug = productName.toLowerCase();
-      await ctx.db.insert(
-        TABLE_SLUG_PRODUCTS,
-        assignArrayItemIds({
+      await create({
+        access: { bypass: true },
+        collection: TABLE_SLUG_PRODUCTS,
+        ctx,
+        data: assignArrayItemIds({
           fields: products.fields,
           data: {
             name: productName,
@@ -2593,8 +2658,8 @@ export const testimonials = defineTable({
             specs: { sku: `SKU-${1000 + i}`, weightGrams: 100 + i * 50 },
             metadata: { tier: productStatuses[i % productStatuses.length], seedIndex: i },
           },
-        }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PRODUCTS>>,
-      );
+        }),
+      });
     }
     created.push("products x10");
   }
@@ -2604,7 +2669,7 @@ export const testimonials = defineTable({
   // rotates through all 4 values, `status` through all 5, `score` spans
   // 0-100 with every 4th row at 80+ (the "Hot Leads" hidden-where preset),
   // `subscribed` true for roughly 1 in 3 (the "Newsletter" preset).
-  const existingLeads = await ctx.db.query(TABLE_SLUG_LEADS).take(1);
+  const existingLeads = await find({ access: { bypass: true }, collection: TABLE_SLUG_LEADS, ctx, limit: 1 });
   if (existingLeads.length > 0) {
     skipped.push("leads (already seeded)");
   } else {
@@ -2638,16 +2703,21 @@ export const testimonials = defineTable({
     for (let i = 0; i < 60; i++) {
       const name = names[i % names.length];
       const company = companies[i % companies.length];
-      await ctx.db.insert(TABLE_SLUG_LEADS, {
-        fullName: `${name} ${i}`,
-        company,
-        email: `${name.toLowerCase().replace(" ", ".")}${i}@${company.toLowerCase().replace(/\s+/g, "")}.example`,
-        source: [leadSources[i % leadSources.length]],
-        status: [leadStatuses[i % leadStatuses.length]],
-        score: i % 4 === 0 ? 80 + (i % 20) : (i * 13) % 80,
-        internalNotes: `Lead #${i} — follow up after the ${leadStatuses[i % leadStatuses.length]} touchpoint.`,
-        followUpOn: baseFollowUpOn + i * 7 * 24 * 60 * 60 * 1000,
-        subscribed: i % 3 === 0,
+      await create({
+        access: { bypass: true },
+        collection: TABLE_SLUG_LEADS,
+        ctx,
+        data: {
+          fullName: `${name} ${i}`,
+          company,
+          email: `${name.toLowerCase().replace(" ", ".")}${i}@${company.toLowerCase().replace(/\s+/g, "")}.example`,
+          source: [leadSources[i % leadSources.length]],
+          status: [leadStatuses[i % leadStatuses.length]],
+          score: i % 4 === 0 ? 80 + (i % 20) : (i * 13) % 80,
+          internalNotes: `Lead #${i} — follow up after the ${leadStatuses[i % leadStatuses.length]} touchpoint.`,
+          followUpOn: baseFollowUpOn + i * 7 * 24 * 60 * 60 * 1000,
+          subscribed: i % 3 === 0,
+        },
       });
     }
     created.push("leads x60");
@@ -2666,7 +2736,7 @@ export const testimonials = defineTable({
  *
  * Run from terminal: `pnpm seed` (`npx convex run seed:init`)
  */
-export const init = internalMutation({
+export const init = vexInternalMutation({
   args: {},
   handler: async (ctx) => runSeed(ctx, "insert"),
 });
@@ -2686,7 +2756,7 @@ export const init = internalMutation({
  *
  * Run from terminal: `pnpm seed:reinit` (`npx convex run seed:reinit`)
  */
-export const reinit = internalMutation({
+export const reinit = vexInternalMutation({
   args: {},
   handler: async (ctx) => runSeed(ctx, "patch"),
 });

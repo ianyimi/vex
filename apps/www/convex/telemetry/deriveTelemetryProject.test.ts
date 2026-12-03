@@ -1,12 +1,35 @@
-import { describe, expect, it } from "vitest"
 import type { CliTelemetryEvent } from "@vexcms/telemetry"
 
-import type { Doc, Id } from "../_generated/dataModel"
+// @vitest-environment edge-runtime
+import { describe, expect, it } from "vitest"
+
+import { TABLE_SLUG_TELEMETRY_PROJECTS } from "~/db/constants"
+import { createConvexTest } from "~/testing/createConvexTest"
+import { create, find } from "~/vexcms/api"
+
+import type { Doc } from "../_generated/dataModel"
+
 import { deriveTelemetryProject, safeDeriveTelemetryProject, type TelemetryProjectPatch } from "./deriveTelemetryProject"
 
-function asExistingRow(patch: TelemetryProjectPatch): Doc<"telemetryProjects"> {
-  const existingId = "scratch-project" as Id<"telemetryProjects">
-  return { _id: existingId, _creationTime: 0, ...patch }
+/** Inserts `patch` into a fresh `telemetryProjects` row and reads it back through the
+ * bound vex server API — a real `Doc<"telemetryProjects">` with a real
+ * `Id<"telemetryProjects">`, not a hand-built fake needing a cast to supply one. */
+async function asExistingRow(patch: TelemetryProjectPatch): Promise<Doc<"telemetryProjects">> {
+  const t = createConvexTest()
+  await t.run((ctx) =>
+    create({ access: { bypass: true }, collection: TABLE_SLUG_TELEMETRY_PROJECTS, ctx, data: patch }),
+  )
+  const row = await t.run((ctx) =>
+    find({
+      access: { bypass: true },
+      collection: TABLE_SLUG_TELEMETRY_PROJECTS,
+      ctx,
+      unique: true,
+      withIndex: { name: "by_projectId", range: (q) => q.eq("projectId", patch.projectId) },
+    }),
+  )
+  if (!row) {throw new Error("expected the just-inserted telemetryProjects row")}
+  return row
 }
 
 const baseEnvironment = {
@@ -18,13 +41,14 @@ const baseEnvironment = {
   framework: "next",
 } satisfies CliTelemetryEvent["environment"]
 
-const sampleConfig = {
+const sampleConfig: CliTelemetryEvent["config"] = {
   collectionCount: 1,
   globalCount: 0,
   mediaCollectionCount: 0,
   blockCount: 0,
   fieldCount: 2,
-  truncated: false,
+  resources: [],
+  blocks: [],
   fields: [
     { type: "text", path: "c1.f1" },
     { type: "number", path: "c1.f2" },
@@ -35,9 +59,9 @@ const sampleConfig = {
     conditions: false,
     slots: false,
     inputMasks: false,
+    localization: false,
     auth: true,
     authAdapter: "betterAuth",
-    hookCount: 0,
     access: {
       enabled: false,
       roleCount: 0,
@@ -49,9 +73,11 @@ const sampleConfig = {
       customResourceCount: 0,
       organizations: false,
     },
+    hookCount: 0,
   },
   storageAdapterKinds: [],
-} as unknown as CliTelemetryEvent["config"]
+  idKind: "hashed",
+}
 
 function baseEvent(overrides: Partial<CliTelemetryEvent> = {}): CliTelemetryEvent {
   return {
@@ -77,8 +103,8 @@ describe("deriveTelemetryProject", () => {
     expect(patch.lastOutcomeStatus).toEqual(["ok"])
   })
 
-  it("increments counters relative to an existing row", () => {
-    const existing = asExistingRow(deriveTelemetryProject({ event: baseEvent(), projectId: "project-1", existing: null }))
+  it("increments counters relative to an existing row", async () => {
+    const existing = await asExistingRow(deriveTelemetryProject({ event: baseEvent(), projectId: "project-1", existing: null }))
     const patch = deriveTelemetryProject({
       event: baseEvent({ event: "deploy" }),
       projectId: "project-1",
@@ -101,8 +127,8 @@ describe("deriveTelemetryProject", () => {
     expect(patch.lastErrorCode).toEqual(["configError"])
   })
 
-  it("reuses existing config columns when the event carries no config", () => {
-    const existing = asExistingRow(
+  it("reuses existing config columns when the event carries no config", async () => {
+    const existing = await asExistingRow(
       deriveTelemetryProject({
         event: baseEvent({ config: sampleConfig }),
         projectId: "project-1",
@@ -115,8 +141,8 @@ describe("deriveTelemetryProject", () => {
     expect(patch.fieldCount).toBe(2)
   })
 
-  it("reuses existing scaffold columns when the event carries no create", () => {
-    const existing = asExistingRow(
+  it("reuses existing scaffold columns when the event carries no create", async () => {
+    const existing = await asExistingRow(
       deriveTelemetryProject({
         event: baseEvent({
           create: {

@@ -114,9 +114,11 @@ export interface FieldValidateProps<
 
 /**
  * Custom server-side validation for one field, run after the generated Zod
- * schema passes. Async and `ctx`-bearing, so a uniqueness check
- * (`ctx.db.query(...).withIndex(...)`) is sound inside a Convex mutation's
- * transaction. Never runs on the client.
+ * schema passes. Async and `ctx`-bearing, so a uniqueness check can run
+ * inside a Convex mutation's transaction — prefer `vex.find` (or the
+ * `assertUniqueAmongPublished` helper below) over a raw `ctx.db.query`
+ * scan, since `vex.find`'s access layer and draft-status narrowing are
+ * already worked out. Never runs on the client.
  *
  * **Reject by throwing.** Throw anything — a plain `Error`, a project-specific
  * subclass, or a `ConvexError` with structured data (codes, hints, the
@@ -151,19 +153,20 @@ export type FieldValidate<
  *
  * @example
  * ```ts
- * import { ConvexError } from "convex/values"
+ * import { assertUniqueAmongPublished } from "@vexcms/core/server"
  *
  * slug: text({
  *   validate: textValidator<typeof TABLE_SLUG_PAGES>(
  *     TABLE_SLUG_PAGES,
- *     async ({ value, doc, ctx, field }) => {
- *       const existing = await ctx.db
- *         .query("pages")
- *         .withIndex("by_slug", (q) => q.eq("slug", value))
- *         .first();
- *       if (existing && existing._id !== doc._id) {
- *         throw new ConvexError({ message: `${field.label} must be unique.` });
- *       }
+ *     async ({ value, doc, vex }) => {
+ *       await assertUniqueAmongPublished({
+ *         vex,
+ *         collection: "pages",
+ *         indexName: "by_slug",
+ *         field: "slug",
+ *         value,
+ *         excludeId: doc._id,
+ *       });
  *     },
  *   ),
  * })

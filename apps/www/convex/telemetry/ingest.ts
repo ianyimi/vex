@@ -1,11 +1,12 @@
 import type { CliTelemetryEvent } from "@vexcms/telemetry"
 import type { RuntimeTelemetryEvent } from "@vexcms/telemetry/runtime"
 
-import { TELEMETRY_DAY_EDITOR_CAP } from "~/db/constants"
+import { TABLE_SLUG_TELEMETRY_CLI_EVENTS, TABLE_SLUG_TELEMETRY_DEPLOYMENTS, TABLE_SLUG_TELEMETRY_DEPLOYMENT_DAYS, TABLE_SLUG_TELEMETRY_PROJECTS, TELEMETRY_DAY_EDITOR_CAP } from "~/db/constants"
+import { create, find, update } from "~/vexcms/api"
 
 import type { MutationCtx } from "../_generated/server"
 
-import { internalMutation } from "../_generated/server"
+import { vexInternalMutation } from "../vex"
 import { safeDeriveTelemetryProject } from "./deriveTelemetryProject"
 import { cliEventArgs, runtimeEventArgs } from "./validators"
 
@@ -21,24 +22,38 @@ async function upsertTelemetryDeployment(props: {
   projectId: string | undefined
   seenAt: number
 }): Promise<void> {
-  const existing = await props.ctx.db
-    .query("telemetryDeployments")
-    .withIndex("by_deploymentId", (q) => q.eq("deploymentId", props.deploymentId))
-    .unique()
+  const existing = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_TELEMETRY_DEPLOYMENTS,
+    ctx: props.ctx,
+    unique: true,
+    withIndex: { name: "by_deploymentId", range: (q) => q.eq("deploymentId", props.deploymentId) },
+  })
 
   if (existing) {
-    await props.ctx.db.patch(existing._id, {
-      lastSeenAt: props.seenAt,
-      projectId: props.projectId ?? existing.projectId,
+    await update({
+      access: { bypass: true },
+      collection: TABLE_SLUG_TELEMETRY_DEPLOYMENTS,
+      ctx: props.ctx,
+      data: {
+        lastSeenAt: props.seenAt,
+        projectId: props.projectId ?? existing.projectId,
+      },
+      id: existing._id,
     })
     return
   }
 
-  await props.ctx.db.insert("telemetryDeployments", {
-    deploymentId: props.deploymentId,
-    firstSeenAt: props.seenAt,
-    lastSeenAt: props.seenAt,
-    projectId: props.projectId,
+  await create({
+    access: { bypass: true },
+    collection: TABLE_SLUG_TELEMETRY_DEPLOYMENTS,
+    ctx: props.ctx,
+    data: {
+      deploymentId: props.deploymentId,
+      firstSeenAt: props.seenAt,
+      lastSeenAt: props.seenAt,
+      projectId: props.projectId,
+    },
   })
 }
 
@@ -51,26 +66,31 @@ async function upsertTelemetryDeployment(props: {
  * rolling back the raw insert that already landed earlier in this same
  * (atomic) mutation.
  */
-export const ingestCliEvent = internalMutation({
+export const ingestCliEvent = vexInternalMutation({
   args: cliEventArgs,
   handler: async (ctx, args) => {
     const event = args as CliTelemetryEvent
     const { outcome } = event
     const now = Date.now()
 
-    await ctx.db.insert("telemetryCliEvents", {
-      event: [event.event],
-      schemaVersion: event.schemaVersion,
-      machineId: event.machineId,
-      projectId: event.projectId,
-      deploymentId: event.deploymentId,
-      isCi: event.isCi,
-      outcomeStatus: [outcome.status],
-      failureStage: outcome.status === "failed" ? [outcome.stage] : undefined,
-      errorCode: outcome.status === "failed" ? [outcome.errorCode] : undefined,
-      framework: [event.environment.framework],
-      vexCoreVersion: event.environment.vexVersions["@vexcms/core"],
-      payload: event,
+    await create({
+      access: { bypass: true },
+      collection: TABLE_SLUG_TELEMETRY_CLI_EVENTS,
+      ctx,
+      data: {
+        event: [event.event],
+        schemaVersion: event.schemaVersion,
+        machineId: event.machineId,
+        projectId: event.projectId,
+        deploymentId: event.deploymentId,
+        isCi: event.isCi,
+        outcomeStatus: [outcome.status],
+        failureStage: outcome.status === "failed" ? [outcome.stage] : undefined,
+        errorCode: outcome.status === "failed" ? [outcome.errorCode] : undefined,
+        framework: [event.environment.framework],
+        vexCoreVersion: event.environment.vexVersions["@vexcms/core"],
+        payload: event,
+      },
     })
 
     if (event.deploymentId !== undefined) {
@@ -85,18 +105,32 @@ export const ingestCliEvent = internalMutation({
     if (event.projectId === undefined) return
     const projectId = event.projectId
 
-    const existing = await ctx.db
-      .query("telemetryProjects")
-      .withIndex("by_projectId", (q) => q.eq("projectId", projectId))
-      .unique()
+    const existing = await find({
+      access: { bypass: true },
+      collection: TABLE_SLUG_TELEMETRY_PROJECTS,
+      ctx,
+      unique: true,
+      withIndex: { name: "by_projectId", range: (q) => q.eq("projectId", projectId) },
+    })
 
-    const patch = safeDeriveTelemetryProject({ event, projectId, existing })
+    const patch = safeDeriveTelemetryProject({ event, projectId, existing: existing ?? null })
     if (!patch) return
 
     if (existing) {
-      await ctx.db.patch(existing._id, patch)
+      await update({
+        access: { bypass: true },
+        collection: TABLE_SLUG_TELEMETRY_PROJECTS,
+        ctx,
+        data: patch,
+        id: existing._id,
+      })
     } else {
-      await ctx.db.insert("telemetryProjects", patch)
+      await create({
+        access: { bypass: true },
+        collection: TABLE_SLUG_TELEMETRY_PROJECTS,
+        ctx,
+        data: patch,
+      })
     }
   },
 })
@@ -109,7 +143,7 @@ export const ingestCliEvent = internalMutation({
  * `admin-init`) adding `event.editorId` to the capped, deduped `editorIds`
  * set. `server-init` additionally refreshes `vexVersions` and `latestConfig`.
  */
-export const ingestRuntimeEvent = internalMutation({
+export const ingestRuntimeEvent = vexInternalMutation({
   args: runtimeEventArgs,
   handler: async (ctx, args) => {
     const event = args as RuntimeTelemetryEvent
@@ -124,17 +158,23 @@ export const ingestRuntimeEvent = internalMutation({
 
     const day = deriveTelemetryDay({ sentAt: event.sentAt })
 
-    const existing = await ctx.db
-      .query("telemetryDeploymentDays")
-      .withIndex("by_deploymentId_day_nodeEnv", (q) =>
-        q.eq("deploymentId", event.deploymentId).eq("day", day).eq("nodeEnv", event.nodeEnv),
-      )
-      .unique()
+    const existing = await find({
+      access: { bypass: true },
+      collection: TABLE_SLUG_TELEMETRY_DEPLOYMENT_DAYS,
+      ctx,
+      unique: true,
+      withIndex: {
+        name: "by_deploymentId_day_nodeEnv",
+        range: (q) => q.eq("deploymentId", event.deploymentId).eq("day", day).eq("nodeEnv", event.nodeEnv),
+      },
+    })
 
     const existingHostKinds = existing?.hostKinds ?? []
     const hostKinds = existingHostKinds.includes(event.hostKind) ? existingHostKinds : [...existingHostKinds, event.hostKind]
 
-    const existingEditorIds = (existing?.editorIds as string[] | undefined) ?? []
+    const existingEditorIds = Array.isArray(existing?.editorIds)
+      ? existing.editorIds.filter((id): id is string => typeof id === "string")
+      : []
     const editorIds =
       event.event === "admin-init" && event.editorId !== undefined && !existingEditorIds.includes(event.editorId)
         ? [...existingEditorIds, event.editorId].slice(0, TELEMETRY_DAY_EDITOR_CAP)
@@ -150,13 +190,24 @@ export const ingestRuntimeEvent = internalMutation({
       editorCount: editorIds.length,
       hostKinds,
       vexVersions: event.event === "server-init" ? event.vexVersions : (existing?.vexVersions as Record<string, string> | undefined),
-      latestConfig: (event.event === "server-init" ? event.config : existing?.latestConfig) as unknown,
+      latestConfig: event.event === "server-init" ? event.config : existing?.latestConfig,
     }
 
     if (existing) {
-      await ctx.db.patch(existing._id, patch)
+      await update({
+        access: { bypass: true },
+        collection: TABLE_SLUG_TELEMETRY_DEPLOYMENT_DAYS,
+        ctx,
+        data: patch,
+        id: existing._id,
+      })
     } else {
-      await ctx.db.insert("telemetryDeploymentDays", patch)
+      await create({
+        access: { bypass: true },
+        collection: TABLE_SLUG_TELEMETRY_DEPLOYMENT_DAYS,
+        ctx,
+        data: patch,
+      })
     }
   },
 })

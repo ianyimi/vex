@@ -30,14 +30,14 @@ const versionedPostsWithUniqueSlug = defineCollection({
     title: text(),
     slug: text({
       required: true,
-      validate: async ({ value, doc, ctx }) => {
+      validate: async ({ value, doc, vex }) => {
         // `doc` is narrowed only to "has an _id key" above — cast the
         // value itself to the id type `assertUniqueAmongPublished` expects.
         const docId = (
           typeof doc === "object" && doc !== null && "_id" in doc ? doc._id : undefined
         ) as GenericId<"posts"> | undefined;
         await assertUniqueAmongPublished({
-          ctx,
+          vex,
           collection: "posts",
           indexName: "by_slug",
           field: "slug",

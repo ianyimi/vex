@@ -1,5 +1,6 @@
+import type { WithoutSystemFields } from "convex/server";
+
 import { assignArrayItemIds } from "@vexcms/core";
-import { getGlobal, upsertGlobal } from "@vexcms/core/server";
 
 import {
   GLOBAL_SLUG_SITE_SETTINGS,
@@ -9,7 +10,6 @@ import {
   TABLE_SLUG_THEMES,
 } from "~/db/constants";
 import { paragraph } from "~/lib/richTextNodes";
-import config from "~/vex.config.server";
 import {
   BLOCK_SLUG_CODE_SHOWCASE,
   BLOCK_SLUG_CTA,
@@ -23,8 +23,10 @@ import {
   BLOCK_SLUG_STATS,
 } from "~/vexcms/blocks/constants";
 import { footers, headers, pages } from "~/vexcms/collections";
+import { create, find, globals } from "~/vexcms/api";
 
-import { internalMutation } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+import { vexInternalMutation } from "./vex";
 
 /**
  * The 6 tweakcn theme presets, lifted verbatim from
@@ -486,7 +488,7 @@ const THEME_PRESETS = [
  *
  * Run from terminal: `npx convex run seed:init`
  */
-export const init = internalMutation({
+export const init = vexInternalMutation({
   args: {},
   handler: async (ctx) => {
     const created: string[] = [];
@@ -494,10 +496,12 @@ export const init = internalMutation({
 
     let activeThemeId: null | string = null;
     for (const preset of THEME_PRESETS) {
-      const existing = await ctx.db
-        .query(TABLE_SLUG_THEMES)
-        .withIndex("by_name", (q) => q.eq("name", preset.name))
-        .first();
+      const [existing] = await find({
+        access: { bypass: true },
+        collection: TABLE_SLUG_THEMES,
+        ctx,
+        withIndex: { name: "by_name", range: (q) => q.eq("name", preset.name) },
+      });
       if (existing) {
         skipped.push(`theme:${preset.name}`);
         if (preset.name === "Stark × Ember") {
@@ -505,25 +509,23 @@ export const init = internalMutation({
         }
         continue;
       }
-      const id = await ctx.db.insert(TABLE_SLUG_THEMES, preset);
+      const id = await create({ access: { bypass: true }, collection: TABLE_SLUG_THEMES, ctx, data: preset });
       created.push(`theme:${preset.name}`);
       if (preset.name === "Stark × Ember") {
         activeThemeId = id;
       }
     }
 
-    const existingSettings = await getGlobal({
+    const existingSettings = await globals.get({
       ctx,
-      config,
       slug: GLOBAL_SLUG_SITE_SETTINGS,
       access: { bypass: true },
     });
     if (existingSettings) {
       skipped.push("siteSettings");
     } else {
-      await upsertGlobal({
+      await globals.upsert({
         ctx,
-        config,
         slug: GLOBAL_SLUG_SITE_SETTINGS,
         data: {
           name: "VexCMS",
@@ -535,129 +537,141 @@ export const init = internalMutation({
       created.push("siteSettings");
     }
 
-    const existingHeader = await ctx.db
-      .query(TABLE_SLUG_HEADERS)
-      .withIndex("by_name", (q) => q.eq("name", "Main Header"))
-      .first();
+    const [existingHeader] = await find({
+      access: { bypass: true },
+      collection: TABLE_SLUG_HEADERS,
+      ctx,
+      withIndex: { name: "by_name", range: (q) => q.eq("name", "Main Header") },
+    });
     if (existingHeader) {
       skipped.push("header");
     } else {
-      await ctx.db.insert(
-        TABLE_SLUG_HEADERS,
-        assignArrayItemIds({
-          fields: headers.fields,
-          data: {
-            name: "Main Header",
-            content: [
-              {
-                blockType: BLOCK_SLUG_HEADER,
-                blockName: "Site Header",
-                id: "main-header",
-                logoText: "VexCMS",
-                logoHref: "/",
-                menuItems: [
-                  { label: "Features", href: "/features" },
-                  { label: "Roadmap", href: "/roadmap" },
-                  { label: "Docs", href: "https://docs.vexcms.dev" },
-                  // A scaffolded project has no always-visible admin affordance in
-                  // the header (`Header/index.tsx` still gates on
-                  // `useCanAccessAdminPanel()`), so this nav item is the owner's
-                  // route to the panel. `/admin` is gated server-side, so linking
-                  // it publicly exposes nothing. `apps/www` drops this entry
-                  // because its header renders a button unconditionally.
-                  { label: "Admin", href: "/admin" },
-                ],
-                actionButtons: [
-                  {
-                    label: "GitHub",
-                    href: "https://github.com/ianyimi/vex",
-                    variant: ["ghost"],
-                  },
-                  {
-                    label: "Get started",
-                    href: "https://docs.vexcms.dev/guides/quickstart/",
-                    variant: ["default"],
-                  },
-                ],
-              },
-            ],
-          },
-        }) as never,
-      );
+      const headerDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_HEADERS>> = assignArrayItemIds({
+        fields: headers.fields,
+        data: {
+          name: "Main Header",
+          content: [
+            {
+              blockType: BLOCK_SLUG_HEADER,
+              blockName: "Site Header",
+              id: "main-header",
+              logoText: "VexCMS",
+              logoHref: "/",
+              menuItems: [
+                { label: "Features", href: "/features" },
+                { label: "Roadmap", href: "/roadmap" },
+                { label: "Docs", href: "https://docs.vexcms.dev" },
+                // A scaffolded project has no always-visible admin affordance in
+                // the header (`Header/index.tsx` still gates on
+                // `useCanAccessAdminPanel()`), so this nav item is the owner's
+                // route to the panel. `/admin` is gated server-side, so linking
+                // it publicly exposes nothing. `apps/www` drops this entry
+                // because its header renders a button unconditionally.
+                { label: "Admin", href: "/admin" },
+              ],
+              actionButtons: [
+                {
+                  label: "GitHub",
+                  href: "https://github.com/ianyimi/vex",
+                  variant: ["ghost"],
+                },
+                {
+                  label: "Get started",
+                  href: "https://docs.vexcms.dev/guides/quickstart/",
+                  variant: ["default"],
+                },
+              ],
+            },
+          ],
+        },
+      });
+      await create({
+        access: { bypass: true },
+        collection: TABLE_SLUG_HEADERS,
+        ctx,
+        data: headerDoc,
+      });
       created.push("header");
     }
 
-    const existingFooter = await ctx.db
-      .query(TABLE_SLUG_FOOTERS)
-      .withIndex("by_name", (q) => q.eq("name", "Main Footer"))
-      .first();
+    const [existingFooter] = await find({
+      access: { bypass: true },
+      collection: TABLE_SLUG_FOOTERS,
+      ctx,
+      withIndex: { name: "by_name", range: (q) => q.eq("name", "Main Footer") },
+    });
     if (existingFooter) {
       skipped.push("footer");
     } else {
-      await ctx.db.insert(
-        TABLE_SLUG_FOOTERS,
-        assignArrayItemIds({
-          fields: footers.fields,
-          data: {
-            name: "Main Footer",
-            content: [
-              {
-                blockType: BLOCK_SLUG_FOOTER,
-                blockName: "Site Footer",
-                id: "main-footer",
-                logoText: "VexCMS",
-                copyright: "VexCMS. Apache-2.0 licensed.",
-                links: [
-                  { label: "Features", href: "/features" },
-                  { label: "Roadmap", href: "/roadmap" },
-                  { label: "Docs", href: "https://docs.vexcms.dev" },
-                  {
-                    label: "Quickstart",
-                    href: "https://docs.vexcms.dev/guides/quickstart/",
-                  },
-                  { label: "Admin demo", href: "/admin" },
-                  {
-                    label: "npm",
-                    href: "https://www.npmjs.com/package/@vexcms/core",
-                  },
-                  {
-                    label: "Licence",
-                    href: "https://github.com/ianyimi/vex/blob/master/LICENSE",
-                  },
-                  { label: "Convex", href: "https://convex.dev" },
-                ],
-                socialLinks: [
-                  {
-                    platform: "GitHub",
-                    href: "https://github.com/ianyimi/vex",
-                    icon: "Github",
-                  },
-                ],
-              },
-            ],
-          },
-        }) as never,
-      );
+      const footerDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_FOOTERS>> = assignArrayItemIds({
+        fields: footers.fields,
+        data: {
+          name: "Main Footer",
+          content: [
+            {
+              blockType: BLOCK_SLUG_FOOTER,
+              blockName: "Site Footer",
+              id: "main-footer",
+              logoText: "VexCMS",
+              copyright: "VexCMS. Apache-2.0 licensed.",
+              links: [
+                { label: "Features", href: "/features" },
+                { label: "Roadmap", href: "/roadmap" },
+                { label: "Docs", href: "https://docs.vexcms.dev" },
+                {
+                  label: "Quickstart",
+                  href: "https://docs.vexcms.dev/guides/quickstart/",
+                },
+                { label: "Admin demo", href: "/admin" },
+                {
+                  label: "npm",
+                  href: "https://www.npmjs.com/package/@vexcms/core",
+                },
+                {
+                  label: "Licence",
+                  href: "https://github.com/ianyimi/vex/blob/master/LICENSE",
+                },
+                { label: "Convex", href: "https://convex.dev" },
+              ],
+              socialLinks: [
+                {
+                  platform: "GitHub",
+                  href: "https://github.com/ianyimi/vex",
+                  icon: "Github",
+                },
+              ],
+            },
+          ],
+        },
+      });
+      await create({
+        access: { bypass: true },
+        collection: TABLE_SLUG_FOOTERS,
+        ctx,
+        data: footerDoc,
+      });
       created.push("footer");
     }
 
-    const existingHome = await ctx.db
-      .query(TABLE_SLUG_PAGES)
-      .withIndex("by_slug", (q) => q.eq("slug", "home"))
-      .first();
+    const [existingHome] = await find({
+      access: { bypass: true },
+      collection: TABLE_SLUG_PAGES,
+      ctx,
+      withIndex: { name: "by_slug", range: (q) => q.eq("slug", "home") },
+    });
     if (existingHome) {
       skipped.push("page:home");
     } else {
-      await ctx.db.insert(
-        TABLE_SLUG_PAGES,
-        assignArrayItemIds({
+      await create({
+        access: { bypass: true },
+        collection: TABLE_SLUG_PAGES,
+        ctx,
+        status: "published",
+        data: assignArrayItemIds({
           fields: pages.fields,
           data: {
             title: "Home",
             slug: "home",
-            // `pages` is versioned (`versions.drafts`): reads are published-only, so a
-            // seeded row without this is invisible on the public site.
-            vex_status: "published",
             blocks: [
               {
                 blockType: BLOCK_SLUG_HERO,
@@ -1053,26 +1067,30 @@ export const articles = defineTable({
               },
             ],
           },
-        }) as never,
-      );
+        }),
+      });
       created.push("page:home");
     }
 
-    const existingFeatures = await ctx.db
-      .query(TABLE_SLUG_PAGES)
-      .withIndex("by_slug", (q) => q.eq("slug", "features"))
-      .first();
+    const [existingFeatures] = await find({
+      access: { bypass: true },
+      collection: TABLE_SLUG_PAGES,
+      ctx,
+      withIndex: { name: "by_slug", range: (q) => q.eq("slug", "features") },
+    });
     if (existingFeatures) {
       skipped.push("page:features");
     } else {
-      await ctx.db.insert(
-        TABLE_SLUG_PAGES,
-        assignArrayItemIds({
+      await create({
+        access: { bypass: true },
+        collection: TABLE_SLUG_PAGES,
+        ctx,
+        status: "published",
+        data: assignArrayItemIds({
           fields: pages.fields,
           data: {
             title: "Features",
             slug: "features",
-            vex_status: "published",
             blocks: [
               {
                 blockType: BLOCK_SLUG_HERO,
@@ -1167,26 +1185,30 @@ export const articles = defineTable({
               },
             ],
           },
-        }) as never,
-      );
+        }),
+      });
       created.push("page:features");
     }
 
-    const existingRoadmapPage = await ctx.db
-      .query(TABLE_SLUG_PAGES)
-      .withIndex("by_slug", (q) => q.eq("slug", "roadmap"))
-      .first();
+    const [existingRoadmapPage] = await find({
+      access: { bypass: true },
+      collection: TABLE_SLUG_PAGES,
+      ctx,
+      withIndex: { name: "by_slug", range: (q) => q.eq("slug", "roadmap") },
+    });
     if (existingRoadmapPage) {
       skipped.push("page:roadmap");
     } else {
-      await ctx.db.insert(
-        TABLE_SLUG_PAGES,
-        assignArrayItemIds({
+      await create({
+        access: { bypass: true },
+        collection: TABLE_SLUG_PAGES,
+        ctx,
+        status: "published",
+        data: assignArrayItemIds({
           fields: pages.fields,
           data: {
             title: "Roadmap",
             slug: "roadmap",
-            vex_status: "published",
             blocks: [
               {
                 blockType: BLOCK_SLUG_HERO,
@@ -1318,8 +1340,8 @@ export const articles = defineTable({
               },
             ],
           },
-        }) as never,
-      );
+        }),
+      });
       created.push("page:roadmap");
     }
 

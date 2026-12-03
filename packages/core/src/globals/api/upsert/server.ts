@@ -1,5 +1,6 @@
 import { ConvexError } from "convex/values";
 import type { GenericDataModel } from "convex/server";
+import type { GenericId } from "convex/values";
 
 import type { GlobalSlug, CollectionSlug } from "../../../types/generated";
 import { CRUD_ACTIONS } from "../../../access";
@@ -90,7 +91,7 @@ export interface UpsertGlobalServerArgs<
 export async function upsertGlobal<
   DataModel extends GenericDataModel,
   TSlug extends GlobalSlug = GlobalSlug,
->(props: UpsertGlobalServerArgs<DataModel, TSlug>): Promise<VexWriteResult> {
+>(props: UpsertGlobalServerArgs<DataModel, TSlug>): Promise<VexWriteResult<GenericId<"vex_globals">>> {
   const globalConfig = props.config.globals.find((g) => g.slug === props.slug);
   if (!globalConfig) {
     throw new ConvexError(`No global registered with slug "${props.slug}"`);
@@ -110,8 +111,8 @@ export async function upsertGlobal<
     _creationTime: row._creationTime,
     ...(row.data as Record<string, unknown>),
   });
-  const written = (doc: Record<string, unknown>, id: unknown): VexWriteResult => ({
-    id: String(id),
+  const written = (doc: Record<string, unknown>, id: GenericId<"vex_globals">): VexWriteResult<GenericId<"vex_globals">> => ({
+    id,
     base: fingerprintWrittenFields({ fields: globalConfig.fields, doc, keys: Object.keys(userFields) }),
   });
 
@@ -146,7 +147,7 @@ export async function upsertGlobal<
     if (row) {
       const nextData = { ...(row.data as Record<string, unknown>), ...patch };
       await props.ctx.db.patch(row._id as never, { data: nextData } as never);
-      return written(nextData, row._id);
+      return written(nextData, row._id as GenericId<"vex_globals">);
     }
     const id = await props.ctx.db.insert("vex_globals", { slug: props.slug, data: patch } as never);
     return written(patch, id);
@@ -197,7 +198,7 @@ export async function upsertGlobal<
       snapshot: nextData,
       publishedAt: publishedRow.vex_publishedAt as number | undefined,
     });
-    return written(nextData, publishedRow._id);
+    return written(nextData, publishedRow._id as GenericId<"vex_globals">);
   }
 
   const publishedAt = Date.now();
