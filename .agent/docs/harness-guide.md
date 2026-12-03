@@ -35,6 +35,7 @@ Never hand-edit a GENERATED file — run its command instead.
 | A required env var | `env.manifest.md` |
 | What happened this session | `harness log append` |
 | A GitHub PR / issue / Discussion review | `docs/github/` — `ledger.json` + `reviews/<kind>-<n>.md`, written by the `github-review` skill |
+| A Dependabot alert / Dependabot PR review | `docs/security/` — `ledger.json` + `reviews/<date>.md` (+ tested `.patch`), written by the `security-review` skill |
 | A harness change made from developer feedback | `docs/harness-changelog.md` (one line: date, file, change, trigger quote) + relay to the developer |
 
 ## The code map
