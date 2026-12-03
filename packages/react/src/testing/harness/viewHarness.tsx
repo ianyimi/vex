@@ -15,7 +15,7 @@ import {
 import { defineMediaCollection } from "@vexcms/file-storage-convex/client";
 import { useVexConfig, VexConfigProvider } from "../../config/VexConfigContext";
 import { createFakeConvexClient, type ConvexTestInstance } from "../convex/bridge";
-import { renderWithVexProviders, testCollection } from "./accessFixtures";
+import { renderWithVexProviders, testCollection, hiddenTestCollection } from "./accessFixtures";
 
 const testMediaCollection = defineMediaCollection({ slug: "images" });
 
@@ -38,6 +38,17 @@ const testGlobal = defineGlobal({
 /** Default stub client config: one `posts` collection, one `images` media collection, one global. */
 export const testClientConfig: VexClientConfig = defineConfig({
   collections: [testCollection],
+  mediaCollections: [testMediaCollection],
+  globals: [testGlobal],
+});
+
+/**
+ * Same as {@link testClientConfig} plus one `admin.hidden: true` collection
+ * (`jobQueue`) — used by nav/index/route exclusion tests to assert the hidden
+ * collection never appears in the sidebar, dashboard, or collections index.
+ */
+export const testClientConfigWithHidden: VexClientConfig = defineConfig({
+  collections: [testCollection, hiddenTestCollection],
   mediaCollections: [testMediaCollection],
   globals: [testGlobal],
 });

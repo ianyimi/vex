@@ -953,3 +953,86 @@ describe("update (server) — null unsets an optional, non-nullable field", () =
     });
   });
 });
+
+describe("update (server) — undefined unsets a field, same as ctx.db.patch", () => {
+  test("patching a v.optional(v.bytes()) field with undefined removes the stored value", async () => {
+    const postsWithPayload = defineCollection({
+      slug: "posts",
+      fields: { title: text(), slug: text(), payload: bytes() },
+    });
+    const payloadConfig = { collections: [postsWithPayload] } as unknown as VexConfig;
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      const id = await ctx.db.insert("posts", { title: "Old", slug: "old", payload: new ArrayBuffer(4) });
+      await update({ ctx, id, collection: "posts", config: payloadConfig, data: { payload: undefined } });
+      const doc = await ctx.db.get(id);
+      expect(doc?.payload).toBeUndefined();
+      expect(doc && "payload" in doc).toBe(false);
+    });
+  });
+
+  test("an omitted key leaves the stored value untouched — unlike an explicit undefined", async () => {
+    const postsWithPayload = defineCollection({
+      slug: "posts",
+      fields: { title: text(), slug: text(), payload: bytes() },
+    });
+    const payloadConfig = { collections: [postsWithPayload] } as unknown as VexConfig;
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      const id = await ctx.db.insert("posts", { title: "Old", slug: "old", payload: new ArrayBuffer(4) });
+      await update({ ctx, id, collection: "posts", config: payloadConfig, data: { title: "New" } });
+      const doc = await ctx.db.get(id);
+      expect(doc && "payload" in doc).toBe(true);
+    });
+  });
+});
+
+describe("update (server) — skipValidation", () => {
+  test("skipValidation: true lets a duplicate-slug patch through a validator that would otherwise reject it", async () => {
+    const collection = defineCollection({
+      slug: "posts",
+      fields: {
+        title: text(),
+        slug: text({
+          validate: async ({ value, ctx }) => {
+            const existing = await ctx.db.query("posts").filter((q) => q.eq(q.field("slug"), value)).first();
+            if (existing) throw new Error("Slug must be unique.");
+          },
+        }),
+      },
+    });
+    const config = { collections: [collection] } as unknown as VexConfig;
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      await ctx.db.insert("posts", { title: "Taken", slug: "taken" });
+      const otherId = await ctx.db.insert("posts", { title: "Other", slug: "other" });
+      await update({ ctx, id: otherId, collection: "posts", config, data: { slug: "taken" }, skipValidation: true });
+      const doc = await ctx.db.get(otherId);
+      expect(doc?.slug).toBe("taken");
+    });
+  });
+
+  test("without skipValidation, the same duplicate-slug patch is still rejected", async () => {
+    const collection = defineCollection({
+      slug: "posts",
+      fields: {
+        title: text(),
+        slug: text({
+          validate: async ({ value, ctx }) => {
+            const existing = await ctx.db.query("posts").filter((q) => q.eq(q.field("slug"), value)).first();
+            if (existing) throw new Error("Slug must be unique.");
+          },
+        }),
+      },
+    });
+    const config = { collections: [collection] } as unknown as VexConfig;
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      await ctx.db.insert("posts", { title: "Taken", slug: "taken2" });
+      const otherId = await ctx.db.insert("posts", { title: "Other", slug: "other2" });
+      await expect(
+        update({ ctx, id: otherId, collection: "posts", config, data: { slug: "taken2" } }),
+      ).rejects.toThrow(ConvexError);
+    });
+  });
+});

@@ -47,9 +47,9 @@ describe("handlePaddleWebhook", () => {
     expect(response.status).toBe(500);
   });
 
-  it("answers 400 for a request without a signature header", async () => {
+  it("answers 500 for a request without a signature header", async () => {
     const request = new Request("https://example.convex.site/paddle/webhook", { body, method: "POST" });
     const response = await handlePaddleWebhook({ onEvent: async () => {}, request, secret });
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(500);
   });
 });

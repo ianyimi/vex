@@ -71,13 +71,14 @@ export function AppSidebar(props: AppSidebarProps) {
   // `scope: "any"` — the sidebar asks "may they read at least one document in
   // this collection?", so a per-document check resolves optimistically and the
   // section stays visible; row-level filtering happens in `find`/`get`.
-  const collections = config.collections.filter((c) =>
-    usePermission({
+  const collections = config.collections.filter((c) => {
+    const ok = usePermission({
       resource: c.slug,
       action: CRUD_ACTIONS.read,
       scope: PERMISSION_SCOPES.any,
-    }),
-  );
+    });
+    return !c.admin.hidden && ok;
+  });
   const globals = config.globals.filter((g) =>
     usePermission({
       resource: g.slug,

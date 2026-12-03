@@ -134,6 +134,7 @@ describe("FoundingCheckout block", () => {
   it("asks nothing more after a checkout that carried the details, and shows the saved username", async () => {
     mocks.availability = { priceId: "pri_founding", status: "open" }
     render(<FoundingCheckoutBlockRenderer block={block} />)
+    fireEvent.change(screen.getByLabelText("GitHub username"), { target: { value: "octocat" } })
     fireEvent.click(screen.getByRole("button", { name: "Back the project" }))
     await completeCheckout("txn_01")
 
@@ -145,9 +146,21 @@ describe("FoundingCheckout block", () => {
     cleanup()
     mocks.openPaddleCheckout.mockClear()
     render(<FoundingCheckoutBlockRenderer block={block} />)
+    fireEvent.change(screen.getByLabelText("GitHub username"), { target: { value: "octocat" } })
     fireEvent.click(screen.getByRole("button", { name: "Back the project" }))
     await completeCheckout("txn_01")
     expect(screen.getByRole("status")).toHaveTextContent("Bug reports from @octocat get priority.")
+  })
+
+  it("offers the details form after a checkout with no optional fields filled in", async () => {
+    mocks.availability = { priceId: "pri_founding", status: "open" }
+    mocks.listingStatus = { githubUsername: null, state: "eligible" }
+    render(<FoundingCheckoutBlockRenderer block={block} />)
+    fireEvent.click(screen.getByRole("button", { name: "Back the project" }))
+    await completeCheckout("txn_empty")
+
+    expect(screen.getByLabelText("GitHub username")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
   })
 
   it("offers the details form after a payment-link checkout, which couldn't carry them", async () => {
@@ -162,6 +175,16 @@ describe("FoundingCheckout block", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
     fireEvent.change(screen.getByLabelText("GitHub username"), { target: { value: "octocat" } })
     expect(screen.getByRole("button", { name: "Save" })).toBeEnabled()
+  })
+
+  it("removes _ptxn from the URL on completion so a reload doesn't reopen a paid transaction", async () => {
+    window.history.replaceState(null, "", "/founding?_ptxn=txn_link&utm_source=newsletter")
+    mocks.availability = { priceId: "pri_founding", status: "open" }
+    mocks.listingStatus = { githubUsername: null, state: "eligible" }
+    render(<FoundingCheckoutBlockRenderer block={block} />)
+    await completeCheckout("txn_link")
+
+    expect(window.location.search).toBe("?utm_source=newsletter")
   })
 
   it("tells a buyer over the seat cap about the refund", async () => {

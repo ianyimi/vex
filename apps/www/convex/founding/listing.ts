@@ -190,7 +190,10 @@ export const readme = internalQuery({
 
 /**
  * Carries out an opt-out emailed to business@: deletes the listing of every
- * founding member with that email (case-insensitive). Run with
+ * founding member with that email. Tries the `by_email` index first (an
+ * exact match on the email as Paddle returned it — `setMemberEmail` stores
+ * it unchanged, so it isn't normalized to lowercase), then falls back to a
+ * case-insensitive scan for a differently-cased stored email. Run with
  * `pnpm --filter www exec convex run founding/listing:removeByEmail '{"email":"…"}'`.
  *
  * @returns How many listings were removed.
@@ -199,10 +202,21 @@ export const removeByEmail = vexInternalMutation({
   args: { email: v.string() },
   returns: v.number(),
   handler: async (ctx, args) => {
-    const email = args.email.trim().toLowerCase()
-    const members = await find({ access: { bypass: true }, collection: TABLE_SLUG_FOUNDING_MEMBERS, ctx })
+    const email = args.email.trim()
+    const exact = await find({
+      access: { bypass: true },
+      collection: TABLE_SLUG_FOUNDING_MEMBERS,
+      ctx,
+      withIndex: { name: "by_email", range: (q) => q.eq("email", email) },
+    })
+    const matches =
+      exact.length > 0
+        ? exact
+        : (await find({ access: { bypass: true }, collection: TABLE_SLUG_FOUNDING_MEMBERS, ctx })).filter(
+            (candidate) => candidate.email?.toLowerCase() === email.toLowerCase(),
+          )
     let removed = 0
-    for (const member of members.filter((candidate) => candidate.email?.toLowerCase() === email)) {
+    for (const member of matches) {
       removed += await deleteListings({ ctx, transactionId: member.transactionId })
     }
     return removed

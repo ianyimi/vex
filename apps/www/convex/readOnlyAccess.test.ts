@@ -13,6 +13,7 @@ import {
   USER_ROLES,
 } from "~/db/constants"
 import { createConvexTest, insertTestUser } from "~/testing/createConvexTest"
+import { create, find, globals } from "~/vexcms/api"
 
 import type { Id } from "./_generated/dataModel"
 import type schema from "./schema"
@@ -92,22 +93,31 @@ async function seed(t: ConvexTestInstance): Promise<SeededData> {
   })
 
   const { pageId, imageId, globalId } = await t.run(async (ctx) => {
-    const pageId = await ctx.db.insert(TABLE_SLUG_PAGES, {
-      title: "Home",
-      slug: "home",
-      vex_status: "published",
+    const pageId = await create({
+      access: { bypass: true },
+      collection: TABLE_SLUG_PAGES,
+      ctx,
+      data: { title: "Home", slug: "home" },
+      status: "published",
     })
-    const imageId = await ctx.db.insert(TABLE_SLUG_IMAGES, {
-      filename: "logo.png",
-      alt: "Logo",
-      mimeType: "image/png",
-      size: 1024,
-      storageId: "storage_readonly_1",
-      src: "https://example.com/logo.png",
+    const imageId = await create({
+      access: { bypass: true },
+      collection: TABLE_SLUG_IMAGES,
+      ctx,
+      data: {
+        filename: "logo.png",
+        alt: "Logo",
+        mimeType: "image/png",
+        size: 1024,
+        storageId: "storage_readonly_1",
+        src: "https://example.com/logo.png",
+      },
     })
-    const globalId = await ctx.db.insert("vex_globals", {
-      slug: GLOBAL_SLUG_SITE_SETTINGS,
+    const { id: globalId } = await globals.upsert({
+      access: { bypass: true },
+      ctx,
       data: { name: "Read-Only Suite" },
+      slug: GLOBAL_SLUG_SITE_SETTINGS,
     })
     return { pageId, imageId, globalId }
   })
@@ -117,11 +127,14 @@ async function seed(t: ConvexTestInstance): Promise<SeededData> {
 
 async function snapshot(t: ConvexTestInstance) {
   return t.run(async (ctx) => ({
-    users: await ctx.db.query(TABLE_SLUG_USERS).collect(),
-    pages: await ctx.db.query(TABLE_SLUG_PAGES).collect(),
-    images: await ctx.db.query(TABLE_SLUG_IMAGES).collect(),
+    users: await find({ access: { bypass: true }, collection: TABLE_SLUG_USERS, ctx }),
+    pages: await find({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, drafts: true }),
+    images: await find({ access: { bypass: true }, collection: TABLE_SLUG_IMAGES, ctx }),
+    // eslint-disable-next-line no-restricted-syntax -- P-031 exemption (developer-approved 2026-12-02): whole-table read of a vex system table, which no server-API call exposes
     globals: await ctx.db.query("vex_globals").collect(),
+    // eslint-disable-next-line no-restricted-syntax -- P-031 exemption (developer-approved 2026-12-02): whole-table read of a vex system table, which no server-API call exposes
     views: await ctx.db.query("vex_views").collect(),
+    // eslint-disable-next-line no-restricted-syntax -- P-031 exemption (developer-approved 2026-12-02): whole-table read of a vex system table, which no server-API call exposes
     versions: await ctx.db.query("vex_versions").collect(),
   }))
 }

@@ -4,6 +4,24 @@ import { walkVariantValue } from "../variant";
 import type { BlocksField } from "../blocks";
 import type { AdminField } from "../types";
 
+/**
+ * Recursively walks a type the same shape {@link assignArrayItemIds} walks
+ * its runtime `data`: every array's element type gets a required string
+ * `id` (an element may omit it going in — {@link assignArrayItemIds}
+ * backfills it — but the result always has one), and every object's own
+ * properties recurse the same way, so a nested `array`-of-`group`,
+ * `blocks()` item, `keyValue()` entry, or `variant()` member gets its `id`
+ * requirement threaded through too.
+ */
+type BackfillArrayItemIds<T> = T extends readonly (infer U)[]
+  ? Array<BackfillArrayItemIds<WithRequiredId<U>>>
+  : T extends object
+    ? { [K in keyof T]: BackfillArrayItemIds<T[K]> }
+    : T;
+
+/** Adds a required string `id` to an object-shaped array element's type; leaves a scalar element's type unchanged. */
+type WithRequiredId<U> = U extends object ? Omit<U, "id"> & { id: string } : U;
+
 /** Singular item label used when an array's `items` field has no `label`. */
 export const DEFAULT_ARRAY_ITEM_LABEL = "Item";
 
@@ -99,15 +117,15 @@ export function withArrayItemId<T>(props: { item: T; itemField: AdminField }): T
  * @returns A new object, structurally identical to `data` except every
  *   object-shaped array item gains an `id` if it lacked one.
  */
-export function assignArrayItemIds(props: {
+export function assignArrayItemIds<T extends Record<string, unknown>>(props: {
   fields: Record<string, AdminField>;
-  data: Record<string, unknown>;
-}): Record<string, unknown> {
+  data: T;
+}): BackfillArrayItemIds<T> {
   const result: Record<string, unknown> = { ...props.data };
   for (const [key, field] of Object.entries(props.fields)) {
     result[key] = backfillFieldValue({ value: result[key], field });
   }
-  return result;
+  return result as BackfillArrayItemIds<T>;
 }
 
 /**

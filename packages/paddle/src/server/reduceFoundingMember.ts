@@ -50,7 +50,9 @@ function classifyAdjustment(event: Extract<PaddleEvent, { kind: "adjustment" }>)
  *
  * - `transaction.completed` for the founding product creates the member:
  *   `active`, or `overCap` with a refund effect when `seatsTaken >= seatCap`.
- *   When an adjustment for the transaction arrived first, it only fills in
+ *   The email is fetched only when the member ends up `active`; an `overCap`
+ *   sale and an already-refunded/disputed fill-in never fetch it. When an
+ *   adjustment for the transaction arrived first, it only fills in
  *   `customerId`/`purchasedAt` and keeps the newer status.
  * - Adjustments move the status (approved full refund → `refunded`,
  *   chargeback → `disputed`, chargeback reversal → `active` from `disputed`)
@@ -82,21 +84,22 @@ export function reduceFoundingMember(props: {
       notification: { amount: event.total, currency: event.currency, transactionId: event.transactionId, type: "sale" },
       type: "notify",
     };
-    const fetchEmail: FoundingEffect[] = event.customerId ? [{ customerId: event.customerId, type: "fetchEmail" }] : [];
+    const fetchEmail = (active: boolean): FoundingEffect[] =>
+      active && event.customerId ? [{ customerId: event.customerId, type: "fetchEmail" }] : [];
 
     if (member?.purchasedAt != null) {
       return NO_CHANGE;
     }
     if (member && member.lastEventAt >= event.occurredAt) {
       return {
-        effects: [sale, ...fetchEmail],
+        effects: [sale, ...fetchEmail(member.status === FOUNDING_MEMBER_STATUSES.active)],
         member: { ...member, customerId: event.customerId ?? member.customerId, purchasedAt: event.occurredAt },
       };
     }
 
     const overCap = props.seatsTaken >= props.seatCap;
     return {
-      effects: [sale, ...fetchEmail, ...(overCap ? [{ transactionId: event.transactionId, type: "refund" } as const] : [])],
+      effects: [sale, ...fetchEmail(!overCap), ...(overCap ? [{ transactionId: event.transactionId, type: "refund" } as const] : [])],
       member: {
         customerId: event.customerId,
         lastEventAt: event.occurredAt,

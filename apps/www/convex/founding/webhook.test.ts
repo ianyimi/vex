@@ -138,6 +138,7 @@ describe("POST /paddle/webhook", () => {
     expect((await members(t)).find((member) => member.transactionId === "txn_3")?.githubUsername).toBeUndefined()
 
     expect((await members(t)).find((member) => member.transactionId === "txn_3")?.status).toBe("overCap")
+    expect((await members(t)).find((member) => member.transactionId === "txn_3")?.email).toBeUndefined()
     expect(fetchMock).toHaveBeenCalledWith(
       "https://sandbox-api.paddle.com/adjustments",
       expect.objectContaining({

@@ -519,3 +519,18 @@ deviation.
   - The success panel shows the seeded `githubSavedLabel`; checked with a sandbox purchase.
   - The `useFoundingDetails` hook is extracted; the naming rule text is updated; spec.md is synced (decisions 9, 12, 17, 20, 21, plus a new Edge cases section); manual-checklist rows 1 and 3 are updated.
   - `pnpm check:vercel` passed.
+- 2026-12-02 PAY: PAY-14 (developer, P-031). Raw `ctx.db` is gone from `apps/www` and `apps/test` Convex code and tests. Founding, telemetry, the anonymous-user purge, images, both seeds and the www test fixtures now use the bound vex server API, and the mutations are built on `vexMutation`/`vexInternalMutation`.
+  - **`@vexcms/core` (patch changesets).** New `normalizeId`. `create` returns `GenericId<T>`. The draft path of `create` honours `access.bypass`. Server-only `skipValidation` on `create`/`update`. Media collections are accepted by the server ops. `url()` accepts site-relative paths, so `apps/test`'s brand links are relative again.
+  - **Lint.** An ESLint `no-restricted-syntax` rule now bans `ctx.db` in both apps. Exempt: `apps/test` `images.typecheck.ts` (it tests raw types) and `www` `readOnlyAccess.test.ts`'s `snapshot()` (whole-table reads of vex system tables), both with a stated reason.
+  - **Dev checks.** `seed:reinit` before/after exports were identical. A simulated webhook returned 200.
+- 2026-12-02 PAY: PAY-15, the P-031 polish (all 5 fixed), plus `find({ unique: true })` in `@vexcms/core`.
+  - **`find({ unique: true })`** behaves like Convex `.unique()`: it returns `Doc | null` and throws `NOT_UNIQUE` on a second match. It can't be combined with `limit` or `paginationOpts`, and a type test pins it. `search`, `globals.find` and `publishedSlugs` didn't get it; each reason is in the docs.
+  - **Call sites:** the founding and telemetry lookups that used `.unique()` before the conversion use `unique: true` again. The telemetry deletions now remove every matching row.
+  - **Polish fixes:** the url field docs are corrected, the admin open-link button works for site-relative URLs, the lint rule also catches the destructured and computed forms, and the `apps/test` seed lost its `create` casts.
+  - **Checks:** workspace typecheck, lint, tests and `check:vercel` are all green.
+- 2026-12-02 PAY: PAY-16, server API parity with `ctx.db` (developer decisions).
+  - **Read:** `filter` (raw Convex FilterBuilder, server-only), `unique` on `search`, `findIterator` for streaming, Convex pagination options/results pinned, and search `where` equality on the index's filter fields compiled into the search index (`searchField` now optional).
+  - **`limit` fix:** `limit`/`paginationOpts` no longer return too few when an access rule can't compile into the query. `first` was not added (same as `limit: 1`).
+  - **Write:** `replace` (server-only), `system.get`/`system.find` over `_storage`/`_scheduled_functions`, and `undefined` unsets in `update` (explicit and tested).
+  - **Admin:** `admin.hidden` hides a collection from the admin. Every app table is already a vex collection.
+  - **Checks:** workspace typecheck/lint/tests, `check:vercel`, dev reinit and the sandbox webhook are all green.

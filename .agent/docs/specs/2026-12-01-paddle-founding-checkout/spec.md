@@ -104,7 +104,8 @@ Paddle.js v2 (`https://cdn.paddle.com/paddle/v2/paddle.js`) was read for its hos
      member's `lastEventAt`.
    - **Early adjustments.** An adjustment that arrives before its transaction creates the member
      row without `purchasedAt`. The transaction later fills in `purchasedAt`/`customerId` and
-     leaves the newer status alone.
+     leaves the newer status alone — and fetches the email only when that status is `active`;
+     an already-refunded or -disputed member never gets its email fetched.
    - **Effects run only on a status transition**, so they never run twice.
 7. **Events (Q10).**
 
@@ -154,20 +155,27 @@ Paddle.js v2 (`https://cdn.paddle.com/paddle/v2/paddle.js`) was read for its hos
     (`readFoundingCheckoutData`) and stores them, but only for a sale that leaves the member
     `active` (never `overCap`).
 
-    No redirect: on `checkout.completed` the overlay closes and the left column becomes the success
-    panel. The panel says Paddle emails the receipt and shows `listing.status`. That is a public
-    query keyed by the checkout's transaction ID, returning `{ state, githubUsername }`:
-    - `state` is `pending` (centered spinner) until the webhook has recorded the buyer, then
-      `eligible`, `listed`, `overCap` (the seeded `overCapBody` refund notice) or `ineligible`;
+    No redirect: on `checkout.completed` the overlay closes, `_ptxn` is stripped from the URL
+    (`history.replaceState`, other params kept) so a reload never reopens the paid checkout, and
+    the left column becomes the success panel. The panel says Paddle emails the receipt and shows
+    `listing.status`. That is a public query keyed by the checkout's transaction ID, returning
+    `{ state, githubUsername }`:
+    - `state` is `pending` (centered spinner, the status line's height constant with the settled
+      states) until the webhook has recorded the buyer, then `eligible`, `listed`, `overCap` (the
+      seeded `overCapBody` refund notice) or `ineligible`;
     - `githubUsername` (when saved) is shown through the seeded `githubSavedLabel`, so the buyer can
       spot a typo.
 
-    A Paddle payment-link checkout (`?_ptxn=`) can't carry `customData`, so its success panel offers
-    the same details form. It calls `listing.saveDetails`, a mutation that requires an `active`
+    A buyer who left both optional fields empty collected nothing to report back (`customData` was
+    empty), so the success panel offers the same details form a payment-link checkout does. A
+    Paddle payment-link checkout (`?_ptxn=`) can't carry `customData` at all, so its success panel
+    always offers it. It calls `listing.saveDetails`, a mutation that requires an `active`
     member, a valid GitHub username and/or a 1–60 character name.
 
     `listing.readme`, an internal query, prints the names for the README. `listing.removeByEmail`, an
-    internal mutation, carries out an opt-out emailed to business@. This is LEGAL's decision L2.
+    internal mutation, carries out an opt-out emailed to business@: it tries the `by_email` index
+    for an exact match, then falls back to a full scan for a differently-cased stored email — the
+    stored email is Paddle's as-is, not lowercased. This is LEGAL's decision L2.
 13. **Access.** The three collections are admin `read`/`readViews` only (they mirror the telemetry
     collections). The demo `user` role, which is also the anonymous role, gets nothing: P-007's
     default deny, pinned by a test. Why: buyer email addresses are personal data, and the www admin
@@ -201,7 +209,10 @@ Paddle.js v2 (`https://cdn.paddle.com/paddle/v2/paddle.js`) was read for its hos
     Zero layout shift: the sold-out and unavailable notices sit in the same grid cell as the form,
     which stays `invisible` and `inert` underneath. So the column keeps one height whichever state
     the client-only `availability` query settles on (measured at 390 and 1280 px). Ticking the
-    consent box enables the display-name field in place. The success panel replaces the column only
+    consent box enables the display-name field in place. The pay button shows a spinner
+    (`LoaderCircle`) while the overlay opens, without changing size. The error line under the form
+    and the success panel's `role="status"` line both reserve their height, so an error appearing
+    or the pending state settling never shifts anything. The success panel replaces the column only
     after a user action.
 18. **Spec code.** This spec is agent-implemented in the same session. It gives contracts,
     signatures and tests' expected behaviour rather than full file bodies; the code is the source
@@ -232,7 +243,7 @@ or by `sandbox-tests.md`.
 - Two sales at the last seat: Convex mutations are serializable, so one becomes `overCap` and is
   refunded.
 - A checkout opened before the cap was reached and paid after: `overCap` + auto-refund. Its
-  details are not stored.
+  details and email are not stored.
 - A refund or chargeback that arrives before its `transaction.completed` keeps its status.
 - A stale adjustment (older `occurred_at` than the member's last event) changes nothing.
 - An `overCap` member's own refund keeps `overCap` and doesn't notify.

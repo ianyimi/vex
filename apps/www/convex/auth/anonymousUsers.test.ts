@@ -2,8 +2,9 @@
 import { internal } from "@convex/_generated/api"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { USER_ROLES } from "~/db/constants"
+import { TABLE_SLUG_ACCOUNTS, TABLE_SLUG_API_KEYS, TABLE_SLUG_SESSIONS, TABLE_SLUG_USERS, USER_ROLES } from "~/db/constants"
 import { createConvexTest, insertTestUser } from "~/testing/createConvexTest"
+import { create, get } from "~/vexcms/api"
 
 describe("purgeExpired", () => {
   beforeEach(() => {
@@ -19,28 +20,38 @@ describe("purgeExpired", () => {
     const t = createConvexTest()
     const { userId, sessionId } = await insertTestUser({ t, roles: [USER_ROLES.user], isAnonymous: true })
     const accountId = await t.run((ctx) =>
-      ctx.db.insert("account", {
-        accountId: String(userId),
-        accessTokenExpiresAt: undefined,
-        accessToken: undefined,
-        createdAt: Date.now(),
-        idToken: undefined,
-        password: undefined,
-        providerId: "anonymous",
-        refreshToken: undefined,
-        refreshTokenExpiresAt: undefined,
-        scope: undefined,
-        updatedAt: Date.now(),
-        userId: String(userId),
+      create({
+        access: { bypass: true },
+        collection: TABLE_SLUG_ACCOUNTS,
+        ctx,
+        data: {
+          accountId: String(userId),
+          accessTokenExpiresAt: undefined,
+          accessToken: undefined,
+          createdAt: Date.now(),
+          idToken: undefined,
+          password: undefined,
+          providerId: "anonymous",
+          refreshToken: undefined,
+          refreshTokenExpiresAt: undefined,
+          scope: undefined,
+          updatedAt: Date.now(),
+          userId: String(userId),
+        },
       }),
     )
     const apikeyId = await t.run((ctx) =>
-      ctx.db.insert("apikey", {
-        configId: "test-config",
-        createdAt: Date.now(),
-        key: "test-key",
-        referenceId: String(userId),
-        updatedAt: Date.now(),
+      create({
+        access: { bypass: true },
+        collection: TABLE_SLUG_API_KEYS,
+        ctx,
+        data: {
+          configId: "test-config",
+          createdAt: Date.now(),
+          key: "test-key",
+          referenceId: String(userId),
+          updatedAt: Date.now(),
+        },
       }),
     )
 
@@ -48,10 +59,10 @@ describe("purgeExpired", () => {
     const result = await t.mutation(internal.auth.anonymousUsers.purgeExpired, {})
 
     expect(result).toEqual({ deleted: 1, rescheduled: false })
-    expect(await t.run((ctx) => ctx.db.get(userId))).toBeNull()
-    expect(await t.run((ctx) => ctx.db.get(sessionId))).toBeNull()
-    expect(await t.run((ctx) => ctx.db.get(accountId))).toBeNull()
-    expect(await t.run((ctx) => ctx.db.get(apikeyId))).toBeNull()
+    expect(await t.run((ctx) => get({ access: { bypass: true }, collection: TABLE_SLUG_USERS, ctx, id: userId }))).toBeNull()
+    expect(await t.run((ctx) => get({ access: { bypass: true }, collection: TABLE_SLUG_SESSIONS, ctx, id: sessionId }))).toBeNull()
+    expect(await t.run((ctx) => get({ access: { bypass: true }, collection: TABLE_SLUG_ACCOUNTS, ctx, id: accountId }))).toBeNull()
+    expect(await t.run((ctx) => get({ access: { bypass: true }, collection: TABLE_SLUG_API_KEYS, ctx, id: apikeyId }))).toBeNull()
   })
 
   it("keeps an anonymous user aged 1h", async () => {
@@ -63,7 +74,7 @@ describe("purgeExpired", () => {
     const result = await t.mutation(internal.auth.anonymousUsers.purgeExpired, {})
 
     expect(result).toEqual({ deleted: 0, rescheduled: false })
-    expect(await t.run((ctx) => ctx.db.get(userId))).not.toBeNull()
+    expect(await t.run((ctx) => get({ access: { bypass: true }, collection: TABLE_SLUG_USERS, ctx, id: userId }))).not.toBeNull()
   })
 
   it("keeps a non-anonymous user aged 25h", async () => {
@@ -75,7 +86,7 @@ describe("purgeExpired", () => {
     const result = await t.mutation(internal.auth.anonymousUsers.purgeExpired, {})
 
     expect(result).toEqual({ deleted: 0, rescheduled: false })
-    expect(await t.run((ctx) => ctx.db.get(userId))).not.toBeNull()
+    expect(await t.run((ctx) => get({ access: { bypass: true }, collection: TABLE_SLUG_USERS, ctx, id: userId }))).not.toBeNull()
   })
 
   it("reschedules itself when 201 expired anonymous users exceed one batch, and finishes draining both runs", async () => {
@@ -91,7 +102,9 @@ describe("purgeExpired", () => {
 
     await t.finishAllScheduledFunctions(vi.runAllTimers)
 
-    const remaining = await Promise.all(userIds.map(({ userId }) => t.run((ctx) => ctx.db.get(userId))))
+    const remaining = await Promise.all(
+      userIds.map(({ userId }) => t.run((ctx) => get({ access: { bypass: true }, collection: TABLE_SLUG_USERS, ctx, id: userId }))),
+    )
     expect(remaining.every((user) => user === null)).toBe(true)
   })
 })

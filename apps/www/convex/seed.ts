@@ -2,7 +2,7 @@ import type { RichTextDocument } from "@vexcms/core";
 import type { WithoutSystemFields } from "convex/server";
 
 import { assignArrayItemIds } from "@vexcms/core";
-import { getGlobal, upsertGlobal } from "@vexcms/core/server";
+import { saveDraft } from "@vexcms/core/server";
 
 import {
   GLOBAL_SLUG_SITE_SETTINGS,
@@ -39,10 +39,12 @@ import {
   BLOCK_SLUG_STATS,
 } from "~/vexcms/blocks/constants";
 import { footers, headers, pages, products } from "~/vexcms/collections";
+import { create, find, globals, update } from "~/vexcms/api";
 
 import type { Doc } from "./_generated/dataModel";
 
-import { internalMutation, type MutationCtx } from "./_generated/server";
+import { type MutationCtx } from "./_generated/server";
+import { vexInternalMutation } from "./vex";
 
 /**
  * The 6 tweakcn theme presets, lifted verbatim from
@@ -809,13 +811,21 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
 
   let activeThemeId: null | string = null;
   for (const preset of THEME_PRESETS) {
-    const existing = await ctx.db
-      .query(TABLE_SLUG_THEMES)
-      .withIndex("by_name", (q) => q.eq("name", preset.name))
-      .first();
+    const [existing] = await find({
+      access: { bypass: true },
+      collection: TABLE_SLUG_THEMES,
+      ctx,
+      withIndex: { name: "by_name", range: (q) => q.eq("name", preset.name) },
+    });
     if (existing) {
       if (mode === "patch") {
-        await ctx.db.patch(TABLE_SLUG_THEMES, existing._id, preset);
+        await update({
+          access: { bypass: true },
+          collection: TABLE_SLUG_THEMES,
+          ctx,
+          data: preset,
+          id: existing._id,
+        });
         patched.push(`theme:${preset.name}`);
       } else {
         skipped.push(`theme:${preset.name}`);
@@ -825,16 +835,15 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
       }
       continue;
     }
-    const id = await ctx.db.insert(TABLE_SLUG_THEMES, preset);
+    const id = await create({ access: { bypass: true }, collection: TABLE_SLUG_THEMES, ctx, data: preset });
     created.push(`theme:${preset.name}`);
     if (preset.name === "Stark × Ember") {
       activeThemeId = id;
     }
   }
 
-  const existingSettings = await getGlobal({
+  const existingSettings = await globals.get({
     ctx,
-    config,
     slug: GLOBAL_SLUG_SITE_SETTINGS,
     access: { bypass: true },
   });
@@ -847,11 +856,10 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
   if (existingSettings && mode !== "patch") {
     skipped.push("siteSettings");
   } else {
-    // `upsertGlobal` merges field by field, so passing only the seeded keys
+    // `globals.upsert` merges field by field, so passing only the seeded keys
     // leaves `adminTheme` and every SEO field an editor had set untouched.
-    await upsertGlobal({
+    await globals.upsert({
       ctx,
-      config,
       slug: GLOBAL_SLUG_SITE_SETTINGS,
       data: siteSettingsDoc,
       access: { bypass: true },
@@ -863,10 +871,12 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
     }
   }
 
-  const existingHeader = await ctx.db
-    .query(TABLE_SLUG_HEADERS)
-    .withIndex("by_name", (q) => q.eq("name", "Main Header"))
-    .first();
+  const [existingHeader] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_HEADERS,
+    ctx,
+    withIndex: { name: "by_name", range: (q) => q.eq("name", "Main Header") },
+  });
   const headerDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_HEADERS>> = assignArrayItemIds({
     fields: headers.fields,
     data: {
@@ -894,23 +904,25 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
         },
       ],
     },
-  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_HEADERS>>;
+  });
   if (existingHeader) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_HEADERS, existingHeader._id, headerDoc);
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_HEADERS, ctx, data: headerDoc, id: existingHeader._id });
       patched.push("header");
     } else {
       skipped.push("header");
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_HEADERS, headerDoc);
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_HEADERS, ctx, data: headerDoc });
     created.push("header");
   }
 
-  const existingFooter = await ctx.db
-    .query(TABLE_SLUG_FOOTERS)
-    .withIndex("by_name", (q) => q.eq("name", "Main Footer"))
-    .first();
+  const [existingFooter] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_FOOTERS,
+    ctx,
+    withIndex: { name: "by_name", range: (q) => q.eq("name", "Main Footer") },
+  });
   const footerDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_FOOTERS>> = assignArrayItemIds({
     fields: footers.fields,
     data: {
@@ -954,26 +966,25 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
         },
       ],
     },
-  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_FOOTERS>>;
+  });
   if (existingFooter) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_FOOTERS, existingFooter._id, footerDoc);
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_FOOTERS, ctx, data: footerDoc, id: existingFooter._id });
       patched.push("footer");
     } else {
       skipped.push("footer");
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_FOOTERS, footerDoc);
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_FOOTERS, ctx, data: footerDoc });
     created.push("footer");
   }
 
-  const existingHome = await ctx.db
-    .query(TABLE_SLUG_PAGES)
-    .withIndex("by_slug", (q) => q.eq("slug", "home"))
-    // `pages` is versioned: a draft row shares its published row's slug, and
-    // patching the draft here would leave two published rows.
-    .filter((q) => q.neq(q.field("vex_status"), "draft"))
-    .first();
+  const [existingHome] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_PAGES,
+    ctx,
+    withIndex: { name: "by_slug", range: (q) => q.eq("slug", "home") },
+  });
   const homePageDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>> = assignArrayItemIds({
     fields: pages.fields,
     data: {
@@ -981,7 +992,6 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
       slug: "home",
       // `pages` is versioned (`versions.drafts`): reads are published-only, so a
       // seeded row without this is invisible on the public site.
-      vex_status: "published",
       blocks: [
         {
           blockType: BLOCK_SLUG_HERO,
@@ -1373,26 +1383,25 @@ export const featuredPosts = query({
         },
       ],
     },
-  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>>;
+  });
   if (existingHome) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_PAGES, existingHome._id, homePageDoc);
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: homePageDoc, id: existingHome._id });
       patched.push("page:home");
     } else {
       skipped.push("page:home");
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_PAGES, homePageDoc);
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: homePageDoc, status: "published" });
     created.push("page:home");
   }
 
-  const existingFeatures = await ctx.db
-    .query(TABLE_SLUG_PAGES)
-    .withIndex("by_slug", (q) => q.eq("slug", "features"))
-    // `pages` is versioned: a draft row shares its published row's slug, and
-    // patching the draft here would leave two published rows.
-    .filter((q) => q.neq(q.field("vex_status"), "draft"))
-    .first();
+  const [existingFeatures] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_PAGES,
+    ctx,
+    withIndex: { name: "by_slug", range: (q) => q.eq("slug", "features") },
+  });
   const featuresPageDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>> = assignArrayItemIds({
     fields: pages.fields,
     data: {
@@ -1400,7 +1409,6 @@ export const featuredPosts = query({
       slug: "features",
       // `pages` is versioned (`versions.drafts`): reads are published-only, so a
       // seeded row without this is invisible on the public site.
-      vex_status: "published",
       blocks: [
         {
           blockType: BLOCK_SLUG_HERO,
@@ -1677,26 +1685,25 @@ export const testimonials = defineTable({
         },
       ],
     },
-  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>>;
+  });
   if (existingFeatures) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_PAGES, existingFeatures._id, featuresPageDoc);
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: featuresPageDoc, id: existingFeatures._id });
       patched.push("page:features");
     } else {
       skipped.push("page:features");
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_PAGES, featuresPageDoc);
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: featuresPageDoc, status: "published" });
     created.push("page:features");
   }
 
-  const existingRoadmapPage = await ctx.db
-    .query(TABLE_SLUG_PAGES)
-    .withIndex("by_slug", (q) => q.eq("slug", "roadmap"))
-    // `pages` is versioned: a draft row shares its published row's slug, and
-    // patching the draft here would leave two published rows.
-    .filter((q) => q.neq(q.field("vex_status"), "draft"))
-    .first();
+  const [existingRoadmapPage] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_PAGES,
+    ctx,
+    withIndex: { name: "by_slug", range: (q) => q.eq("slug", "roadmap") },
+  });
   const roadmapPageDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>> = assignArrayItemIds({
     fields: pages.fields,
     data: {
@@ -1704,7 +1711,6 @@ export const testimonials = defineTable({
       slug: "roadmap",
       // `pages` is versioned (`versions.drafts`): reads are published-only, so a
       // seeded row without this is invisible on the public site.
-      vex_status: "published",
       blocks: [
         {
           blockType: BLOCK_SLUG_HERO,
@@ -1965,30 +1971,30 @@ export const testimonials = defineTable({
         },
       ],
     },
-  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>>;
+  });
   if (existingRoadmapPage) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_PAGES, existingRoadmapPage._id, roadmapPageDoc);
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: roadmapPageDoc, id: existingRoadmapPage._id });
       patched.push("page:roadmap");
     } else {
       skipped.push("page:roadmap");
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_PAGES, roadmapPageDoc);
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: roadmapPageDoc, status: "published" });
     created.push("page:roadmap");
   }
 
-  const existingBrandPage = await ctx.db
-    .query(TABLE_SLUG_PAGES)
-    .withIndex("by_slug", (q) => q.eq("slug", "brand"))
-    .filter((q) => q.neq(q.field("vex_status"), "draft"))
-    .first();
+  const [existingBrandPage] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_PAGES,
+    ctx,
+    withIndex: { name: "by_slug", range: (q) => q.eq("slug", "brand") },
+  });
   const brandPageDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>> = assignArrayItemIds({
     fields: pages.fields,
     data: {
       title: "Brand",
       slug: "brand",
-      vex_status: "published",
       blocks: [
         {
           blockType: BLOCK_SLUG_HERO,
@@ -2018,31 +2024,31 @@ export const testimonials = defineTable({
         },
       ],
     },
-  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>>;
+  });
   if (existingBrandPage) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_PAGES, existingBrandPage._id, brandPageDoc);
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: brandPageDoc, id: existingBrandPage._id });
       patched.push("page:brand");
     } else {
       skipped.push("page:brand");
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_PAGES, brandPageDoc);
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: brandPageDoc, status: "published" });
     created.push("page:brand");
   }
 
-  const existingAccessibilityPage = await ctx.db
-    .query(TABLE_SLUG_PAGES)
-    .withIndex("by_slug", (q) => q.eq("slug", "accessibility"))
-    .filter((q) => q.neq(q.field("vex_status"), "draft"))
-    .first();
+  const [existingAccessibilityPage] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_PAGES,
+    ctx,
+    withIndex: { name: "by_slug", range: (q) => q.eq("slug", "accessibility") },
+  });
   const accessibilityPageDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>> =
     assignArrayItemIds({
       fields: pages.fields,
       data: {
         title: "Accessibility",
         slug: "accessibility",
-        vex_status: "published",
         blocks: [
           {
             blockType: BLOCK_SLUG_HERO,
@@ -2100,30 +2106,30 @@ export const testimonials = defineTable({
           },
         ],
       },
-    }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>>;
+    });
   if (existingAccessibilityPage) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_PAGES, existingAccessibilityPage._id, accessibilityPageDoc);
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: accessibilityPageDoc, id: existingAccessibilityPage._id });
       patched.push("page:accessibility");
     } else {
       skipped.push("page:accessibility");
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_PAGES, accessibilityPageDoc);
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: accessibilityPageDoc, status: "published" });
     created.push("page:accessibility");
   }
 
-  const existingFoundingPage = await ctx.db
-    .query(TABLE_SLUG_PAGES)
-    .withIndex("by_slug", (q) => q.eq("slug", "founding"))
-    .filter((q) => q.neq(q.field("vex_status"), "draft"))
-    .first();
+  const [existingFoundingPage] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_PAGES,
+    ctx,
+    withIndex: { name: "by_slug", range: (q) => q.eq("slug", "founding") },
+  });
   const foundingPageDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>> = assignArrayItemIds({
     fields: pages.fields,
     data: {
       title: "Founding members",
       slug: "founding",
-      vex_status: "published",
       blocks: [
         {
           blockType: BLOCK_SLUG_HERO,
@@ -2245,30 +2251,30 @@ export const testimonials = defineTable({
         },
       ],
     },
-  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>>;
+  });
   if (existingFoundingPage) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_PAGES, existingFoundingPage._id, foundingPageDoc);
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: foundingPageDoc, id: existingFoundingPage._id });
       patched.push("page:founding");
     } else {
       skipped.push("page:founding");
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_PAGES, foundingPageDoc);
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: foundingPageDoc, status: "published" });
     created.push("page:founding");
   }
 
-  const existingServicesPage = await ctx.db
-    .query(TABLE_SLUG_PAGES)
-    .withIndex("by_slug", (q) => q.eq("slug", "services"))
-    .filter((q) => q.neq(q.field("vex_status"), "draft"))
-    .first();
+  const [existingServicesPage] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_PAGES,
+    ctx,
+    withIndex: { name: "by_slug", range: (q) => q.eq("slug", "services") },
+  });
   const servicesPageDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>> = assignArrayItemIds({
     fields: pages.fields,
     data: {
       title: "Services",
       slug: "services",
-      vex_status: "published",
       blocks: [
         {
           blockType: BLOCK_SLUG_HERO,
@@ -2346,16 +2352,16 @@ export const testimonials = defineTable({
         },
       ],
     },
-  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>>;
+  });
   if (existingServicesPage) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_PAGES, existingServicesPage._id, servicesPageDoc);
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: servicesPageDoc, id: existingServicesPage._id });
       patched.push("page:services");
     } else {
       skipped.push("page:services");
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_PAGES, servicesPageDoc);
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: servicesPageDoc, status: "published" });
     created.push("page:services");
   }
 
@@ -2363,7 +2369,6 @@ export const testimonials = defineTable({
     {
       title: "Terms of service",
       slug: POLICY_SLUGS.terms,
-      vex_status: "published",
       lastUpdated: POLICIES_LAST_UPDATED,
       description:
         "The terms for using vexcms.dev and buying founding membership, sold through Paddle as merchant of record.",
@@ -2372,7 +2377,6 @@ export const testimonials = defineTable({
     {
       title: "Refund policy",
       slug: POLICY_SLUGS.refunds,
-      vex_status: "published",
       lastUpdated: POLICIES_LAST_UPDATED,
       description:
         "Every purchase is refundable within 14 days, no questions asked. This page explains how to ask and what a refund ends.",
@@ -2381,7 +2385,6 @@ export const testimonials = defineTable({
     {
       title: "Privacy notice",
       slug: POLICY_SLUGS.privacy,
-      vex_status: "published",
       lastUpdated: POLICIES_LAST_UPDATED,
       description:
         "What vexcms.dev, the CLI and deployed VexCMS sites collect, why, who receives it, how long it's kept, and your rights.",
@@ -2389,20 +2392,21 @@ export const testimonials = defineTable({
     },
   ];
   for (const policyDoc of policyDocs) {
-    const existingPolicy = await ctx.db
-      .query(TABLE_SLUG_POLICIES)
-      .withIndex("by_slug", (q) => q.eq("slug", policyDoc.slug))
-      .filter((q) => q.neq(q.field("vex_status"), "draft"))
-      .first();
+    const [existingPolicy] = await find({
+      access: { bypass: true },
+      collection: TABLE_SLUG_POLICIES,
+      ctx,
+      withIndex: { name: "by_slug", range: (q) => q.eq("slug", policyDoc.slug) },
+    });
     if (existingPolicy) {
       if (mode === "patch") {
-        await ctx.db.patch(TABLE_SLUG_POLICIES, existingPolicy._id, policyDoc);
+        await update({ access: { bypass: true }, collection: TABLE_SLUG_POLICIES, ctx, data: policyDoc, id: existingPolicy._id });
         patched.push(`policy:${policyDoc.slug}`);
       } else {
         skipped.push(`policy:${policyDoc.slug}`);
       }
     } else {
-      await ctx.db.insert(TABLE_SLUG_POLICIES, policyDoc);
+      await create({ access: { bypass: true }, collection: TABLE_SLUG_POLICIES, ctx, data: policyDoc, status: "published" });
       created.push(`policy:${policyDoc.slug}`);
     }
   }
@@ -2413,18 +2417,21 @@ export const testimonials = defineTable({
   // so the locator cannot filter on `vex_status: "published"` the way the
   // page locators above do — collect by slug and prefer a non-draft row, the
   // same preference order `getBySlugPreview` already uses.
-  const announcementRows = await ctx.db
-    .query(TABLE_SLUG_POSTS)
-    .withIndex("by_slug", (q) => q.eq("slug", "vexcms-0-1-0"))
-    .collect();
+  const announcementRows = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_POSTS,
+    ctx,
+    drafts: true,
+    withIndex: { name: "by_slug", range: (q) => q.eq("slug", "vexcms-0-1-0") },
+  });
   const existingAnnouncementPost =
     announcementRows.find((row) => row.vex_status !== "draft") ?? announcementRows[0];
+  const announcementSeedStatus = "draft" as const;
   const announcementPostDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_POSTS>> = {
     title: "VexCMS 0.1.0",
     slug: "vexcms-0-1-0",
     excerpt:
       "PLACEHOLDER — replace before D1: VexCMS is Apache-2.0 licensed, built and maintained by one developer.",
-    vex_status: "draft",
     body: [
       { type: "h2", children: [{ text: "VexCMS 0.1.0" }] },
       { type: "p", children: [{ text: "VexCMS is Apache-2.0 licensed." }] },
@@ -2496,17 +2503,37 @@ export const testimonials = defineTable({
     existingAnnouncementPost !== undefined && existingAnnouncementPost.vex_status !== "draft";
   if (existingAnnouncementPost) {
     if (mode === "patch") {
-      if (announcementPublishedInAdmin && announcementPostDoc.vex_status === "draft") {
+      if (announcementPublishedInAdmin && announcementSeedStatus === "draft") {
         skipped.push("post:vexcms-0-1-0 (published in admin; seed is draft)");
+      } else if (announcementPublishedInAdmin) {
+        await update({ access: { bypass: true }, collection: TABLE_SLUG_POSTS, ctx, data: announcementPostDoc, id: existingAnnouncementPost._id });
+        patched.push("post:vexcms-0-1-0");
       } else {
-        await ctx.db.patch(TABLE_SLUG_POSTS, existingAnnouncementPost._id, announcementPostDoc);
+        // `update()` unconditionally rejects a draft-status row ("use
+        // versions.saveDraft to edit it" — `update/server.ts`); the
+        // announcement is still a draft pre-D1, so patching it goes
+        // through `saveDraft` instead.
+        await saveDraft({
+          access: { bypass: true },
+          collection: TABLE_SLUG_POSTS,
+          config,
+          ctx,
+          data: announcementPostDoc,
+          id: existingAnnouncementPost._id,
+        });
         patched.push("post:vexcms-0-1-0");
       }
     } else {
       skipped.push("post:vexcms-0-1-0");
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_POSTS, announcementPostDoc);
+    await create({
+      access: { bypass: true },
+      collection: TABLE_SLUG_POSTS,
+      ctx,
+      data: announcementPostDoc,
+      status: announcementSeedStatus,
+    });
     created.push("post:vexcms-0-1-0");
   }
 
@@ -2520,11 +2547,11 @@ export const testimonials = defineTable({
   // Review" hidden-where preset). `contributorId` is only set when the
   // `user` table already has rows — www seeds before the first sign-in, so
   // it can be empty and this must never throw.
-  const existingTestimonials = await ctx.db.query(TABLE_SLUG_TESTIMONIALS).take(1);
+  const existingTestimonials = await find({ access: { bypass: true }, collection: TABLE_SLUG_TESTIMONIALS, ctx, limit: 1 });
   if (existingTestimonials.length > 0) {
     skipped.push("testimonials (already seeded)");
   } else {
-    const contributors = await ctx.db.query(TABLE_SLUG_USERS).take(3);
+    const contributors = await find({ access: { bypass: true }, collection: TABLE_SLUG_USERS, ctx, limit: 3 });
     const sources = Object.values(TESTIMONIAL_SOURCES);
     const companies = [
       "Northwind",
@@ -2550,17 +2577,22 @@ export const testimonials = defineTable({
     ];
     for (let i = 0; i < 200; i++) {
       const name = names[i % names.length];
-      await ctx.db.insert(TABLE_SLUG_TESTIMONIALS, {
-        customerName: `${name} ${i}`,
-        company: companies[i % companies.length],
-        quote: `Testimonial #${i} — switching to VexCMS cut our admin workflow time dramatically.`,
-        rating: (i % 5) + 1,
-        source: [sources[i % sources.length]],
-        featured: i % 3 === 0,
-        approved: i % 3 !== 1,
-        contributorId:
-          contributors.length > 0 ? [contributors[i % contributors.length]._id] : undefined,
-        internalScore: 10 + ((i * 7) % 90),
+      await create({
+        access: { bypass: true },
+        collection: TABLE_SLUG_TESTIMONIALS,
+        ctx,
+        data: {
+          customerName: `${name} ${i}`,
+          company: companies[i % companies.length],
+          quote: `Testimonial #${i} — switching to VexCMS cut our admin workflow time dramatically.`,
+          rating: (i % 5) + 1,
+          source: [sources[i % sources.length]],
+          featured: i % 3 === 0,
+          approved: i % 3 !== 1,
+          contributorId:
+            contributors.length > 0 ? [contributors[i % contributors.length]._id] : undefined,
+          internalScore: 10 + ((i * 7) % 90),
+        },
       });
     }
     created.push("testimonials x200");
@@ -2573,7 +2605,7 @@ export const testimonials = defineTable({
   // values, `archived` true for every 5th row (hidden from the Catalog/
   // Pricing preset views), `highlights`/`specs`/`metadata` populated so the
   // Fields tab has real nested data to show.
-  const existingProducts = await ctx.db.query(TABLE_SLUG_PRODUCTS).take(1);
+  const existingProducts = await find({ access: { bypass: true }, collection: TABLE_SLUG_PRODUCTS, ctx, limit: 1 });
   if (existingProducts.length > 0) {
     skipped.push("products (already seeded)");
   } else {
@@ -2594,9 +2626,11 @@ export const testimonials = defineTable({
     for (let i = 0; i < 10; i++) {
       const productName = productNames[i];
       const slug = productName.toLowerCase();
-      await ctx.db.insert(
-        TABLE_SLUG_PRODUCTS,
-        assignArrayItemIds({
+      await create({
+        access: { bypass: true },
+        collection: TABLE_SLUG_PRODUCTS,
+        ctx,
+        data: assignArrayItemIds({
           fields: products.fields,
           data: {
             name: productName,
@@ -2624,8 +2658,8 @@ export const testimonials = defineTable({
             specs: { sku: `SKU-${1000 + i}`, weightGrams: 100 + i * 50 },
             metadata: { tier: productStatuses[i % productStatuses.length], seedIndex: i },
           },
-        }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PRODUCTS>>,
-      );
+        }),
+      });
     }
     created.push("products x10");
   }
@@ -2635,7 +2669,7 @@ export const testimonials = defineTable({
   // rotates through all 4 values, `status` through all 5, `score` spans
   // 0-100 with every 4th row at 80+ (the "Hot Leads" hidden-where preset),
   // `subscribed` true for roughly 1 in 3 (the "Newsletter" preset).
-  const existingLeads = await ctx.db.query(TABLE_SLUG_LEADS).take(1);
+  const existingLeads = await find({ access: { bypass: true }, collection: TABLE_SLUG_LEADS, ctx, limit: 1 });
   if (existingLeads.length > 0) {
     skipped.push("leads (already seeded)");
   } else {
@@ -2669,16 +2703,21 @@ export const testimonials = defineTable({
     for (let i = 0; i < 60; i++) {
       const name = names[i % names.length];
       const company = companies[i % companies.length];
-      await ctx.db.insert(TABLE_SLUG_LEADS, {
-        fullName: `${name} ${i}`,
-        company,
-        email: `${name.toLowerCase().replace(" ", ".")}${i}@${company.toLowerCase().replace(/\s+/g, "")}.example`,
-        source: [leadSources[i % leadSources.length]],
-        status: [leadStatuses[i % leadStatuses.length]],
-        score: i % 4 === 0 ? 80 + (i % 20) : (i * 13) % 80,
-        internalNotes: `Lead #${i} — follow up after the ${leadStatuses[i % leadStatuses.length]} touchpoint.`,
-        followUpOn: baseFollowUpOn + i * 7 * 24 * 60 * 60 * 1000,
-        subscribed: i % 3 === 0,
+      await create({
+        access: { bypass: true },
+        collection: TABLE_SLUG_LEADS,
+        ctx,
+        data: {
+          fullName: `${name} ${i}`,
+          company,
+          email: `${name.toLowerCase().replace(" ", ".")}${i}@${company.toLowerCase().replace(/\s+/g, "")}.example`,
+          source: [leadSources[i % leadSources.length]],
+          status: [leadStatuses[i % leadStatuses.length]],
+          score: i % 4 === 0 ? 80 + (i % 20) : (i * 13) % 80,
+          internalNotes: `Lead #${i} — follow up after the ${leadStatuses[i % leadStatuses.length]} touchpoint.`,
+          followUpOn: baseFollowUpOn + i * 7 * 24 * 60 * 60 * 1000,
+          subscribed: i % 3 === 0,
+        },
       });
     }
     created.push("leads x60");
@@ -2697,7 +2736,7 @@ export const testimonials = defineTable({
  *
  * Run from terminal: `pnpm seed` (`npx convex run seed:init`)
  */
-export const init = internalMutation({
+export const init = vexInternalMutation({
   args: {},
   handler: async (ctx) => runSeed(ctx, "insert"),
 });
@@ -2717,7 +2756,7 @@ export const init = internalMutation({
  *
  * Run from terminal: `pnpm seed:reinit` (`npx convex run seed:reinit`)
  */
-export const reinit = internalMutation({
+export const reinit = vexInternalMutation({
   args: {},
   handler: async (ctx) => runSeed(ctx, "patch"),
 });

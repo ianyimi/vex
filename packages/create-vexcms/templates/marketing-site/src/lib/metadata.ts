@@ -38,7 +38,7 @@ function firstNonBlank(...candidates: unknown[]): string | undefined {
  */
 export async function generatePageMetadata(props: { slug?: string }): Promise<Metadata> {
   try {
-    const settings = (await vex.query(api.siteSettings.get)) as null | Record<string, unknown>
+    const settings = await vex.query(api.siteSettings.get)
     if (!settings) {
       return { title: "Untitled" }
     }
@@ -58,7 +58,7 @@ export async function generatePageMetadata(props: { slug?: string }): Promise<Me
     // `upload()` fields always store an array of media ids — the first entry
     // is the selection. Page-level ogImage wins over the site default.
     const pageOgImageId = pageData?.ogImage?.[0]
-    const siteOgImageId = (settings.ogImage as string[] | undefined)?.[0]
+    const siteOgImageId = settings.ogImage?.[0]
     const ogImageId = pageOgImageId ?? siteOgImageId
     const ogImageUrl = ogImageId ? await resolveMediaUrl(ogImageId) : undefined
 

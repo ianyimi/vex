@@ -1,4 +1,5 @@
 import type { GenericDataModel, GenericMutationCtx } from "convex/server";
+import type { VexCallbackApi } from "../server";
 
 /**
  * Base shape shared by every lifecycle hook's props across this framework —
@@ -17,6 +18,14 @@ import type { GenericDataModel, GenericMutationCtx } from "convex/server";
  */
 export interface BaseHookProps<TDataModel extends GenericDataModel = GenericDataModel> {
   ctx: GenericMutationCtx<TDataModel>;
+  /**
+   * Read-only VexCMS API bound to this mutation's `ctx`/`config` — the same
+   * shape a field's `validate()` and a live-preview resolver receive. Lets a
+   * hook read another collection/global without importing the app's bound
+   * `~/vexcms/api` (a circular import from a collection file) or reaching
+   * into `ctx.db` directly (forbidden — P-031).
+   */
+  vex: VexCallbackApi;
   /**
    * This write's unresolved `ctx.db.vars.commitTs` placeholder — the same
    * value `stampCommitTsFields` writes into a matching `commitTs()` field.

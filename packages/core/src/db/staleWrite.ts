@@ -113,10 +113,15 @@ export type VexWriteBase = Record<string, string>;
  * What `saveDraft`, `publish`, `update` and `globals.upsert` return: the written row's id, and
  * the fingerprint of what was stored for every field the caller sent — the base for that
  * caller's next write of those fields.
+ *
+ * @typeParam TId - The branded id type of the written row. Defaults to plain `string` —
+ *   `update`/`replace`/`saveDraft`/`publish` return it unparameterized since callers already
+ *   hold the id they passed in; `upsertGlobal` pins it to `GenericId<"vex_globals">` so callers
+ *   get the branded id back without a cast (see its own return type).
  */
-export interface VexWriteResult {
+export interface VexWriteResult<TId extends string = string> {
   /** The written row's `_id` (a draft row's own id for `saveDraft`). */
-  id: string;
+  id: TId;
   /** Stored-value fingerprints for every key of the caller's `data`. */
   base: VexWriteBase;
 }

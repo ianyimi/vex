@@ -2,6 +2,8 @@ import { convexTest } from "convex-test";
 import type { GenericDataModel, GenericMutationCtx } from "convex/server";
 import { describe, expect, test } from "vitest";
 
+import type { VexConfig } from "../config";
+import { createVexCallbackApi } from "../server";
 import * as _generatedApi from "../db/test/convex/_generated/api";
 import schema from "../db/test/convex/schema";
 import { assertUniqueAmongPublished } from "./assertUniqueAmongPublished";
@@ -9,6 +11,21 @@ import { assertUniqueAmongPublished } from "./assertUniqueAmongPublished";
 const modules: Record<string, () => Promise<unknown>> = {
   "./test/convex/_generated/api": () => Promise.resolve(_generatedApi),
 };
+
+function makeConfig(versioned: boolean): VexConfig {
+  return {
+    collections: [
+      {
+        slug: "posts",
+        fields: { title: { type: "text" }, slug: { type: "text", index: "by_slug" } },
+        labels: { singular: "Post", plural: "Posts" },
+        admin: { useAsTitle: "title" },
+        ...(versioned ? { versions: { drafts: true } } : {}),
+      },
+    ],
+    globals: [],
+  } as unknown as VexConfig;
+}
 
 describe("assertUniqueAmongPublished", () => {
   test("throws on create (no excludeId) when a published row already has the value", async () => {
@@ -21,13 +38,13 @@ describe("assertUniqueAmongPublished", () => {
       });
       await expect(
         assertUniqueAmongPublished({
-          // `assertUniqueAmongPublished` takes the fixed `VexQueryCtx` (the
-          // project's own generated data model), not a generic ctx — a real
-          // caller (a field's `validate()`) already has that fixed type;
-          // this test's `ctx` is convex-test's own generic model, so the
-          // same `as never` this repo's other fixed-ctx tests already use
-          // (see `livePreview/api/resolve/server.test.ts`, `callbackApi.test.ts`).
-          ctx: ctx as never,
+          // `assertUniqueAmongPublished` takes `VexCallbackApi` — build one
+          // via `createVexCallbackApi` the same way a real caller (a
+          // field's `validate()`) already has one. `as never`: convex-test's
+          // own generic ctx, same cast this repo's other fixed-ctx tests
+          // already use (see `livePreview/api/resolve/server.test.ts`,
+          // `callbackApi.test.ts`).
+          vex: createVexCallbackApi({ ctx: ctx as never, config: makeConfig(true) }),
           collection: "posts",
           indexName: "by_slug",
           field: "slug",
@@ -52,7 +69,7 @@ describe("assertUniqueAmongPublished", () => {
       });
       await expect(
         assertUniqueAmongPublished({
-          ctx: ctx as never,
+          vex: createVexCallbackApi({ ctx: ctx as never, config: makeConfig(true) }),
           collection: "posts",
           indexName: "by_slug",
           field: "slug",
@@ -81,7 +98,7 @@ describe("assertUniqueAmongPublished", () => {
       });
       await expect(
         assertUniqueAmongPublished({
-          ctx: ctx as never,
+          vex: createVexCallbackApi({ ctx: ctx as never, config: makeConfig(true) }),
           collection: "posts",
           indexName: "by_slug",
           field: "slug",
@@ -115,7 +132,7 @@ describe("assertUniqueAmongPublished", () => {
       });
       await expect(
         assertUniqueAmongPublished({
-          ctx: ctx as never,
+          vex: createVexCallbackApi({ ctx: ctx as never, config: makeConfig(true) }),
           collection: "posts",
           indexName: "by_slug",
           field: "slug",
@@ -135,7 +152,7 @@ describe("assertUniqueAmongPublished", () => {
       });
       await expect(
         assertUniqueAmongPublished({
-          ctx: ctx as never,
+          vex: createVexCallbackApi({ ctx: ctx as never, config: makeConfig(false) }),
           collection: "posts",
           indexName: "by_slug",
           field: "slug",
@@ -146,7 +163,7 @@ describe("assertUniqueAmongPublished", () => {
 
       await expect(
         assertUniqueAmongPublished({
-          ctx: ctx as never,
+          vex: createVexCallbackApi({ ctx: ctx as never, config: makeConfig(false) }),
           collection: "posts",
           indexName: "by_slug",
           field: "slug",
@@ -172,7 +189,7 @@ describe("assertUniqueAmongPublished", () => {
       });
       await expect(
         assertUniqueAmongPublished({
-          ctx: ctx as never,
+          vex: createVexCallbackApi({ ctx: ctx as never, config: makeConfig(true) }),
           collection: "posts",
           indexName: "by_slug",
           field: "slug",
@@ -199,7 +216,7 @@ describe("assertUniqueAmongPublished", () => {
       });
       await expect(
         assertUniqueAmongPublished({
-          ctx: ctx as never,
+          vex: createVexCallbackApi({ ctx: ctx as never, config: makeConfig(true) }),
           collection: "posts",
           indexName: "by_slug",
           field: "slug",
@@ -227,7 +244,7 @@ describe("assertUniqueAmongPublished", () => {
       });
       await expect(
         assertUniqueAmongPublished({
-          ctx: ctx as never,
+          vex: createVexCallbackApi({ ctx: ctx as never, config: makeConfig(true) }),
           collection: "posts",
           indexName: "by_slug",
           field: "slug",

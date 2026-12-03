@@ -5,8 +5,9 @@ import "../vex"
 
 import { internal } from "../_generated/api"
 
-import { TELEMETRY_DAY_EDITOR_CAP } from "~/db/constants"
+import { TABLE_SLUG_TELEMETRY_DEPLOYMENTS, TABLE_SLUG_TELEMETRY_DEPLOYMENT_DAYS, TABLE_SLUG_TELEMETRY_PROJECTS, TABLE_SLUG_TELEMETRY_CLI_EVENTS, TELEMETRY_DAY_EDITOR_CAP } from "~/db/constants"
 import { createConvexTest } from "~/testing/createConvexTest"
+import { find } from "~/vexcms/api"
 
 const baseEnvironment = {
   vexVersions: { "@vexcms/core": "0.1.0-alpha.41" },
@@ -33,14 +34,23 @@ describe("ingestCliEvent", () => {
       outcome: { status: "ok" },
     })
 
-    const project = await t.run((ctx) =>
-      ctx.db.query("telemetryProjects").withIndex("by_projectId", (q) => q.eq("projectId", "project-1")).unique(),
+    const [project] = await t.run((ctx) =>
+      find({
+        access: { bypass: true },
+        collection: TABLE_SLUG_TELEMETRY_PROJECTS,
+        ctx,
+        limit: 1,
+        withIndex: { name: "by_projectId", range: (q) => q.eq("projectId", "project-1") },
+      }),
     )
-    const deployment = await t.run((ctx) =>
-      ctx.db
-        .query("telemetryDeployments")
-        .withIndex("by_deploymentId", (q) => q.eq("deploymentId", "deployment-1"))
-        .unique(),
+    const [deployment] = await t.run((ctx) =>
+      find({
+        access: { bypass: true },
+        collection: TABLE_SLUG_TELEMETRY_DEPLOYMENTS,
+        ctx,
+        limit: 1,
+        withIndex: { name: "by_deploymentId", range: (q) => q.eq("deploymentId", "deployment-1") },
+      }),
     )
 
     expect(project?.devEventCount).toBe(1)
@@ -60,8 +70,8 @@ describe("ingestCliEvent", () => {
       outcome: { status: "ok" },
     })
 
-    const events = await t.run((ctx) => ctx.db.query("telemetryCliEvents").collect())
-    const projects = await t.run((ctx) => ctx.db.query("telemetryProjects").collect())
+    const events = await t.run((ctx) => find({ access: { bypass: true }, collection: TABLE_SLUG_TELEMETRY_CLI_EVENTS, ctx }))
+    const projects = await t.run((ctx) => find({ access: { bypass: true }, collection: TABLE_SLUG_TELEMETRY_PROJECTS, ctx }))
 
     expect(events).toHaveLength(1)
     expect(projects).toHaveLength(0)
@@ -109,7 +119,7 @@ describe("ingestRuntimeEvent", () => {
       editorId: "editor-2",
     })
 
-    const days = await t.run((ctx) => ctx.db.query("telemetryDeploymentDays").collect())
+    const days = await t.run((ctx) => find({ access: { bypass: true }, collection: TABLE_SLUG_TELEMETRY_DEPLOYMENT_DAYS, ctx }))
 
     expect(days).toHaveLength(1)
     expect(days[0]).toMatchObject({
@@ -140,7 +150,7 @@ describe("ingestRuntimeEvent", () => {
       })
     }
 
-    const days = await t.run((ctx) => ctx.db.query("telemetryDeploymentDays").collect())
+    const days = await t.run((ctx) => find({ access: { bypass: true }, collection: TABLE_SLUG_TELEMETRY_DEPLOYMENT_DAYS, ctx }))
 
     expect(days).toHaveLength(1)
     expect(days[0]?.editorCount).toBe(TELEMETRY_DAY_EDITOR_CAP)

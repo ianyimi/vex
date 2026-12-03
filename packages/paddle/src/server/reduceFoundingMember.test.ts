@@ -59,10 +59,11 @@ describe("reduceFoundingMember — transaction.completed", () => {
     });
   });
 
-  it("marks a sale at the cap overCap and refunds it", () => {
+  it("marks a sale at the cap overCap and refunds it, without fetching the email", () => {
     const result = reduceFoundingMember({ event: completed(), foundingProductId: FOUNDING, member: null, seatCap: 3, seatsTaken: 3 });
     expect(result.member?.status).toBe("overCap");
     expect(result.effects).toContainEqual({ transactionId: "txn_01", type: "refund" });
+    expect(result.effects.map((effect) => effect.type)).not.toContain("fetchEmail");
   });
 
   it("ignores a transaction for another product", () => {
@@ -78,11 +79,11 @@ describe("reduceFoundingMember — transaction.completed", () => {
     });
   });
 
-  it("fills in a member created by an earlier-arriving refund and keeps its refunded status", () => {
+  it("fills in a member created by an earlier-arriving refund, keeps its refunded status and fetches no email", () => {
     const refundedFirst: FoundingMemberState = { customerId: null, lastEventAt: T0 + 60_000, purchasedAt: null, status: "refunded", transactionId: "txn_01" };
     const result = reduceFoundingMember({ event: completed(), foundingProductId: FOUNDING, member: refundedFirst, seatCap: 3, seatsTaken: 3 });
     expect(result.member).toEqual({ customerId: "ctm_01", lastEventAt: T0 + 60_000, purchasedAt: T0, status: "refunded", transactionId: "txn_01" });
-    expect(result.effects.map((effect) => effect.type)).toEqual(["notify", "fetchEmail"]);
+    expect(result.effects.map((effect) => effect.type)).toEqual(["notify"]);
   });
 });
 

@@ -441,7 +441,7 @@ export async function NextAdminPage(props: {
     });
   }
 
-  const collection = props.config.collections.find((c) => c.slug === collectionSlug);
+  const collection = props.config.collections.find((c) => c.slug === collectionSlug && !c.admin.hidden);
   const mediaCollection = props.config.mediaCollections.find((mc) => mc.slug === collectionSlug);
 
   if (!collection && !mediaCollection) {

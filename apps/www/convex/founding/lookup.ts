@@ -31,12 +31,11 @@ export async function findListings(props: { ctx: QueryCtx; transactionId: string
  * @returns The member row, or `null` when none is recorded yet.
  */
 export async function findMember(props: { ctx: QueryCtx; transactionId: string }) {
-  const [member] = await find({
+  return await find({
     access: { bypass: true },
     collection: TABLE_SLUG_FOUNDING_MEMBERS,
     ctx: props.ctx,
-    limit: 1,
+    unique: true,
     withIndex: { name: "by_transactionId", range: (q) => q.eq("transactionId", props.transactionId) },
   })
-  return member ?? null
 }

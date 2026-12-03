@@ -5,13 +5,14 @@ import type {
   GenericDataModel,
   TableNamesInDataModel,
 } from "convex/server";
-import { ConvexError } from "convex/values";
+import { ConvexError, type GenericId } from "convex/values";
 
 import type { CollectionSlug } from "../../../types/generated";
 import type { GenericMutationServerParams } from "../types";
 import type { VexVersionStatus } from "../../../versions";
 import { CRUD_ACTIONS, DRAFT_ACTIONS, hasPermission } from "../../../access";
-import { stampCommitTsFields } from "../../../db/documents";
+import { resolveAccessCall } from "../../../access/resolveAccessCall";
+import { findCollectionConfig, stampCommitTsFields } from "../../../db/documents";
 import { createVersion, removeVexFields, VERSION_STATUSES } from "../../../versions";
 import { prepareEdit } from "../../../db/prepareEdit";
 
@@ -47,6 +48,15 @@ export interface CreateServerArgs<
    * draft.
    */
   status?: VexVersionStatus;
+  /**
+   * Skips every field's `validate()` hook for this write — schema/type
+   * shape validation (required/min/max/etc., still enforced by Convex's own
+   * schema) is unaffected. Server-only; never exposed on the network
+   * `collectionsApi` mutation. For seeding/fixture code that must insert a
+   * row a field's `validate()` would otherwise reject (e.g. a duplicate
+   * slug fixture) — NEVER set this from a path that forwards user input.
+   */
+  skipValidation?: boolean;
 }
 
 /**
@@ -60,7 +70,7 @@ export interface CreateServerArgs<
  * @typeParam DataModel - Convex data model (inferred from `args.ctx`).
  * @typeParam TCollectionSlug - Collection slug.
  * @param args - `{ ctx, config, collection, data }`. `ctx` must be a mutation context.
- * @returns Promise resolving to the new document's ID as a string.
+ * @returns Promise resolving to the new document's ID, typed to its collection.
  * @example
  * ```ts
  * import { create } from "@vexcms/core/server";
@@ -74,8 +84,8 @@ export interface CreateServerArgs<
 export async function create<
   DataModel extends GenericDataModel,
   TCollectionSlug extends CollectionSlug,
->(args: CreateServerArgs<DataModel, TCollectionSlug>): Promise<string> {
-  const collection = args.config.collections.find((c) => c.slug === args.collection);
+>(args: CreateServerArgs<DataModel, TCollectionSlug>): Promise<GenericId<TCollectionSlug>> {
+  const collection = findCollectionConfig({ config: args.config, slug: args.collection });
   if (!collection) {
     throw new ConvexError(`No collection registered with slug "${args.collection}"`);
   }
@@ -88,6 +98,7 @@ export async function create<
     auth: args.auth,
     action: CRUD_ACTIONS.create,
     changes: args.data,
+    skipValidation: args.skipValidation,
   });
 
   const willPublishImmediately =
@@ -107,17 +118,25 @@ export async function create<
       vex_status: status,
       ...(status === VERSION_STATUSES.published.key ? { vex_publishedAt: Date.now() } : {}),
     };
-    if (status === VERSION_STATUSES.draft.key && args.config.access) {
-      hasPermission({
-        access: args.config.access,
-        user: args.auth?.user ?? null,
-        organization: args.auth?.organization,
+    if (status === VERSION_STATUSES.draft.key) {
+      const { access, action, resource } = resolveAccessCall({
+        config: args.config,
+        access: args.access,
+        defaultAction: DRAFT_ACTIONS.saveDraft,
         resource: collection.slug,
-        action: DRAFT_ACTIONS.saveDraft,
-        data: insertData,
-        changes: args.data,
-        throwOnDenied: true,
       });
+      if (access !== undefined) {
+        hasPermission({
+          access,
+          user: args.auth?.user ?? null,
+          organization: args.auth?.organization,
+          resource,
+          action,
+          data: insertData,
+          changes: args.data,
+          throwOnDenied: true,
+        });
+      }
     }
     const id = await args.ctx.db.insert(args.collection, insertData as never);
     const version = await createVersion({
@@ -129,9 +148,9 @@ export async function create<
       publishedAt: insertData.vex_publishedAt,
     });
     await args.ctx.db.patch(id as never, { vex_activeVersion: version } as never);
-    return id;
+    return id as GenericId<TCollectionSlug>;
   }
 
   const id = await args.ctx.db.insert(args.collection, data as never);
-  return id;
+  return id as GenericId<TCollectionSlug>;
 }

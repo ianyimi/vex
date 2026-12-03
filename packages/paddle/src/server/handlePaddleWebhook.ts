@@ -14,7 +14,9 @@ import { verifyPaddleSignature } from "./verifyPaddleSignature";
  * @param props.request - The incoming request; its body is read once, as text.
  * @param props.secret - The destination's endpoint secret key, or `undefined` when unset.
  * @param props.onEvent - Applies the verified event; must be idempotent on `eventId`.
- * @returns `200` once `onEvent` resolved; `400` for a missing header or empty body; `500` otherwise.
+ * @returns `200` once `onEvent` resolved; `500` otherwise (a missing header, an
+ *   empty body, a bad or stale signature, a missing secret, a throw from
+ *   `onEvent`), so Paddle retries.
  */
 export async function handlePaddleWebhook(props: {
   request: Request;
@@ -24,7 +26,8 @@ export async function handlePaddleWebhook(props: {
   const signature = props.request.headers.get("paddle-signature") ?? "";
   const rawBody = await props.request.text();
   if (!signature || !rawBody) {
-    return new Response(null, { status: 400 });
+    console.error("paddle webhook: missing signature header or empty body");
+    return new Response(null, { status: 500 });
   }
 
   try {

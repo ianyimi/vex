@@ -1,5 +1,6 @@
 import { vexFindQuery } from "@vexcms/core"
 
+import { TABLE_SLUG_FIELDS } from "~/db/constants"
 import { vex } from "~/lib/vex"
 
 export const revalidate = 0
@@ -22,7 +23,7 @@ export const revalidate = 0
  */
 export default async function NestedPopulateDemoPage() {
   const docs = await vexFindQuery(vex, {
-    collection: "fields",
+    collection: TABLE_SLUG_FIELDS,
     limit: 1,
     populate: {
       content: {

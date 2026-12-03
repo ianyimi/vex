@@ -8,6 +8,7 @@ import schema from "@convex/schema"
 import { convexTest } from "convex-test"
 
 import { TABLE_SLUG_SESSIONS, TABLE_SLUG_USERS } from "~/db/constants"
+import { create } from "~/vexcms/api"
 
 export interface InsertTestUserResult {
   identity: TestUserIdentity
@@ -82,21 +83,31 @@ export async function insertTestUser(props: {
   const email = props.email ?? `${props.roles.join("-")}@test.local`
   const { userId, sessionId } = await props.t.run(async (ctx) => {
     const now = Date.now()
-    const insertedUserId = await ctx.db.insert(TABLE_SLUG_USERS, {
-      name: "Test user",
-      email,
-      emailVerified: true,
-      createdAt: now,
-      updatedAt: now,
-      roles: props.roles,
-      isAnonymous: props.isAnonymous,
+    const insertedUserId = await create({
+      access: { bypass: true },
+      collection: TABLE_SLUG_USERS,
+      ctx,
+      data: {
+        name: "Test user",
+        email,
+        emailVerified: true,
+        createdAt: now,
+        updatedAt: now,
+        roles: props.roles,
+        isAnonymous: props.isAnonymous,
+      },
     })
-    const insertedSessionId = await ctx.db.insert(TABLE_SLUG_SESSIONS, {
-      token: crypto.randomUUID(),
-      expiresAt: now + 60 * 60 * 1000,
-      createdAt: now,
-      updatedAt: now,
-      userId: String(insertedUserId),
+    const insertedSessionId = await create({
+      access: { bypass: true },
+      collection: TABLE_SLUG_SESSIONS,
+      ctx,
+      data: {
+        token: crypto.randomUUID(),
+        expiresAt: now + 60 * 60 * 1000,
+        createdAt: now,
+        updatedAt: now,
+        userId: String(insertedUserId),
+      },
     })
     return { userId: insertedUserId, sessionId: insertedSessionId }
   })

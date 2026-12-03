@@ -12,7 +12,7 @@ import config from "~/vex.config.server"
  *
  * Mirrors `apps/test/src/vexcms/api.ts`'s `vexServerApi` binding.
  */
-export const { create, find, get, globals, publishedSlugs, remove, search, update } =
+export const { create, find, get, globals, normalizeId, publishedSlugs, remove, replace, search, system, update } =
   vexServerApi<DataModel>({
     config,
     getAuth: createGetAuth({

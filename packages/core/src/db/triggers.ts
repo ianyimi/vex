@@ -3,6 +3,8 @@ import { Triggers } from "convex-helpers/server/triggers";
 import { customCtx, customMutation } from "convex-helpers/server/customFunctions";
 import type { VexConfig } from "../config";
 import { flattenGlobalRow } from "../globals/utils";
+import { createVexCallbackApi } from "../server";
+import { toVexMutationCtx } from "./context";
 
 /**
  * Reads `db.vars` off a mutation `ctx.db` — Convex's own commit-timestamp
@@ -94,12 +96,14 @@ export function createVexMutations<
       // Optional-chained so a trigger callback never throws; `commitTs`'s own
       // type (`unknown`) already documents it as "may not be a usable value".
       const commitTs = triggerCommitTs(ctx.db);
+      const vex = createVexCallbackApi({ ctx: toVexMutationCtx(ctx), config: props.config });
       if (change.operation === "delete") {
         await afterDelete?.({
           id: change.id as never,
           oldDoc: change.oldDoc as never,
           collection,
           ctx,
+          vex,
           commitTs,
         });
         return;
@@ -111,6 +115,7 @@ export function createVexMutations<
         newDoc: change.newDoc as never,
         collection,
         ctx,
+        vex,
         commitTs,
       });
     });
@@ -134,6 +139,7 @@ export function createVexMutations<
         newDoc: flattenGlobalRow(change.newDoc),
         global,
         ctx,
+        vex: createVexCallbackApi({ ctx: toVexMutationCtx(ctx), config: props.config }),
         commitTs,
       } as never);
     });

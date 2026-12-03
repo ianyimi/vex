@@ -36,15 +36,17 @@ export function CollectionsIndexView() {
   const access = useVexAccess();
   const { user, organization } = useVexAuth();
 
-  const collections = config.collections.filter((c) =>
-    hasPermission({
-      access,
-      user,
-      organization,
-      resource: c.slug,
-      action: CRUD_ACTIONS.read,
-      scope: PERMISSION_SCOPES.any,
-    }),
+  const collections = config.collections.filter(
+    (c) =>
+      !c.admin.hidden &&
+      hasPermission({
+        access,
+        user,
+        organization,
+        resource: c.slug,
+        action: CRUD_ACTIONS.read,
+        scope: PERMISSION_SCOPES.any,
+      }),
   );
 
   const mediaCollections = config.mediaCollections.filter((mc) =>

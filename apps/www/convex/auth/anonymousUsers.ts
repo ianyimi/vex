@@ -2,6 +2,7 @@ import { internal } from "@convex/_generated/api"
 import { internalMutation } from "@convex/_generated/server"
 
 import { ANONYMOUS_USER_MAX_AGE_MS, ANONYMOUS_USER_PURGE_BATCH_SIZE, TABLE_SLUG_ACCOUNTS, TABLE_SLUG_API_KEYS, TABLE_SLUG_SESSIONS, TABLE_SLUG_USERS } from "~/db/constants"
+import { find, remove } from "~/vexcms/api"
 
 /**
  * Deletes anonymous Better Auth users (`isAnonymous: true`) older than
@@ -30,38 +31,47 @@ export const purgeExpired = internalMutation({
   args: {},
   handler: async (ctx): Promise<{ deleted: number; rescheduled: boolean }> => {
     const cutoff = Date.now() - ANONYMOUS_USER_MAX_AGE_MS
-    const candidates = await ctx.db
-      .query(TABLE_SLUG_USERS)
-      .withIndex("by_creation_time", (q) => q.lt("_creationTime", cutoff))
-      .filter((q) => q.eq(q.field("isAnonymous"), true))
-      .take(ANONYMOUS_USER_PURGE_BATCH_SIZE)
+    const candidates = await find({
+      access: { bypass: true },
+      collection: TABLE_SLUG_USERS,
+      ctx,
+      limit: ANONYMOUS_USER_PURGE_BATCH_SIZE,
+      where: (q) => q.eq("isAnonymous", true),
+      withIndex: { name: "by_creation_time", range: (q) => q.lt("_creationTime", cutoff) },
+    })
 
     for (const candidate of candidates) {
-      const sessions = await ctx.db
-        .query(TABLE_SLUG_SESSIONS)
-        .withIndex("by_userId", (q) => q.eq("userId", candidate._id))
-        .collect()
-      for (const session of sessions) {
-        await ctx.db.delete(session._id)
+      const sessions = await find({
+        access: { bypass: true },
+        collection: TABLE_SLUG_SESSIONS,
+        ctx,
+        withIndex: { name: "by_userId", range: (q) => q.eq("userId", candidate._id) },
+      })
+      if (sessions.length > 0) {
+        await remove({ access: { bypass: true }, collection: TABLE_SLUG_SESSIONS, ctx, ids: sessions.map((session) => session._id) })
       }
 
-      const accounts = await ctx.db
-        .query(TABLE_SLUG_ACCOUNTS)
-        .withIndex("by_userId", (q) => q.eq("userId", candidate._id))
-        .collect()
-      for (const account of accounts) {
-        await ctx.db.delete(account._id)
+      const accounts = await find({
+        access: { bypass: true },
+        collection: TABLE_SLUG_ACCOUNTS,
+        ctx,
+        withIndex: { name: "by_userId", range: (q) => q.eq("userId", candidate._id) },
+      })
+      if (accounts.length > 0) {
+        await remove({ access: { bypass: true }, collection: TABLE_SLUG_ACCOUNTS, ctx, ids: accounts.map((account) => account._id) })
       }
 
-      const apikeys = await ctx.db
-        .query(TABLE_SLUG_API_KEYS)
-        .withIndex("by_referenceId", (q) => q.eq("referenceId", candidate._id))
-        .collect()
-      for (const apikey of apikeys) {
-        await ctx.db.delete(apikey._id)
+      const apikeys = await find({
+        access: { bypass: true },
+        collection: TABLE_SLUG_API_KEYS,
+        ctx,
+        withIndex: { name: "by_referenceId", range: (q) => q.eq("referenceId", candidate._id) },
+      })
+      if (apikeys.length > 0) {
+        await remove({ access: { bypass: true }, collection: TABLE_SLUG_API_KEYS, ctx, ids: apikeys.map((apikey) => apikey._id) })
       }
 
-      await ctx.db.delete(candidate._id)
+      await remove({ access: { bypass: true }, collection: TABLE_SLUG_USERS, ctx, ids: [candidate._id] })
     }
 
     const rescheduled = candidates.length === ANONYMOUS_USER_PURGE_BATCH_SIZE

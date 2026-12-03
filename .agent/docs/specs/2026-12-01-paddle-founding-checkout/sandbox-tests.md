@@ -24,7 +24,7 @@ Test cards: success `4242 4242 4242 4242`, decline `4000 0000 0000 0002` (any fu
 | 13 | Duplicate delivery | `replay <ntf>` of a delivered `transaction.completed` | ✅ 200, one ledger row, refunded member stays refunded |
 | 14 | Retry after outage | wrong secret during a real purchase, restored after ~40 s | ✅ attempts `[500]` → `needs_retry` → delivered `[200,500]`; member `active` |
 | 15 | Sold out | cap = seats taken | ✅ `availability` `soldOut`; button replaced by the sold-out line |
-| 16 | Over-cap backstop | checkout opened at cap 30, cap set to 2 before paying | ✅ `overCap`, refund adjustment created via runtime key. **Gap found & fixed**: buyer saw only "thank you"; `listing.status` now returns `overCap` and the panel shows the seeded `overCapBody` refund notice |
+| 16 | Over-cap backstop | checkout opened at cap 30, cap set to 2 before paying | ✅ `overCap`, refund adjustment created via runtime key, no email fetched. **Gap found & fixed**: buyer saw only "thank you"; `listing.status` now returns `overCap` and the panel shows the seeded `overCapBody` refund notice |
 | 17 | Declined card | card 4000…0002 | ✅ Paddle shows the decline in the overlay; no webhook, no member. `checkout.payment.error` no longer routed to the block's "couldn't open" message (the overlay owns retry) |
 
 ## Operational notes

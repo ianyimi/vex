@@ -7,6 +7,7 @@ import type { TDocument } from "../documents/types";
 import { CRUD_ACTIONS, DRAFT_ACTIONS, hasPermission } from "../access";
 import { ADMIN_FIELDS, assignArrayItemIds, getDataFields, getFieldsInputSchema, validateFields } from "../fields";
 import { resolveAccessCall } from "../access/resolveAccessCall";
+import { createVexCallbackApi } from "../server";
 import { toVexMutationCtx } from "./context";
 import { valuesEqual } from "../utils/valuesEqual";
 import { CollectionOrGlobal } from "../types";
@@ -78,18 +79,31 @@ export interface PrepareEditProps<DataModel extends GenericDataModel> {
   docId?: string;
   /**
    * The caller's raw incoming payload — what `hasPermission`'s `changes`
-   * argument checks. A top-level key here whose value is `null` is
-   * translated before validation: a `nullable` field stores the literal
-   * `null`; a non-nullable, non-required field is UNSET (dropped from the
-   * merged doc, written as an explicit `undefined`); a non-nullable,
-   * required field is left as `null` and fails its normal required
-   * validation. Nested group/array item fields are unaffected.
+   * argument checks. A top-level key here whose value is `undefined`
+   * ALWAYS unsets the field — same as Convex's own `ctx.db.patch`/
+   * `ctx.db.replace` convention — regardless of `nullable`/`required`. A
+   * value of `null` is translated before validation instead: a `nullable`
+   * field stores the literal `null`; a non-nullable, non-required field is
+   * UNSET (dropped from the merged doc, written as an explicit
+   * `undefined`); a non-nullable, required field is left as `null` and
+   * fails its normal required validation. Nested group/array item fields
+   * are unaffected by either rule.
    */
   changes: Partial<TDocument>;
   /** `true` for lenient validation (`update`, `saveDraft` — a draft may be incomplete); `false` for strict, `create`-strength validation (`publish`). */
   partial?: boolean;
   /** Which fields get their `validate()` hook run: only what changed (`update`, `saveDraft`), or every field (`publish`, matching `create`). */
   validateKeys?: "changed" | "all";
+  /**
+   * Skips the `validateFields` pass entirely — every field's `validate()`
+   * hook is bypassed. Schema/type shape validation (`getFieldsInputSchema`,
+   * just above) still runs unconditionally; this only skips the
+   * project-defined `validate()` callbacks. Server-only escape hatch for
+   * seeding/fixture code that must write a row a `validate()` hook would
+   * otherwise reject (e.g. a duplicate-slug fixture) — never set from a
+   * path that forwards user input.
+   */
+  skipValidation?: boolean;
 }
 
 /** Result of {@link prepareEdit}. */
@@ -115,14 +129,22 @@ export interface PrepareEditResult {
  * per caller and stay in `create()`/`update()`/`saveDraft()`/`publish()`/
  * `upsertGlobal()` themselves.
  *
- * Null-unset translation: `resolveNullableSaveValue(s)` (core
- * `fields/utils.ts`) sends `null` on the wire for any field cleared to
- * `undefined`, because Convex's client argument serializer drops a
- * top-level `undefined` key before the request ever reaches the server.
- * This function translates that `null` back, for every top-level key
- * present in `props.changes`, BEFORE Zod/Convex validation runs — see
- * {@link PrepareEditProps.changes} for the exact per-field rule. Nested
- * group/array item fields are out of scope; only top-level keys are
+ * Unset translation, for every top-level key present in `props.changes`,
+ * BEFORE Zod/Convex validation runs — see {@link PrepareEditProps.changes}
+ * for the exact per-field rule:
+ * - `undefined` always unsets the field, matching Convex's own
+ *   `ctx.db.patch`/`ctx.db.replace` convention exactly, regardless of the
+ *   field's `nullable`/`required` flags (a `required` field explicitly
+ *   unset still fails normal required validation, same as an omitted key
+ *   would on a strict, full-document write).
+ * - `null` unsets an optional, NON-nullable field, but is stored literally
+ *   on a `nullable` field instead — `resolveNullableSaveValue(s)` (core
+ *   `fields/utils.ts`) sends `null` on the wire for either case, because
+ *   Convex's client argument serializer drops a top-level `undefined` key
+ *   before the request ever reaches the server; this function recovers the
+ *   caller's real intent from the field's own `nullable` flag.
+ *
+ * Nested group/array item fields are out of scope; only top-level keys are
  * translated. The same loop also maps `""` to `undefined` for a
  * non-required scalar `select()` (`schema.validator` set) — its own input
  * schema accepts `""` as "no selection" to mirror `[]` on array storage,
@@ -171,6 +193,10 @@ export async function prepareEdit<DataModel extends GenericDataModel>(
     const fieldDef = dataFields[key];
     if (fieldDef === undefined) continue;
     const value = props.changes[key];
+    if (value === undefined) {
+      mergedFields[key] = undefined;
+      continue;
+    }
     if (value === null) {
       if (fieldDef.nullable || fieldDef.required) continue;
       mergedFields[key] = undefined;
@@ -199,6 +225,7 @@ export async function prepareEdit<DataModel extends GenericDataModel>(
       operation,
       doc: docForHooks as never,
       ctx: props.ctx,
+      vex: createVexCallbackApi({ ctx: toVexMutationCtx(props.ctx), config: props.config }),
       commitTs: props.ctx.db.vars.commitTs,
       collection: props.target.config,
     })) as unknown as TDocument;
@@ -207,6 +234,7 @@ export async function prepareEdit<DataModel extends GenericDataModel>(
       operation,
       doc: docForHooks as never,
       ctx: props.ctx,
+      vex: createVexCallbackApi({ ctx: toVexMutationCtx(props.ctx), config: props.config }),
       commitTs: props.ctx.db.vars.commitTs,
       global: props.target.config,
     })) as unknown as TDocument;
@@ -229,15 +257,17 @@ export async function prepareEdit<DataModel extends GenericDataModel>(
 
   const writeKeys =
     props.validateKeys === "changed" ? changedKeys : new Set(Object.keys(transformedFields));
-  await validateFields({
-    fields: props.target.config.fields,
-    doc: (props.docId !== undefined
-      ? { ...transformedFields, _id: props.docId }
-      : transformedFields) as TDocument,
-    keys: writeKeys,
-    ctx: toVexMutationCtx(props.ctx),
-    config: props.config,
-  });
+  if (!props.skipValidation) {
+    await validateFields({
+      fields: props.target.config.fields,
+      doc: (props.docId !== undefined
+        ? { ...transformedFields, _id: props.docId }
+        : transformedFields) as TDocument,
+      keys: writeKeys,
+      ctx: toVexMutationCtx(props.ctx),
+      config: props.config,
+    });
+  }
 
   const patch: Record<string, unknown> = {};
   for (const key of writeKeys) patch[key] = transformedFields[key];

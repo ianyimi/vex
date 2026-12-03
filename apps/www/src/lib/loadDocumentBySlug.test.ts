@@ -25,6 +25,19 @@ const notFoundMock = vi.mocked(notFound)
 const getTokenMock = vi.mocked(getToken)
 const fetchQueryMock = vi.mocked(fetchQuery)
 
+/** A typed fake of `draftMode()`'s resolved value — `DraftMode`'s own class type isn't
+ * exported from `next/headers`, so this mirrors its public shape directly; `enable`/
+ * `disable` are unused by `loadDocumentBySlug`, no-ops here. */
+interface FakeDraftMode {
+  isEnabled: boolean;
+  enable: () => void;
+  disable: () => void;
+}
+
+function fakeDraftMode(isEnabled: boolean): FakeDraftMode {
+  return { isEnabled, enable: vi.fn(), disable: vi.fn() }
+}
+
 beforeEach(() => {
   vexQuery.mockReset()
   draftModeMock.mockReset()
@@ -35,7 +48,7 @@ beforeEach(() => {
 
 describe("loadDocumentBySlug", () => {
   it("404s a missing document outside Draft Mode, never calling fetchQuery", async () => {
-    draftModeMock.mockResolvedValue({ isEnabled: false } as never)
+    draftModeMock.mockResolvedValue(fakeDraftMode(false))
     vexQuery.mockResolvedValue([])
 
     await expect(
@@ -50,7 +63,7 @@ describe("loadDocumentBySlug", () => {
   })
 
   it("resolves the published document outside Draft Mode without calling fetchQuery", async () => {
-    draftModeMock.mockResolvedValue({ isEnabled: false } as never)
+    draftModeMock.mockResolvedValue(fakeDraftMode(false))
     vexQuery.mockResolvedValue([{ _id: "p1", slug: "terms", title: "Terms of Service" }])
 
     const result = await loadDocumentBySlug({
@@ -69,7 +82,7 @@ describe("loadDocumentBySlug", () => {
   })
 
   it("fetches the draft via previewQuery with the editor's token in Draft Mode, skipping the published query and the 404 entirely", async () => {
-    draftModeMock.mockResolvedValue({ isEnabled: true } as never)
+    draftModeMock.mockResolvedValue(fakeDraftMode(true))
     getTokenMock.mockResolvedValue("editor-token")
     fetchQueryMock.mockResolvedValue([{ _id: "p1", slug: "terms", title: "Draft" }])
 
@@ -89,7 +102,7 @@ describe("loadDocumentBySlug", () => {
   })
 
   it("fetches the draft with no token option when getToken resolves undefined", async () => {
-    draftModeMock.mockResolvedValue({ isEnabled: true } as never)
+    draftModeMock.mockResolvedValue(fakeDraftMode(true))
     getTokenMock.mockResolvedValue(undefined)
     fetchQueryMock.mockResolvedValue([])
 

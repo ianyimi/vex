@@ -67,7 +67,12 @@ export default function FoundingCheckoutBlockRenderer({ block }: BlockComponentP
 
   const handlers = {
     onClosed: () => setPhase((current) => (current.kind === "completed" ? current : { kind: "idle" })),
-    onCompleted: (transactionId: string) => setPhase({ collected: collectedRef.current, kind: "completed", transactionId }),
+    onCompleted: (transactionId: string) => {
+      const url = new URL(window.location.href)
+      url.searchParams.delete("_ptxn")
+      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`)
+      setPhase({ collected: collectedRef.current, kind: "completed", transactionId })
+    },
     onError: () => setPhase({ kind: "error" }),
   }
   const theme = () => (document.documentElement.classList.contains("dark") ? "dark" : "light")
@@ -78,7 +83,6 @@ export default function FoundingCheckoutBlockRenderer({ block }: BlockComponentP
       collectedRef.current = false
       void openPaddleCheckout({ environment, handlers, theme: theme(), token, transactionId })
     }
-    // Runs once on mount: a payment link opens its checkout as soon as the page loads.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -93,14 +97,15 @@ export default function FoundingCheckoutBlockRenderer({ block }: BlockComponentP
     if (!form.validate() || !token || !environment || availability?.status !== "open" || !availability.priceId) {
       return
     }
-    collectedRef.current = true
+    const customData = buildFoundingCheckoutData({
+      githubUsername: details.githubUsername,
+      listingConsent: details.consent,
+      listingName: details.displayName,
+    })
+    collectedRef.current = Object.keys(customData).length > 0
     setPhase({ kind: "opening" })
     void openPaddleCheckout({
-      customData: buildFoundingCheckoutData({
-        githubUsername: details.githubUsername,
-        listingConsent: details.consent,
-        listingName: details.displayName,
-      }),
+      customData,
       environment,
       handlers,
       priceId: availability.priceId,
@@ -139,12 +144,15 @@ export default function FoundingCheckoutBlockRenderer({ block }: BlockComponentP
                   <div className="flex flex-col items-start gap-3">
                     <button
                       aria-busy={phase.kind === "opening" || availability === undefined}
-                      className={cn(buttonVariants({ size: "lg" }), "active:translate-y-px")}
+                      className={cn(buttonVariants({ size: "lg" }), "active:translate-y-px gap-2")}
                       disabled={
                         availability === undefined || phase.kind === "opening" || (details.consent && details.displayName.trim().length === 0)
                       }
                       type="submit"
                     >
+                      {phase.kind === "opening" ? (
+                        <LoaderCircle aria-hidden="true" className="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
+                      ) : null}
                       {fields.buttonLabel}
                     </button>
                     {fields.note ? <p className="text-sm text-pretty text-muted-foreground">{fields.note}</p> : null}
@@ -156,11 +164,9 @@ export default function FoundingCheckoutBlockRenderer({ block }: BlockComponentP
                   </p>
                 ) : null}
               </div>
-              {phase.kind === "error" ? (
-                <p className="mt-3 text-sm text-destructive" role="alert">
-                  {fields.errorLabel}
-                </p>
-              ) : null}
+              <p className="mt-3 min-h-5 text-sm text-destructive" role="alert">
+                {phase.kind === "error" ? fields.errorLabel : null}
+              </p>
             </div>
           )}
 
@@ -313,8 +319,8 @@ function FoundingSuccess(props: { collected: boolean; fields: FoundingCheckoutBl
       <div role="status">
         <p
           className={cn(
-            "text-[15px] leading-[1.6] text-foreground",
-            pending && "flex items-center justify-center gap-2 py-2 text-muted-foreground",
+            "flex min-h-8 items-center gap-2 py-2 text-[15px] leading-[1.6]",
+            pending ? "justify-center text-muted-foreground" : "text-foreground",
           )}
         >
           {pending ? <LoaderCircle aria-hidden="true" className="size-4 shrink-0 animate-spin motion-reduce:animate-none" /> : null}
