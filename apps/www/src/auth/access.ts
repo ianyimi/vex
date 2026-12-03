@@ -1,4 +1,5 @@
 import { defineAccess } from "@vexcms/core";
+import { foundingListings, foundingMembers, paddleEvents } from "@vexcms/paddle/collections";
 
 import { TABLE_SLUG_USERS, USER_ROLES } from "~/db/constants";
 import { footers, headers, images, leads, pages, policies, posts, products, telemetryCliEvents, telemetryDeploymentDays, telemetryDeployments, telemetryProjects, testimonials, themes, users } from "~/vexcms/collections";
@@ -50,6 +51,9 @@ export const access = defineAccess({
     telemetryProjects,
     telemetryDeployments,
     telemetryDeploymentDays,
+    foundingMembers,
+    foundingListings,
+    paddleEvents,
   ],
   permissions: {
     [USER_ROLES.admin]: {
@@ -70,6 +74,23 @@ export const access = defineAccess({
         readViews: true,
       },
       telemetryDeploymentDays: {
+        "*": false,
+        read: true,
+        readViews: true,
+      },
+      // Buyer records and the webhook ledger are written only by the Paddle
+      // webhook; the demo role gets nothing (default deny).
+      foundingMembers: {
+        "*": false,
+        read: true,
+        readViews: true,
+      },
+      foundingListings: {
+        "*": false,
+        read: true,
+        readViews: true,
+      },
+      paddleEvents: {
         "*": false,
         read: true,
         readViews: true,

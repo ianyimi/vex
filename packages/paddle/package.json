@@ -1,0 +1,58 @@
+{
+  "name": "@vexcms/paddle",
+  "version": "0.0.0",
+  "private": true,
+  "description": "VexCMS founding-member checkout on Paddle: collection definitions, webhook verification and fulfillment, and a lazy Paddle.js checkout helper",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ianyimi/vex.git",
+    "directory": "packages/paddle"
+  },
+  "author": "Isaiah Anyimi",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./collections": {
+      "source": "./src/collections/index.ts",
+      "import": "./dist/collections/index.js",
+      "types": "./dist/collections/index.d.ts"
+    },
+    "./server": {
+      "source": "./src/server/index.ts",
+      "import": "./dist/server/index.js",
+      "types": "./dist/server/index.d.ts"
+    },
+    "./client": {
+      "source": "./src/client/index.ts",
+      "import": "./dist/client/index.js",
+      "types": "./dist/client/index.d.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsup && tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "dev": "tsup --watch src --no-clean",
+    "clean": "rm -rf dist",
+    "typecheck": "tsc --noEmit -p tsconfig.check.json",
+    "test": "vitest run"
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@paddle/paddle-js": "catalog:",
+    "zod": "catalog:"
+  },
+  "peerDependencies": {
+    "@vexcms/core": "workspace:^"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@vexcms/core": "workspace:*",
+    "@vexcms/tsconfig": "workspace:*",
+    "jsdom": "catalog:",
+    "tsup": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

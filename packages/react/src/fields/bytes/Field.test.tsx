@@ -339,7 +339,6 @@ runFieldInputContractSuite({
         );
         await user.click(screen.getByRole("tab", { name: "Hex" }));
         const textarea = screen.getByPlaceholderText("48 65 6c 6c 6f") as HTMLTextAreaElement;
-        fireEvent.change(textarea, { target: { value: "ab" } });
 
         let resolveRead: (buffer: ArrayBuffer) => void = () => {};
         const readPromise = new Promise<ArrayBuffer>((resolve) => {
@@ -347,10 +346,14 @@ runFieldInputContractSuite({
         });
         const arrayBufferSpy = vi.spyOn(File.prototype, "arrayBuffer").mockReturnValue(readPromise);
 
-        await user.click(screen.getByRole("tab", { name: "File" }));
+        // Edit, tab switch and file pick happen synchronously, so the file is
+        // always picked inside the 250ms hex debounce. Awaiting userEvent
+        // between them let a loaded full-suite run outlast the debounce — the
+        // component then correctly committed "ab", and the test failed.
+        fireEvent.change(textarea, { target: { value: "ab" } });
+        fireEvent.click(screen.getByRole("tab", { name: "File" }));
         const fileInput = document.getElementById("testField") as HTMLInputElement;
-        const file = new File([new Uint8Array([9, 9, 9])], "winner.bin");
-        await userEvent.upload(fileInput, file);
+        fireEvent.change(fileInput, { target: { files: [new File([new Uint8Array([9, 9, 9])], "winner.bin")] } });
 
         await new Promise((resolve) => setTimeout(resolve, 300));
         expect(screen.getByText("Drop a file here, or click to browse")).toBeInTheDocument();

@@ -112,7 +112,7 @@ function workspaceSourceAliases(workspaceRoot: string, appDir: string): Record<s
     return {}
   }
 
-  const packageDirs = ["core", "react", "next", "better-auth", "file-storage-convex"]
+  const packageDirs = ["core", "react", "next", "better-auth", "file-storage-convex", "paddle"]
   const aliases: Record<string, string> = {}
 
   for (const packageDir of packageDirs) {

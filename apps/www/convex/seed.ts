@@ -30,6 +30,7 @@ import {
   BLOCK_SLUG_FAQ,
   BLOCK_SLUG_FEATURES,
   BLOCK_SLUG_FOOTER,
+  BLOCK_SLUG_FOUNDING_CHECKOUT,
   BLOCK_SLUG_HEADER,
   BLOCK_SLUG_HERO,
   BLOCK_SLUG_HOW_IT_WORKS,
@@ -497,7 +498,7 @@ const LEGAL_ENTITY_NAME = "VexCMS LLC";
 const LEGAL_ENTITY_ADDRESS = "2108 N St, Ste N, Sacramento, CA 95816";
 
 /** "Last updated" on every policy: the date their text last changed. Bump it with any wording change. */
-const POLICIES_LAST_UPDATED = Date.UTC(2026, 10, 29);
+const POLICIES_LAST_UPDATED = Date.UTC(2026, 11, 2);
 
 const PADDLE_BUYER_TERMS_URL = "https://www.paddle.com/legal/checkout-buyer-terms";
 const PADDLE_PRIVACY_URL = "https://www.paddle.com/legal/privacy";
@@ -507,7 +508,7 @@ function mailto(address: string) {
   return link({ url: `mailto:${address}`, text: address });
 }
 
-/** The terms of service: Paddle's seller minimums plus the founding member licence. */
+/** The terms of service: Paddle's seller minimums plus founding membership. */
 const termsBody: RichTextDocument = [
   heading({ level: 2, text: "Who we are" }),
   paragraph(
@@ -534,24 +535,25 @@ const termsBody: RichTextDocument = [
     link({ url: "/refunds", text: "refund policy" }),
     " explains when you can get your money back.",
   ),
-  heading({ level: 2, text: "Founding member licence" }),
-  // LAWYER REVIEW: lifetime and licence scope
+  heading({ level: 2, text: "Founding membership" }),
+  // LAWYER REVIEW: what founding membership sells
   paragraph(
-    "A founding member licence is a one-time payment. It gives you lifetime access to every paid add-on VexCMS ships for your own projects, including ones that don't exist yet. It doesn't cover client work under the Agency tier or an enterprise contract; those are priced and handled separately.",
+    "Founding membership is a one-time payment. Until Pro launches, it gives you priority on your own bug reports: we triage and fix bugs you report before others. Feature requests aren't bugs and get no priority. Your votes on roadmap and feature-request discussions also carry extra weight, with no end date. Both use the GitHub username you give at checkout, which is optional.",
   ),
-  // LAWYER REVIEW: pre-order, Pro in 2027, 2027-12-31 refund
   paragraph(
-    "Today this is a licence for software that hasn't shipped yet. Pro is coming in 2027. If nothing has shipped by December 31, 2027, you can ask for a refund after that date, as the ",
-    link({ url: "/refunds", text: "refund policy" }),
-    " describes.",
+    "When Pro launches, bug-report priority ends, your extra vote weight stays, and founding members get Pro free, as described below.",
+  ),
+  // LAWYER REVIEW: goodwill Pro licence, not part of the purchase
+  paragraph(
+    "As a thank-you, founding members get a free licence to Pro for their own projects when it launches. That's a commitment from us on top of what you pay for, not the thing you're buying. It doesn't cover client work under the Agency tier or an enterprise contract; those are priced and handled separately.",
   ),
   // LAWYER REVIEW: back the project, not an investment
   paragraph(
-    "This is a licence purchase, not an investment. There's no profit share, no equity and no return beyond the licence itself. You're backing a project you want to see built.",
+    "This is not an investment. There's no profit share, no equity and no return beyond founding membership itself. You're backing a project you want to see built.",
   ),
   // LAWYER REVIEW: listing consent
   paragraph(
-    "A founding member is listed in the Founding members section of the VexCMS README only after opting in after checkout, under a display name they choose. You can opt out at any time by emailing ",
+    "A founding member is listed in the Founding members section of the VexCMS README only if they opt in, before paying or right after, under a display name they choose. You can opt out at any time by emailing ",
     mailto("business@vexcms.dev"),
     ", and a refunded purchase is removed from the list.",
   ),
@@ -600,16 +602,11 @@ const termsBody: RichTextDocument = [
   paragraph("Questions about these terms: ", mailto("support@vexcms.dev"), "."),
 ];
 
-/** The refund policy: Paddle's 14-day minimum plus the founding member ship-date refund. */
+/** The refund policy: Paddle's 14-day minimum. */
 const refundsBody: RichTextDocument = [
   heading({ level: 2, text: "14 days, no questions asked" }),
   paragraph(
     "You can get a full refund on any purchase within 14 days of buying it, for any reason.",
-  ),
-  // LAWYER REVIEW: pre-order, Pro in 2027, 2027-12-31 refund
-  heading({ level: 2, text: "If Pro hasn't shipped by the end of 2027" }),
-  paragraph(
-    "A founding member licence is bought before Pro exists. If nothing has shipped by December 31, 2027, you can ask for a full refund at any time after that date.",
   ),
   heading({ level: 2, text: "How to ask for a refund" }),
   paragraph(
@@ -623,7 +620,7 @@ const refundsBody: RichTextDocument = [
   ),
   heading({ level: 2, text: "What a refund ends" }),
   paragraph(
-    "A refund ends the licence it paid for and removes your name from the Founding members list.",
+    "A refund ends the founding membership it paid for, including the free Pro licence, and removes your name from the Founding members list.",
   ),
   heading({ level: 2, text: "Services" }),
   paragraph(
@@ -693,12 +690,12 @@ const privacyBody: RichTextDocument = [
   paragraph(
     "Purchases go through Paddle, our reseller and merchant of record. Paddle collects your payment and billing details as an independent controller under ",
     link({ url: PADDLE_PRIVACY_URL, text: "its own privacy notice" }),
-    "; we never see your card details. From Paddle we receive your email address, name, country, and Paddle's customer and transaction ids, and nothing else. We use them to deliver your licence, honour it when Pro ships, answer support requests and handle refunds. Legal basis: performing our contract with you.",
+    "; we never see your card details. From Paddle we receive your email address, name, country, and Paddle's customer and transaction ids. If you enter a GitHub username or a README display name before paying, it travels with your checkout through Paddle and we store it with your purchase record. We use these to prioritise your bug reports, weight your roadmap votes, honour the free Pro licence, answer support requests and handle refunds. Legal basis: performing our contract with you.",
   ),
   // LAWYER REVIEW: listing consent
   heading({ level: 3, text: "The Founding members list" }),
   paragraph(
-    "If you opt in after checkout, we publish the display name you choose (never your billing name) in the Founding members section of the VexCMS README. Legal basis: your consent. Withdraw it at any time by emailing ",
+    "If you opt in (before paying or right after), we publish the display name you choose (never your billing name) in the Founding members section of the VexCMS README. Legal basis: your consent. Withdraw it at any time by emailing ",
     mailto("business@vexcms.dev"),
     ", and we remove the name at the next README update. A refund removes it too.",
   ),
@@ -749,7 +746,7 @@ const privacyBody: RichTextDocument = [
   bulletItem("Anonymous demo accounts: 24 hours"),
   bulletItem("CLI and runtime telemetry: until you ask us to delete it"),
   bulletItem(
-    "Purchase records: while the licence exists, then as long as tax and accounting law requires",
+    "Purchase records: while the founding membership exists, then as long as tax and accounting law requires",
   ),
   bulletItem("The Founding members list: until you opt out or are refunded"),
   bulletItem("Email: as long as the conversation needs it"),
@@ -2139,35 +2136,64 @@ export const testimonials = defineTable({
             "VexCMS is built and maintained by one developer. If you want to back that work directly — not wait for a feature, not negotiate a contract — this is the way to do it today.",
         },
         {
-          blockType: BLOCK_SLUG_FAQ,
-          blockName: "FAQ",
-          id: "founding-faq",
+          blockType: BLOCK_SLUG_FOUNDING_CHECKOUT,
+          blockName: "Founding checkout",
+          id: "founding-checkout",
           heading: "Founding member",
-          subheading: "",
-          supportLink: "",
+          // LAWYER REVIEW: what founding membership sells
+          subheading:
+            "Priority on your bug reports until Pro launches, extra weight on your roadmap votes for good, and Pro free for your own projects when it launches.",
+          buttonLabel: "Back as a founding member — $795",
+          note: "One-time payment. Paddle, our merchant of record, runs the checkout and emails your receipt.",
+          soldOutLabel:
+            "Every founding seat is taken. Thank you to everyone who backed the project.",
+          unavailableLabel: "The founding checkout isn't open yet.",
+          errorLabel: "The checkout couldn't open. Please try again, or email business@vexcms.dev.",
+          githubUsernameLabel: "GitHub username (optional)",
+          githubUsernameHint:
+            "So we can recognise your bug reports and count your roadmap votes as extra.",
+          githubUsernameError: "That isn't a valid GitHub username.",
+          consentLabel: "List me as a founding member in the VexCMS README.",
+          displayNameLabel: "Display name (not your billing name)",
+          successHeading: "Thank you for backing VexCMS",
+          successBody:
+            "Paddle has emailed your receipt. You can ask for a refund within 14 days, no questions asked.",
+          optInHeading: "Your founding details",
+          optInBody:
+            "Add your GitHub username so your bug reports get priority and your roadmap votes carry extra weight, and choose whether to be listed in the README. Both are optional; opt out of the listing any time by emailing business@vexcms.dev.",
+          optInButtonLabel: "Save",
+          savedBody: "Saved. Thanks!",
+          githubSavedLabel: "Bug reports from @{username} get priority.",
+          pendingLabel: "Confirming purchase…",
+          listedBody: "You're on the list. Your name appears at the next README update.",
+          overCapBody:
+            "The last founding seat sold just before your payment went through, so we've refunded it in full. Paddle emails you when the refund is processed.",
           items: [
             {
               question: "What do I get?",
-              // LAWYER REVIEW: lifetime and licence scope
+              // LAWYER REVIEW: what founding membership sells
               answer: [
                 paragraph(
-                  "A founding member licence gives you lifetime access to every paid add-on VexCMS ships for your own projects, including ones that don't exist yet. It doesn't cover client work under the Agency tier or an enterprise contract — those are priced and handled separately.",
+                  "Until Pro launches, priority on your own bug reports: open them on GitHub as usual and we triage and fix them before others. Feature requests aren't bugs and get no priority — instead, your votes on roadmap and feature-request discussions carry extra weight, for as long as we hold those votes.",
                 ),
-                paragraph("Founding member — $795, one time. Lifetime, for your own projects."),
                 paragraph(
-                  "Prices go up as the project reaches milestones — buy now, keep this price forever. Limited to the first 30 founding seats, expandable to 50 later.",
+                  "Both work through the GitHub username you can enter before paying. When Pro launches, bug-report priority ends, your extra vote weight stays, and you get Pro free for your own projects.",
+                ),
+                paragraph("Founding member — $795, one time."),
+                paragraph(
+                  "Prices go up as the project reaches milestones. Limited to the first 30 founding seats, expandable to 50 later.",
                 ),
               ],
             },
             {
-              question: "What do I get today, and what comes later?",
-              // LAWYER REVIEW: pre-order, Pro in 2027, 2027-12-31 refund
+              question: "What else comes with it?",
+              // LAWYER REVIEW: goodwill Pro licence, not part of the purchase
               answer: [
                 paragraph(
-                  "Today, this is a licence for software that doesn't exist yet. Pro is coming in 2027. You're not buying a shipped product — you're backing the work that builds it.",
+                  "Early access to Pro betas as they're built, and your name in the Founding members list in the VexCMS README if you opt in.",
                 ),
                 paragraph(
-                  "What you get right away: your name listed as a founding member in VexCMS's own Sponsors section, if you opt in; early access to Pro betas as they're built; and priority on your own bug reports. What you get later is the licence itself, once it ships.",
+                  "When Pro launches (planned for 2027), founding members get a free Pro licence for their own projects, as a thank-you on top of what you pay for. It doesn't cover client work under the Agency tier or an enterprise contract — those are priced and handled separately.",
                 ),
               ],
             },
@@ -2175,16 +2201,15 @@ export const testimonials = defineTable({
               question: "What are the terms?",
               // LAWYER REVIEW: back the project, not an investment
               answer: [
-                bulletItem("This is a one-time payment. You never pay for this licence again."),
-                bulletItem("Refund within 14 days of purchase, no questions asked."),
                 bulletItem(
-                  "If nothing has shipped by December 31, 2027, you can also ask for a refund after that.",
+                  "This is a one-time payment. You never pay for founding membership again.",
                 ),
+                bulletItem("Refund within 14 days of purchase, no questions asked."),
                 bulletItem(
                   "Our order process is conducted by our online reseller Paddle.com. Paddle.com is the merchant of record for all our orders and provides all customer service inquiries. Paddle's buyer terms (and its own 14-day refund right) apply to your purchase.",
                 ),
                 bulletItem(
-                  "This is a licence purchase, not an investment. There's no profit share, no equity, no return beyond the licence itself — you're backing a project you want to see built, the way you'd back a creator's work anywhere else.",
+                  "This is not an investment. There's no profit share, no equity, no return beyond founding membership itself — you're backing a project you want to see built, the way you'd back a creator's work anywhere else.",
                 ),
                 paragraph(
                   "The full ",
@@ -2200,7 +2225,7 @@ export const testimonials = defineTable({
               // LAWYER REVIEW: listing consent
               answer: [
                 paragraph(
-                  "Only if you say yes. After checkout you can opt in to the Founding members list in the VexCMS README, under a display name you choose — never your billing name. Change your mind any time: email ",
+                  "Only if you say yes. Tick the box above the button before paying and choose a display name — never your billing name — for the Founding members list in the VexCMS README. Change your mind any time: email ",
                   mailto("business@vexcms.dev"),
                   " and the name comes off at the next README update. A refund removes it too.",
                 ),
@@ -2208,7 +2233,13 @@ export const testimonials = defineTable({
             },
             {
               question: "Who do I contact?",
-              answer: [paragraph("Questions about founding membership: ", mailto("business@vexcms.dev"), ".")],
+              answer: [
+                paragraph(
+                  "Questions about founding membership: ",
+                  mailto("business@vexcms.dev"),
+                  ".",
+                ),
+              ],
             },
           ],
         },
@@ -2335,7 +2366,7 @@ export const testimonials = defineTable({
       vex_status: "published",
       lastUpdated: POLICIES_LAST_UPDATED,
       description:
-        "The terms for using vexcms.dev and buying VexCMS licences, sold through Paddle as merchant of record.",
+        "The terms for using vexcms.dev and buying founding membership, sold through Paddle as merchant of record.",
       body: termsBody,
     },
     {

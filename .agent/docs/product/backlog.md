@@ -2213,3 +2213,38 @@ patch sets (they are for the component's `registerRoutes`).
 
 **Detail.** Template imports: `convex/auth.config.ts`, `convex/auth/plugins/index.ts`,
 `src/auth/client.tsx`, `src/auth/server.ts`, `src/components/providers/convex.tsx`.
+
+## `@vexcms/paddle` as a general package (Paddle picker fields, checkout components, fulfillment hooks)
+
+**What.** Make `@vexcms/paddle` something other VexCMS projects can use, instead of vexcms.dev's
+founding checkout split into pieces:
+- `paddlePrice()` / `paddleProduct()` field helpers. Each wraps `text()`/`group()` and adds an
+  `admin.components.Input` picker that searches the Paddle catalog through a package-shipped server
+  function. The API key stays on the server.
+- Block or array presets built from those fields.
+- Unstyled React render components, such as `<PaddleCheckoutButton priceId>` and a pricing card.
+- A generic transactions/customers/events ledger, with fulfillment hooks (`onTransactionCompleted`,
+  `onAdjustment`) in place of the founding-specific collections and reducer.
+
+**Why.** Today the package holds founding-member logic (`foundingMembers`, `foundingListings`, the
+seat-cap reducer), and the app owns the block. No other project can use it as-is.
+
+**Lift.** Medium to large, and the design still needs work with the developer. Open questions:
+- How to display prices without loading Paddle.js on page load (the privacy notice promises it
+  loads only when a checkout opens). Options are a server-cached fetch or saving the amount when the
+  price is picked.
+- How to keep a server-side list of allowed products, so a CMS edit can't change what the webhook
+  fulfils.
+- Whether core's experimental field component overrides (`config/types.ts`, `fields/baseTypes.ts`)
+  are stable enough to build on.
+
+Renaming the collections means a data migration once the founding checkout is live. Some of this
+may turn out to be unnecessary once the package is built as a Convex component.
+
+**Blockers.** None technical. It should follow the decision to ship the package as a component
+for users.
+
+**Why deferred.** Developer, 2026-12-02: finish the founding checkout (PAY) as built, and revisit
+this when the package becomes a component for users.
+
+**Detail.** The current design is in `.agent/docs/specs/2026-12-01-paddle-founding-checkout/spec.md`.

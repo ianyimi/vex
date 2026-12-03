@@ -31,6 +31,7 @@ dependencies — left unbackticked so they read as repo paths, not literal root 
 | @vexcms/richtext-plate | packages/richtext-plate | Plate-based richtext field |
 | create-vexcms | packages/create-vexcms | `pnpm create vexcms` scaffolder |
 | @vexcms/tsconfig | packages/tsconfig | Shared tsconfig base |
+| @vexcms/paddle (private) | packages/paddle | www's founding checkout on Paddle Billing: collections (`foundingMembers`, `foundingListings`, `paddleEvents`), webhook verification/parsing/reducer (`./server`), lazy overlay checkout (`./client`). Generalizing it is in the product backlog |
 
 Root tooling lives in `package.json` / `turbo.json` / `eslint.config.mjs`.
 
@@ -56,6 +57,7 @@ left unbackticked for the same reason as the workspace table above.
 | Astro 7 + Starlight (+ starlight-typedoc) | Docs site (apps/docs) |
 | @convex-dev/rate-limiter 0.3.2 | Convex component, www auth rate limits (pinned; 0.4.x is now resolvable with `convex` 1.49.0, upgrade owned by the launch-infrastructure spec) |
 | @vercel/speed-insights 2.0.0 | www, sampled Core Web Vitals from real visitors |
+| @paddle/paddle-js 1.6.6 (catalog) | www founding checkout overlay; loaded only when a buyer opens a checkout. Account tooling: scripts/paddle.mjs (REST, no SDK) |
 
 ## Dev Tooling
 

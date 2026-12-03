@@ -1,4 +1,5 @@
 import { httpRouter } from "convex/server"
+import { handlePaddleWebhook } from "@vexcms/paddle/server"
 
 import { TELEMETRY_MAX_BODY_BYTES, TELEMETRY_RUNTIME_EVENTS, TELEMETRY_SCHEMA_VERSION } from "~/db/constants"
 
@@ -7,6 +8,7 @@ import { httpAction } from "./_generated/server"
 import { createAuth } from "./auth"
 import { limitAuthRequest } from "./auth/rateLimits"
 import { limitTelemetryRequest } from "./telemetry/rateLimits"
+import { readFoundingEnv } from "./founding/env"
 
 const http = httpRouter()
 
@@ -90,6 +92,22 @@ http.route({
   handler: telemetryEventsHandler,
   method: "POST",
   path: "/telemetry/events",
+})
+
+const paddleWebhookHandler = httpAction(async (ctx, request) =>
+  handlePaddleWebhook({
+    onEvent: async (event) => {
+      await ctx.runMutation(internal.founding.ingest.applyPaddleEvent, { event })
+    },
+    request,
+    secret: readFoundingEnv().webhookSecret ?? undefined,
+  }),
+)
+
+http.route({
+  handler: paddleWebhookHandler,
+  method: "POST",
+  path: "/paddle/webhook",
 })
 
 export default http

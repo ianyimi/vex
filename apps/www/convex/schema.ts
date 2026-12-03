@@ -25,9 +25,15 @@ import {
   leads,
   posts,
   policies,
+  foundingMembers,
+  foundingListings,
+  paddleEvents,
 } from "./vex.schema"
 
 export default defineSchema({
+  foundingMembers,
+  foundingListings,
+  paddleEvents,
   policies,
   posts,
   testimonials,

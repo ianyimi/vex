@@ -36,6 +36,7 @@
     "@vexcms/core": "workspace:*",
     "@vexcms/file-storage-convex": "workspace:*",
     "@vexcms/next": "workspace:*",
+    "@vexcms/paddle": "workspace:*",
     "@vexcms/react": "workspace:*",
     "@vexcms/richtext-plate": "workspace:*",
     "better-auth": "catalog:",

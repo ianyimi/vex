@@ -189,6 +189,36 @@ export const pages = defineTable({
           actions: v.optional(
             v.array(v.object({ id: v.optional(v.string()), label: v.string(), href: v.string() }))
           ),
+        }),
+        v.object({
+          blockType: v.literal("founding_checkout"),
+          blockName: v.optional(v.string()),
+          id: v.string(),
+          heading: v.string(),
+          subheading: v.optional(v.string()),
+          items: v.array(
+            v.object({ id: v.optional(v.string()), question: v.string(), answer: v.array(v.any()) })
+          ),
+          buttonLabel: v.string(),
+          note: v.optional(v.string()),
+          soldOutLabel: v.string(),
+          unavailableLabel: v.string(),
+          errorLabel: v.string(),
+          successHeading: v.string(),
+          successBody: v.string(),
+          optInHeading: v.string(),
+          optInBody: v.string(),
+          githubUsernameLabel: v.string(),
+          githubUsernameHint: v.optional(v.string()),
+          githubUsernameError: v.string(),
+          displayNameLabel: v.string(),
+          consentLabel: v.string(),
+          optInButtonLabel: v.string(),
+          pendingLabel: v.string(),
+          listedBody: v.string(),
+          savedBody: v.string(),
+          githubSavedLabel: v.string(),
+          overCapBody: v.string(),
         })
       )
     )
@@ -682,6 +712,49 @@ export const telemetryDeploymentDays = defineTable({
   .index("by_deploymentId_day_nodeEnv", ["deploymentId", "day", "nodeEnv"])
   .index("by_deploymentId", ["deploymentId"])
   .index("by_day", ["day"])
+
+export const foundingMembers = defineTable({
+  transactionId: v.string(),
+  customerId: v.optional(v.string()),
+  email: v.optional(v.string()),
+  githubUsername: v.optional(v.string()),
+  status: v.union(
+    v.literal("active"),
+    v.literal("overCap"),
+    v.literal("refunded"),
+    v.literal("disputed")
+  ),
+  purchasedAt: v.optional(v.number()),
+  lastEventAt: v.number(),
+})
+  .index("by_transactionId", ["transactionId"])
+  .index("by_customerId", ["customerId"])
+  .index("by_email", ["email"])
+  .index("by_githubUsername", ["githubUsername"])
+  .index("by_status", ["status"])
+  .index("by_purchasedAt", ["purchasedAt"])
+  .index("by_lastEventAt", ["lastEventAt"])
+  .searchIndex("search_founding_members_transaction_id", {
+    searchField: "transactionId",
+    filterFields: [],
+  })
+  .searchIndex("search_founding_members_email", {
+    searchField: "email",
+    filterFields: [],
+  })
+
+export const foundingListings = defineTable({
+  transactionId: v.string(),
+  displayName: v.string(),
+}).index("by_transactionId", ["transactionId"])
+
+export const paddleEvents = defineTable({
+  eventId: v.string(),
+  eventType: v.string(),
+  occurredAt: v.number(),
+})
+  .index("by_eventId", ["eventId"])
+  .index("by_occurredAt", ["occurredAt"])
 
 export const session = defineTable({
   expiresAt: v.number(),

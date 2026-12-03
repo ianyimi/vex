@@ -39,3 +39,16 @@ Binding for the LEGAL, PAY and NOTIFY specs and the phase-E deploy (`v0.1.0-fina
 | L4 | Prod `pages` wipe | FAQ `answer` is richtext, so prod `pages` is emptied before the deploy that ships it, then reseeded (final sprint § 7). | phase E |
 | L5 | Policies | Terms, refunds and privacy are `policies` documents at `/terms`, `/refunds` and `/privacy`, and open in a modal on soft navigation. The old `privacy` page row is gone. | REVIEW |
 | L6 | `/services` inquiries | `mailto:agency@vexcms.dev`; no form, so nothing is stored and NOTIFY has no inquiry hook. | NOTIFY |
+
+## PAY (2026-12-02)
+
+Binding for NOTIFY, phase E and Release. Details: `.agent/docs/specs/2026-12-01-paddle-founding-checkout/`.
+
+| # | Topic | Decision | Specs that change |
+|---|---|---|---|
+| P1 | NOTIFY hook | `apps/www/convex/founding/notify.ts` `notifyFoundingEvent` (internal action) is the single hook. The webhook schedules it fire-and-forget on a status change. Its payload is `{ type, transactionId, amount, currency }`, with `type` one of `sale`, `refund`, `partialRefund`, `dispute`, `disputeReversed`, `disputeWarning` or `overCapRefundFailed`. It never carries a name or email (L3). Today it logs one JSON line; NOTIFY replaces the body with its Discord post. | NOTIFY |
+| P2 | Environment switch | Production runs on the sandbox until Release. The switch is env only: the Convex vars `PADDLE_ENV`, `PADDLE_API_KEY` (runtime, `customer.read` + `adjustment.write`), `PADDLE_WEBHOOK_SECRET`, `PADDLE_FOUNDING_PRODUCT_ID`, `PADDLE_FOUNDING_PRICE_ID` and `FOUNDING_SEAT_CAP`, plus Vercel `NEXT_PUBLIC_PADDLE_CLIENT_TOKEN`/`NEXT_PUBLIC_PADDLE_ENV`. The order is in `go-live.md`. | phase E, Release |
+| P3 | Webhook URL | `https://<deployment>.convex.site/paddle/webhook` (a Convex HTTP action, not a www route). `scripts/paddle.mjs destination` owns its creation and the secret. | phase E, Release |
+| P4 | CSP | `apps/www/src/lib/csp.ts` allows the Paddle CDN (`script-src`/`style-src`/`connect-src`) and the `buy` frames (`frame-src`), both sandbox and live, as measured on a prod build. | REVIEW |
+| P5 | Privacy promise | Paddle.js loads only when a buyer opens a checkout, so there's no PricePreview. Any later pricing UI must keep this. | REVIEW, NOTIFY |
+| P6 | What founding membership sells | Developer, 2026-12-02 (revised the same day). Until Pro launches, members get priority on their own **bug reports** (feature requests excluded), and their votes on roadmap and feature-request discussions count **10×**. When Pro launches, the bug priority ends and members get Pro free for their own projects. The free Pro licence is a stated thank-you, not the purchase. The GitHub username and the optional README display name are collected **before payment** on `/founding` and sent as Paddle checkout `customData`; the webhook re-validates them and stores them (`foundingMembers.githubUsername`, `foundingListings`). Payment-link checkouts get the same form after paying. The 2027-12-31 "nothing shipped" refund clause is removed; the 14-day refund remains. Changed: `/founding`, Terms, Refunds, Privacy (Paddle carries the username and display name), and the Paddle product copy. Still open: `04-pricing.md`; Paddle's written answer on the pre-order question and the tax category (`go-live.md` § 1); how the 10× votes are tallied. | REVIEW, Release |
