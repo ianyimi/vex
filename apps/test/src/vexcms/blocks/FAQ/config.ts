@@ -14,7 +14,7 @@ export const faqBlock = defineBlock({
     subheading: text({
       label: "Subheading",
       defaultValue:
-        "Everything you need to know about Vex CMS and building with Convex.",
+        "Everything you need to know about VexCMS and building with Convex.",
     }),
     supportLink: text({
       label: "Support Link",
@@ -33,34 +33,29 @@ export const faqBlock = defineBlock({
       }),
       defaultValue: [
         {
-          question: "What is Vex CMS?",
+          question: "What is VexCMS?",
           answer:
-            "Vex CMS is a headless content management system built on Convex. It provides real-time data, type-safe schemas, database-driven theming, role-based access control, and a full admin panel — all configured in TypeScript. Live preview ships today; versioning and drafts are in progress — see the roadmap.",
+            "A headless CMS that runs inside your Convex backend. You define collections in TypeScript. VexCMS generates the Convex schema and types, exports typed read and write functions, and gives your team a real-time admin panel.",
         },
         {
-          question: "How is Vex different from other headless CMS platforms?",
+          question: "How is this different from other headless CMS platforms?",
           answer:
-            "Unlike traditional headless CMS platforms that use REST or GraphQL APIs, Vex is powered by Convex's real-time database. This means content updates are instant across all clients, with no polling or webhooks needed. Your schema is defined in code, giving you full type safety from database to frontend.",
+            "Most of them put a REST or GraphQL API in front of a database you configure and pay for separately. VexCMS has neither. Convex is the database and your schema is code. Every read is a live subscription, not a request.",
         },
         {
-          question: "Do I need to know Convex to use Vex CMS?",
+          question: "Does it generate my queries?",
           answer:
-            "Basic familiarity with Convex helps, but Vex handles most of the complexity for you. The CLI generates your Convex schema, queries, and types automatically from your collection definitions. You just define your fields and Vex does the rest.",
+            "No. vex dev generates the Convex schema, the TypeScript types, and the Zod validators. The read and write functions — find, get, create, update, remove — ship in the packages. You call them inside your own Convex functions, or through the local API from a server component. Your query layer stays yours.",
         },
         {
-          question: "Can I use Vex with any frontend framework?",
+          question: "Do I need to know Convex?",
           answer:
-            "Vex CMS is framework-agnostic at the data layer — any app that can use Convex can use Vex. The admin panel and UI components are built for Next.js, but the core package and generated queries work with any Convex-compatible frontend.",
+            "It helps, and it pays off. Everything you learn about Convex applies to your app, not to a CMS abstraction. Day to day, you write field definitions and the CLI does the rest.",
         },
         {
-          question: "Is Vex CMS free?",
+          question: "Who builds VexCMS?",
           answer:
-            "Yes. You only pay for your Convex usage, which has a free tier. Paid add-ons may come later, as separate packages, after the free roadmap. The core stays Apache-2.0, and nothing free becomes paid.",
-        },
-        {
-          question: "How do I get started?",
-          answer:
-            "Run `npx create-vexcms@alpha` to scaffold a new project with Vex CMS pre-configured. The CLI sets up your Next.js app, Convex backend, authentication, and admin panel in under a minute.",
+            "VexCMS is built and maintained by one developer, @ianyimi, in their free time. New issues are triaged within a week; how fast a fix lands depends on its severity and on sponsorship. Sponsorship pays for time on the free core: faster bug fixes first, then the free roadmap.",
         },
       ],
     }),

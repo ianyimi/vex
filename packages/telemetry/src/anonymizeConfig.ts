@@ -11,7 +11,8 @@ import {
   type VexAccessConfig,
   type VexConfig,
 } from "@vexcms/core";
-import type { AnonymizedBlock, AnonymizedConfig, AnonymizedField, AnonymizedResource } from "./types";
+import { hashTelemetryValue } from "./hashTelemetryValue";
+import type { AnonymizeIds, AnonymizedBlock, AnonymizedConfig, AnonymizedField, AnonymizedResource } from "./types";
 
 interface BlockDefinition {
   id: string;
@@ -26,12 +27,41 @@ interface AnonymizeContext {
   blockCounter: { value: number };
   fields: AnonymizedField[];
   flags: { conditions: boolean; slots: boolean; inputMasks: boolean };
+  ids: AnonymizeIds;
 }
 
-function buildSlugPathMap(props: { slugs: string[]; prefix: string }): Map<string, string> {
+function resolveResourceId(props: {
+  ids: AnonymizeIds;
+  prefix: "c" | "g" | "m" | "k";
+  hashKind: "collection" | "global" | "media" | "block";
+  slug: string;
+  positionalId: string;
+}): string {
+  if (props.ids.kind === "positional") {
+    return props.positionalId;
+  }
+  const hash = hashTelemetryValue({ salt: props.ids.projectSecret, value: `${props.hashKind}:${props.slug}` });
+  return `${props.prefix}_${hash}`;
+}
+
+function buildSlugPathMap(props: {
+  slugs: string[];
+  prefix: "c" | "g" | "m";
+  hashKind: "collection" | "global" | "media";
+  ids: AnonymizeIds;
+}): Map<string, string> {
   const map = new Map<string, string>();
   props.slugs.forEach((slug, index) => {
-    map.set(slug, `${props.prefix}${index + 1}`);
+    map.set(
+      slug,
+      resolveResourceId({
+        ids: props.ids,
+        prefix: props.prefix,
+        hashKind: props.hashKind,
+        slug,
+        positionalId: `${props.prefix}${index + 1}`,
+      }),
+    );
   });
   return map;
 }
@@ -427,7 +457,14 @@ function registerBlockPlacement(props: { block: BlockConfig; context: AnonymizeC
   let definition = context.blockDefinitions.get(block.blockType);
   if (!definition) {
     context.blockCounter.value += 1;
-    definition = { id: `k${context.blockCounter.value}`, paths: [], defaultCollapsed: block.admin?.defaultCollapsed };
+    const id = resolveResourceId({
+      ids: context.ids,
+      prefix: "k",
+      hashKind: "block",
+      slug: block.blockType,
+      positionalId: `k${context.blockCounter.value}`,
+    });
+    definition = { id, paths: [], defaultCollapsed: block.admin?.defaultCollapsed };
     context.blockDefinitions.set(block.blockType, definition);
     walkFields({ fields: block.fields, context, parentPath: definition.id });
   }
@@ -485,15 +522,25 @@ function anonymizeGlobal(props: { global: GlobalConfig; path: string; context: A
  * @param props.config - The project's fully-resolved `VexConfig`.
  * @returns The anonymized payload.
  */
-export function anonymizeConfig(props: { config: VexConfig }): AnonymizedConfig {
-  const { config } = props;
+export function anonymizeConfig(props: { config: VexConfig; ids: AnonymizeIds }): AnonymizedConfig {
+  const { config, ids } = props;
   const collectionPaths = buildSlugPathMap({
     slugs: config.collections.map((collection) => collection.slug),
     prefix: "c",
+    hashKind: "collection",
+    ids,
   });
   const mediaPaths = buildSlugPathMap({
     slugs: config.mediaCollections.map((media) => media.slug),
     prefix: "m",
+    hashKind: "media",
+    ids,
+  });
+  const globalPaths = buildSlugPathMap({
+    slugs: config.globals.map((global) => global.slug),
+    prefix: "g",
+    hashKind: "global",
+    ids,
   });
   const context: AnonymizeContext = {
     collectionPaths,
@@ -502,6 +549,7 @@ export function anonymizeConfig(props: { config: VexConfig }): AnonymizedConfig 
     blockCounter: { value: 0 },
     fields: [],
     flags: { conditions: false, slots: false, inputMasks: false },
+    ids,
   };
 
   const resources: AnonymizedResource[] = [
@@ -513,7 +561,9 @@ export function anonymizeConfig(props: { config: VexConfig }): AnonymizedConfig 
         context,
       }),
     ),
-    ...config.globals.map((global, index) => anonymizeGlobal({ global, path: `g${index + 1}`, context })),
+    ...config.globals.map((global) =>
+      anonymizeGlobal({ global, path: globalPaths.get(global.slug) as string, context }),
+    ),
     ...config.mediaCollections.map((media) => {
       const adapter = config.storage.adapters.find((candidate) => candidate.name === media.meta.storageAdapter);
       return anonymizeCollectionLike({
@@ -558,5 +608,6 @@ export function anonymizeConfig(props: { config: VexConfig }): AnonymizedConfig 
       ),
     },
     storageAdapterKinds: [...new Set(config.storage.adapters.map((adapter) => adapter.type))],
+    idKind: ids.kind,
   };
 }

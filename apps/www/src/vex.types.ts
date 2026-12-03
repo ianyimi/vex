@@ -162,7 +162,7 @@ export type FaqBlock = {
   heading: string
   subheading?: string
   supportLink?: string
-  items: { id?: string; question: string; answer: string }[]
+  items: { id?: string; question: string; answer: RichTextDocument }[]
 }
 
 export type CtaBlock = {
@@ -172,6 +172,35 @@ export type CtaBlock = {
   heading: string
   subheading?: string
   actions?: { id?: string; label: string; href: string }[]
+}
+
+export type FoundingCheckoutBlock = {
+  blockType: "founding_checkout"
+  blockName?: string
+  id: string
+  heading: string
+  subheading?: string
+  items: { id?: string; question: string; answer: RichTextDocument }[]
+  buttonLabel: string
+  note?: string
+  soldOutLabel: string
+  unavailableLabel: string
+  errorLabel: string
+  successHeading: string
+  successBody: string
+  optInHeading: string
+  optInBody: string
+  githubUsernameLabel: string
+  githubUsernameHint?: string
+  githubUsernameError: string
+  displayNameLabel: string
+  consentLabel: string
+  optInButtonLabel: string
+  pendingLabel: string
+  listedBody: string
+  savedBody: string
+  githubSavedLabel: string
+  overCapBody: string
 }
 
 export type PageBlock =
@@ -184,6 +213,7 @@ export type PageBlock =
   | RoadmapBlock
   | FaqBlock
   | CtaBlock
+  | FoundingCheckoutBlock
 
 export interface PagesDocument extends VexDocumentShape {
   _id: Id<"pages">
@@ -220,6 +250,24 @@ export interface Post extends VexDocumentShape {
   excerpt?: string
   body?: RichTextDocument
   ogImage?: Id<"images">[]
+  updatedAt?: number
+}
+
+export interface Policy extends VexDocumentShape {
+  _id: Id<"policies">
+  vex_status?: "draft" | "published"
+  title: string
+  /**
+   * URL-friendly policy path, e.g. terms.
+   */
+  slug: string
+  lastUpdated: number
+  /**
+   * One or two sentences used as the page's meta description in search results and
+   * link previews.
+   */
+  description?: string
+  body: RichTextDocument
   updatedAt?: number
 }
 export type HeaderBlock = {
@@ -508,6 +556,174 @@ export interface Lead extends VexDocumentShape {
   updatedAt?: number
 }
 
+type TelemetryCliEventEventOption = "dev" | "deploy" | "create"
+type TelemetryCliEventOutcomeStatusOption = "ok" | "failed"
+type TelemetryCliEventFailureStageOption =
+  "resolveConfig" | "loadConfig" | "generateSchema" | "scaffold"
+type TelemetryCliEventErrorCodeOption =
+  | "configError"
+  | "accessConfigError"
+  | "authConfigError"
+  | "componentConfigError"
+  | "storageConfigError"
+  | "unknown"
+type TelemetryCliEventFrameworkOption = "next" | "tanstack" | "unknown"
+export interface TelemetryCliEvent extends VexDocumentShape {
+  _id: Id<"telemetryCliEvents">
+  event: TelemetryCliEventEventOption[]
+  schemaVersion: number
+  machineId: string
+  projectId?: string
+  deploymentId?: string
+  isCi: boolean
+  outcomeStatus: TelemetryCliEventOutcomeStatusOption[]
+  failureStage?: TelemetryCliEventFailureStageOption[]
+  errorCode?: TelemetryCliEventErrorCodeOption[]
+  framework: TelemetryCliEventFrameworkOption[]
+  vexCoreVersion?: string
+  payload: unknown
+}
+
+type TelemetryProjectLastEventOption = "dev" | "deploy" | "create"
+type TelemetryProjectLastOutcomeStatusOption = "ok" | "failed"
+type TelemetryProjectLastFailureStageOption =
+  "resolveConfig" | "loadConfig" | "generateSchema" | "scaffold"
+type TelemetryProjectLastErrorCodeOption =
+  | "configError"
+  | "accessConfigError"
+  | "authConfigError"
+  | "componentConfigError"
+  | "storageConfigError"
+  | "unknown"
+type TelemetryProjectFrameworkOption = "next" | "tanstack" | "unknown"
+type TelemetryProjectPackageManagerOption = "pnpm" | "npm" | "yarn" | "bun" | "unknown"
+type TelemetryProjectScaffoldTemplateOption = "base" | "marketing"
+type TelemetryProjectFieldTypesOption =
+  | "text"
+  | "email"
+  | "textarea"
+  | "url"
+  | "color"
+  | "number"
+  | "checkbox"
+  | "date"
+  | "commitTs"
+  | "select"
+  | "relationship"
+  | "array"
+  | "group"
+  | "keyValue"
+  | "blocks"
+  | "upload"
+  | "richtext"
+  | "json"
+  | "variant"
+  | "bytes"
+  | "tabs"
+  | "collapsible"
+  | "row"
+  | "ui"
+type TelemetryProjectAuthAdapterOption = "none" | "betterAuth" | "custom"
+export interface TelemetryProject extends VexDocumentShape {
+  _id: Id<"telemetryProjects">
+  projectId: string
+  firstSeenAt: number
+  lastSeenAt: number
+  devEventCount: number
+  deployEventCount: number
+  createEventCount: number
+  failedEventCount: number
+  lastEvent: TelemetryProjectLastEventOption[]
+  lastOutcomeStatus: TelemetryProjectLastOutcomeStatusOption[]
+  lastFailureStage?: TelemetryProjectLastFailureStageOption[]
+  lastErrorCode?: TelemetryProjectLastErrorCodeOption[]
+  framework: TelemetryProjectFrameworkOption[]
+  packageManager: TelemetryProjectPackageManagerOption[]
+  os: string
+  nodeMajor: number
+  vexCoreVersion?: string
+  scaffoldTemplate?: TelemetryProjectScaffoldTemplateOption[]
+  scaffoldBare?: boolean
+  scaffoldMonorepo?: boolean
+  scaffoldEmailPassword?: boolean
+  scaffoldOauthProviderCount?: number
+  scaffoldOrgs?: boolean
+  collectionCount?: number
+  globalCount?: number
+  mediaCollectionCount?: number
+  blockCount?: number
+  fieldCount?: number
+  fieldTypes?: TelemetryProjectFieldTypesOption[]
+  featureDrafts?: boolean
+  featureLivePreview?: boolean
+  featureConditions?: boolean
+  featureSlots?: boolean
+  featureInputMasks?: boolean
+  featureAuth?: boolean
+  authAdapter?: TelemetryProjectAuthAdapterOption[]
+  hookCount?: number
+  accessEnabled?: boolean
+  accessRoleCount?: number
+  accessRuleCount?: number
+  accessFieldPermissionRuleCount?: number
+  accessQueryConstraintRuleCount?: number
+  accessCallbackRuleCount?: number
+  accessCustomActionCount?: number
+  accessCustomResourceCount?: number
+  accessOrganizations?: boolean
+  storageUsesPresignedUrl?: boolean
+  configTruncated?: boolean
+  latestConfig?: unknown
+}
+
+export interface TelemetryDeployment extends VexDocumentShape {
+  _id: Id<"telemetryDeployments">
+  deploymentId: string
+  projectId?: string
+  firstSeenAt: number
+  lastSeenAt: number
+}
+
+type TelemetryDeploymentDayHostKindsOption = "localhost" | "vercelPreview" | "custom" | "unknown"
+export interface TelemetryDeploymentDay extends VexDocumentShape {
+  _id: Id<"telemetryDeploymentDays">
+  deploymentId: string
+  day: string
+  nodeEnv: string
+  serverInitCount: number
+  adminInitCount: number
+  editorIds: unknown
+  editorCount: number
+  hostKinds: TelemetryDeploymentDayHostKindsOption[]
+  vexVersions?: unknown
+  latestConfig?: unknown
+}
+
+type FoundingMemberStatusOption = "active" | "overCap" | "refunded" | "disputed"
+export interface FoundingMember extends VexDocumentShape {
+  _id: Id<"foundingMembers">
+  transactionId: string
+  customerId?: string
+  email?: string
+  githubUsername?: string
+  status: FoundingMemberStatusOption
+  purchasedAt?: number
+  lastEventAt: number
+}
+
+export interface FoundingListing extends VexDocumentShape {
+  _id: Id<"foundingListings">
+  transactionId: string
+  displayName: string
+}
+
+export interface PaddleEvent extends VexDocumentShape {
+  _id: Id<"paddleEvents">
+  eventId: string
+  eventType: string
+  occurredAt: number
+}
+
 export interface SessionDocument extends VexDocumentShape {
   _id: Id<"session">
   expiresAt: number
@@ -638,12 +854,20 @@ export type CollectionSlug =
   | "user"
   | "pages"
   | "posts"
+  | "policies"
   | "headers"
   | "footers"
   | "themes"
   | "testimonials"
   | "products"
   | "leads"
+  | "telemetryCliEvents"
+  | "telemetryProjects"
+  | "telemetryDeployments"
+  | "telemetryDeploymentDays"
+  | "foundingMembers"
+  | "foundingListings"
+  | "paddleEvents"
   | "session"
   | "account"
   | "verification"
@@ -661,12 +885,20 @@ export type DocumentBySlug = {
   user: UserDocument
   pages: PagesDocument
   posts: Post
+  policies: Policy
   headers: HeadersDocument
   footers: FootersDocument
   themes: Theme
   testimonials: Testimonial
   products: Product
   leads: Lead
+  telemetryCliEvents: TelemetryCliEvent
+  telemetryProjects: TelemetryProject
+  telemetryDeployments: TelemetryDeployment
+  telemetryDeploymentDays: TelemetryDeploymentDay
+  foundingMembers: FoundingMember
+  foundingListings: FoundingListing
+  paddleEvents: PaddleEvent
   session: SessionDocument
   account: AccountDocument
   verification: VerificationDocument
@@ -685,12 +917,20 @@ declare module "@vexcms/core" {
       | "user"
       | "pages"
       | "posts"
+      | "policies"
       | "headers"
       | "footers"
       | "themes"
       | "testimonials"
       | "products"
       | "leads"
+      | "telemetryCliEvents"
+      | "telemetryProjects"
+      | "telemetryDeployments"
+      | "telemetryDeploymentDays"
+      | "foundingMembers"
+      | "foundingListings"
+      | "paddleEvents"
       | "session"
       | "account"
       | "verification"
@@ -704,12 +944,20 @@ declare module "@vexcms/core" {
       user: UserDocument
       pages: PagesDocument
       posts: Post
+      policies: Policy
       headers: HeadersDocument
       footers: FootersDocument
       themes: Theme
       testimonials: Testimonial
       products: Product
       leads: Lead
+      telemetryCliEvents: TelemetryCliEvent
+      telemetryProjects: TelemetryProject
+      telemetryDeployments: TelemetryDeployment
+      telemetryDeploymentDays: TelemetryDeploymentDay
+      foundingMembers: FoundingMember
+      foundingListings: FoundingListing
+      paddleEvents: PaddleEvent
       session: SessionDocument
       account: AccountDocument
       verification: VerificationDocument
@@ -738,6 +986,13 @@ declare module "@vexcms/core" {
         textarea: "excerpt"
         richtext: "body"
         upload: "ogImage"
+        commitTs: "updatedAt"
+      }
+      policies: {
+        text: "title" | "slug"
+        date: "lastUpdated"
+        textarea: "description"
+        richtext: "body"
         commitTs: "updatedAt"
       }
       headers: {
@@ -790,20 +1045,101 @@ declare module "@vexcms/core" {
         checkbox: "subscribed"
         commitTs: "updatedAt"
       }
+      telemetryCliEvents: {
+        select: "event" | "outcomeStatus" | "failureStage" | "errorCode" | "framework"
+        number: "schemaVersion"
+        text: "machineId" | "projectId" | "deploymentId" | "vexCoreVersion"
+        checkbox: "isCi"
+        json: "payload"
+      }
+      telemetryProjects: {
+        text: "projectId" | "os" | "vexCoreVersion"
+        date: "firstSeenAt" | "lastSeenAt"
+        number:
+          | "devEventCount"
+          | "deployEventCount"
+          | "createEventCount"
+          | "failedEventCount"
+          | "nodeMajor"
+          | "scaffoldOauthProviderCount"
+          | "collectionCount"
+          | "globalCount"
+          | "mediaCollectionCount"
+          | "blockCount"
+          | "fieldCount"
+          | "hookCount"
+          | "accessRoleCount"
+          | "accessRuleCount"
+          | "accessFieldPermissionRuleCount"
+          | "accessQueryConstraintRuleCount"
+          | "accessCallbackRuleCount"
+          | "accessCustomActionCount"
+          | "accessCustomResourceCount"
+        select:
+          | "lastEvent"
+          | "lastOutcomeStatus"
+          | "lastFailureStage"
+          | "lastErrorCode"
+          | "framework"
+          | "packageManager"
+          | "scaffoldTemplate"
+          | "fieldTypes"
+          | "authAdapter"
+        checkbox:
+          | "scaffoldBare"
+          | "scaffoldMonorepo"
+          | "scaffoldEmailPassword"
+          | "scaffoldOrgs"
+          | "featureDrafts"
+          | "featureLivePreview"
+          | "featureConditions"
+          | "featureSlots"
+          | "featureInputMasks"
+          | "featureAuth"
+          | "accessEnabled"
+          | "accessOrganizations"
+          | "storageUsesPresignedUrl"
+          | "configTruncated"
+        json: "latestConfig"
+      }
+      telemetryDeployments: {
+        text: "deploymentId" | "projectId"
+        date: "firstSeenAt" | "lastSeenAt"
+      }
+      telemetryDeploymentDays: {
+        text: "deploymentId" | "day" | "nodeEnv"
+        number: "serverInitCount" | "adminInitCount" | "editorCount"
+        json: "editorIds" | "vexVersions" | "latestConfig"
+        select: "hostKinds"
+      }
+      foundingMembers: {
+        text: "transactionId" | "customerId" | "githubUsername"
+        email: "email"
+        select: "status"
+        date: "purchasedAt" | "lastEventAt"
+      }
+      foundingListings: {
+        text: "transactionId" | "displayName"
+      }
+      paddleEvents: {
+        text: "eventId" | "eventType"
+        date: "occurredAt"
+      }
       session: {
         date: "expiresAt" | "createdAt" | "updatedAt"
-        text: "token" | "ipAddress" | "userAgent" | "userId" | "impersonatedBy"
+        text: "token" | "ipAddress" | "userAgent" | "impersonatedBy"
+        relationship: "userId"
       }
       account: {
         text:
           | "accountId"
           | "providerId"
-          | "userId"
           | "accessToken"
           | "refreshToken"
           | "idToken"
           | "scope"
           | "password"
+        relationship: "userId"
         date: "accessTokenExpiresAt" | "refreshTokenExpiresAt" | "createdAt" | "updatedAt"
       }
       verification: {
@@ -851,6 +1187,7 @@ declare module "@vexcms/core" {
         ogImage: { kind: "upload"; target: "images" }
       }
       posts: { ogImage: { kind: "upload"; target: "images" } }
+      policies: {}
       headers: {
         content: {
           kind: "blocks"
@@ -870,8 +1207,15 @@ declare module "@vexcms/core" {
       }
       products: { heroImage: { kind: "upload"; target: "images" } }
       leads: {}
-      session: {}
-      account: {}
+      telemetryCliEvents: {}
+      telemetryProjects: {}
+      telemetryDeployments: {}
+      telemetryDeploymentDays: {}
+      foundingMembers: {}
+      foundingListings: {}
+      paddleEvents: {}
+      session: { userId: { kind: "relationship"; target: "user"; scalar: true } }
+      account: { userId: { kind: "relationship"; target: "user"; scalar: true } }
       verification: {}
       apikey: {}
       jwks: {}
@@ -899,6 +1243,7 @@ declare module "@vexcms/core" {
       }
       pages: { by_slug: readonly ["slug"]; by_updatedAt: readonly ["updatedAt"] }
       posts: { by_slug: readonly ["slug"]; by_updatedAt: readonly ["updatedAt"] }
+      policies: { by_slug: readonly ["slug"]; by_updatedAt: readonly ["updatedAt"] }
       headers: { by_name: readonly ["name"]; by_updatedAt: readonly ["updatedAt"] }
       footers: { by_name: readonly ["name"]; by_updatedAt: readonly ["updatedAt"] }
       themes: { by_name: readonly ["name"]; by_updatedAt: readonly ["updatedAt"] }
@@ -911,6 +1256,42 @@ declare module "@vexcms/core" {
       }
       products: { by_status: readonly ["status"]; by_updatedAt: readonly ["updatedAt"] }
       leads: { by_source: readonly ["source"]; by_updatedAt: readonly ["updatedAt"] }
+      telemetryCliEvents: {
+        by_projectId: readonly ["projectId"]
+        by_deploymentId: readonly ["deploymentId"]
+      }
+      telemetryProjects: {
+        by_projectId: readonly ["projectId"]
+        by_lastSeenAt: readonly ["lastSeenAt"]
+        by_collectionCount: readonly ["collectionCount"]
+        by_globalCount: readonly ["globalCount"]
+        by_mediaCollectionCount: readonly ["mediaCollectionCount"]
+        by_blockCount: readonly ["blockCount"]
+        by_fieldCount: readonly ["fieldCount"]
+        by_hookCount: readonly ["hookCount"]
+        by_accessRuleCount: readonly ["accessRuleCount"]
+      }
+      telemetryDeployments: {
+        by_deploymentId: readonly ["deploymentId"]
+        by_projectId: readonly ["projectId"]
+        by_lastSeenAt: readonly ["lastSeenAt"]
+      }
+      telemetryDeploymentDays: {
+        by_deploymentId_day_nodeEnv: readonly ["deploymentId", "day", "nodeEnv"]
+        by_deploymentId: readonly ["deploymentId"]
+        by_day: readonly ["day"]
+      }
+      foundingMembers: {
+        by_transactionId: readonly ["transactionId"]
+        by_customerId: readonly ["customerId"]
+        by_email: readonly ["email"]
+        by_githubUsername: readonly ["githubUsername"]
+        by_status: readonly ["status"]
+        by_purchasedAt: readonly ["purchasedAt"]
+        by_lastEventAt: readonly ["lastEventAt"]
+      }
+      foundingListings: { by_transactionId: readonly ["transactionId"] }
+      paddleEvents: { by_eventId: readonly ["eventId"]; by_occurredAt: readonly ["occurredAt"] }
       session: {
         by_expiresAt: readonly ["expiresAt"]
         by_userId_expiresAt: readonly ["userId", "expiresAt"]

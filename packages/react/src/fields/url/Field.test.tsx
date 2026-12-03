@@ -146,7 +146,7 @@ runFieldInputContractSuite({
       });
     });
 
-    describe("url: urlFieldToInputSchema — absolute-only, protocol-agnostic, whitespace-trimmed", () => {
+    describe("url: urlFieldToInputSchema — absolute or site-relative, protocol-agnostic, whitespace-trimmed", () => {
       it('rejects a bare domain with no scheme ("example.com") with the schema\'s real "Invalid URL" message', async () => {
         const user = userEvent.setup();
         render(
@@ -162,7 +162,7 @@ runFieldInputContractSuite({
         expect(await screen.findByText("Invalid URL")).toBeInTheDocument();
       });
 
-      it('rejects a root-relative path ("/relative/path") the same way — the schema requires an absolute URL', async () => {
+      it('accepts a site-relative path ("/relative/path")', async () => {
         const user = userEvent.setup();
         render(
           <UrlBoundaryHarness
@@ -173,6 +173,36 @@ runFieldInputContractSuite({
         );
         const input = screen.getByLabelText(options.fixture.fieldDef.label, { exact: false });
         await user.type(input, "/relative/path");
+        await user.click(screen.getByRole("button", { name: "Save" }));
+        expect(screen.queryByText("Invalid URL")).not.toBeInTheDocument();
+      });
+
+      it('rejects a protocol-relative URL ("//example.com/path") with "Invalid URL"', async () => {
+        const user = userEvent.setup();
+        render(
+          <UrlBoundaryHarness
+            fieldDef={options.fixture.fieldDef}
+            collection={collection}
+            initialValue=""
+          />,
+        );
+        const input = screen.getByLabelText(options.fixture.fieldDef.label, { exact: false });
+        await user.type(input, "//example.com/path");
+        await user.click(screen.getByRole("button", { name: "Save" }));
+        expect(await screen.findByText("Invalid URL")).toBeInTheDocument();
+      });
+
+      it('rejects a backslash-led path ("/\\evil.com") with "Invalid URL"', async () => {
+        const user = userEvent.setup();
+        render(
+          <UrlBoundaryHarness
+            fieldDef={options.fixture.fieldDef}
+            collection={collection}
+            initialValue=""
+          />,
+        );
+        const input = screen.getByLabelText(options.fixture.fieldDef.label, { exact: false });
+        await user.type(input, "/\\evil.com");
         await user.click(screen.getByRole("button", { name: "Save" }));
         expect(await screen.findByText("Invalid URL")).toBeInTheDocument();
       });
@@ -276,6 +306,42 @@ runFieldInputContractSuite({
         expect(link).toHaveAttribute("href", options.fixture.valid);
         expect(link).toHaveAttribute("target", "_blank");
         expect(link.getAttribute("rel")).toContain("noopener");
+      });
+
+      it("enables the open-link button for a site-relative path (/relative/path)", async () => {
+        const user = userEvent.setup();
+        render(
+          <UrlHarness
+            fieldDef={options.fixture.fieldDef}
+            collection={collection}
+            initialValue={options.fixture.empty}
+          />,
+        );
+        const input = screen.getByLabelText(options.fixture.fieldDef.label, {
+          exact: false,
+        });
+        await user.type(input, "/relative/path");
+        const link = screen.getByRole("button", { name: "Open link in new tab" });
+        expect(link).not.toHaveAttribute("aria-disabled");
+        expect(link).toHaveAttribute("href", "/relative/path");
+      });
+
+      it("disables the open-link button for a protocol-relative path (//example.com/x)", async () => {
+        const user = userEvent.setup();
+        render(
+          <UrlHarness
+            fieldDef={options.fixture.fieldDef}
+            collection={collection}
+            initialValue={options.fixture.empty}
+          />,
+        );
+        const input = screen.getByLabelText(options.fixture.fieldDef.label, {
+          exact: false,
+        });
+        await user.type(input, "//example.com/x");
+        expect(
+          screen.getByRole("button", { name: "Open link in new tab" }),
+        ).toHaveAttribute("aria-disabled", "true");
       });
     });
   },

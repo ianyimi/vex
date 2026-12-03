@@ -1,5 +1,150 @@
 # @vexcms/admin-next
 
+## 0.1.0-alpha.44
+
+### Patch Changes
+
+- @vexcms/core@0.1.0-alpha.44
+- @vexcms/react@0.1.0-alpha.44
+
+## 0.1.0-alpha.43
+
+### Patch Changes
+
+- ba4f320: Bumped `patch` despite being breaking, per the `alpha` pre-release convention.
+
+  **Breaking: `createVexDraftModeRoute` now requires `getRequestAuth` and `config`.** A session alone no
+  longer turns on Draft Mode. The route resolves the caller and requires that they could preview at
+  least one collection or global with live preview configured: `readDrafts` on one with drafts,
+  `read` on one without. A signed-in caller who can't, such as an anonymous demo session, is sent
+  back to the page without `vexLivePreview=1` and Draft Mode stays off, so they can no longer make
+  public pages skip the static cache for an hour. The check is the new `canAccessLivePreview()` in
+  `@vexcms/core`.
+
+  Update `app/api/vex/live-preview/route.ts`:
+
+  ```ts
+  import { createVexDraftModeRoute } from "@vexcms/next/livePreview";
+  import { getToken, getUserOrgForVexApi } from "~/auth/server";
+  import config from "~/vex.config.server";
+
+  export const { GET } = createVexDraftModeRoute({
+    getToken,
+    getRequestAuth: getUserOrgForVexApi,
+    config,
+  });
+  ```
+
+- 7293bf5: `@vexcms/next` no longer lists `@vexcms/telemetry` as a dependency. That package is not
+  published, so installing `@vexcms/next` failed with a 404 from npm. The runtime telemetry
+  code is now bundled into `@vexcms/next` itself.
+- ba4f320: `NextAdminPage` now sends pseudonymous `server-init` and `admin-init` runtime telemetry events
+  (deployment id, Node/framework versions, host kind, and, for `admin-init`, a hashed editor
+  id), scheduled with `after()` so the send survives the response finishing. Disable with
+  `DO_NOT_TRACK=1`, `VEX_TELEMETRY_DISABLED=1`, or `telemetry: false` in `defineServerConfig`.
+  See https://docs.vexcms.dev/guides/telemetry/.
+
+  Requires `next` 15.1.0 or later (the peer range moved from `>=15.0.0`): `after()` became stable in 15.1.
+
+- Updated dependencies [ba4f320]
+- Updated dependencies [ba4f320]
+- Updated dependencies [ba4f320]
+- Updated dependencies [ba4f320]
+- Updated dependencies [ba4f320]
+  - @vexcms/core@0.1.0-alpha.43
+  - @vexcms/react@0.1.0-alpha.43
+
+## 0.1.0-alpha.42
+
+### Patch Changes
+
+- @vexcms/core@0.1.0-alpha.42
+- @vexcms/react@0.1.0-alpha.42
+
+## 0.1.0-alpha.41
+
+### Patch Changes
+
+- @vexcms/core@0.1.0-alpha.41
+- @vexcms/react@0.1.0-alpha.41
+
+## 0.1.0-alpha.40
+
+### Patch Changes
+
+- 595318e: Fixed a production-only 500 on `/admin`: `useVexConfig() must be used within a
+VexConfigProvider`, thrown even with a real `VexConfigProvider` mounted as an
+  ancestor. Root cause confirmed by disassembling the live Next.js/Turbopack
+  production build: `VexConfigContext`'s `createContext(null)` call was compiled
+  into TWO independently-instantiated modules (different module IDs, each its
+  own `createContext` call) — one reached through `@vexcms/react`'s root export
+  (the app's own provider mount), one through `@vexcms/react/admin` (`AdminLayout`'s
+  own import chain). This is a known class of Turbopack production bug (scope
+  hoisting evaluating a shared module's factory more than once across a
+  module-graph shape like multiple `package.json` `exports` subpaths reaching
+  one file — see vercel/next.js#96648, #96691, #96697) — not a `tsup`/package
+  build defect (`packages/react`'s own build already produces exactly one
+  `dist/` file per source module) and not introduced by any recent change to
+  `@vexcms/react`'s or `@vexcms/next`'s build config.
+
+  Dev was never affected: `apps/test`'s/`apps/www`'s `next.config.ts` resolves
+  every workspace package to its TypeScript source in dev (for Fast Refresh),
+  which happens to also unify module identity; production intentionally
+  resolves the published `dist`, which is where Turbopack's duplication
+  surfaced.
+
+  Fix: every `createContext()` (and `createFormHookContexts()`) call in
+  `@vexcms/react` is now pinned to `globalThis` via a new `globalSingleton`
+  helper (`src/utils/globalSingleton.ts`, keyed by `Symbol.for()`), so no
+  matter how many times Turbopack's production build evaluates the defining
+  module's factory, every caller converges on the same Context identity. This
+  doesn't stop the module from being duplicated — it makes the duplication
+  harmless. Applied to all ~26 contexts the package defines (`VexConfigContext`,
+  `VexAuthContext`, `ListViewContext`, the DnD/form/document/live-preview/modal/
+  theme/icon contexts, and the `AppForm` field/form context pair), not just the
+  one that happened to throw first.
+
+  `globalSingleton` is now exported from `@vexcms/react`, and `@vexcms/next`'s
+  `VexAdminAuthAdapterContext` uses it too, so a duplicated copy of that module
+  can no longer hide the admin's Sign in/out control.
+
+  Validated against both consumption shapes a real app uses: an isolated
+  production build of `apps/test` against the rebuilt package (workspace link,
+  `/admin` 500 → 200), and `scripts/verify-scaffold.mjs` (packed-tarball
+  install, the same path `pnpm create vexcms` users get) — which now asserts
+  every scaffolded template's production server serves `/admin` without a 500
+  and without a "must be used within a ...Provider" context-identity error, so
+  this class of regression fails the gate going forward instead of shipping
+  silently.
+
+- 595318e: Admin sign-out now full-reloads the current page (`window.location.reload()`) instead of
+  hard-navigating to `config.auth.signOut.redirectTo`. The reload re-requests the exact URL
+  the caller was on, so the app's own server-side access guards decide what it shows signed
+  out — the same page if it's readable by `anonRole` (a public, read-only admin page), a
+  redirect to sign-in, or `/unauthorized`, same as any other fresh request to that URL. This
+  replaces the previous fixed-destination hard navigation, which always sent a signed-out
+  admin visitor to `redirectTo` even when the page they signed out from was itself readable
+  by `anonRole` — losing their place in the panel for no reason.
+
+  `FrameworkAuthAdapter.signOut`'s contract changes accordingly: it must sign out, then
+  full-reload the current document, never `router.push`/`router.refresh`/a navigation to a
+  different destination. `apps/test`, `apps/www`, and the `base-nextjs` template's
+  `BetterAuthClientProvider.signOut` all switch from
+  `window.location.href = config.auth.signOut.redirectTo` to `window.location.reload()`, and
+  no longer import `~/vex.config` for this.
+
+  `config.auth.signOut.redirectTo` itself is unchanged in `@vexcms/core` — it is no longer
+  read by any of the reference `signOut` wrappers this change ships, but the option remains
+  available on `defineConfig()` for a project that wants to resolve its own custom
+  destination inside a hand-written `signOut`.
+
+- Updated dependencies [595318e]
+- Updated dependencies [595318e]
+- Updated dependencies [595318e]
+- Updated dependencies [595318e]
+  - @vexcms/react@0.1.0-alpha.40
+  - @vexcms/core@0.1.0-alpha.40
+
 ## 0.1.0-alpha.39
 
 ### Patch Changes

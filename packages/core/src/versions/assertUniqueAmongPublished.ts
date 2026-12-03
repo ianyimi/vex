@@ -1,7 +1,7 @@
-import type { GenericDatabaseReader, GenericDataModel } from "convex/server";
 import type { GenericId } from "convex/values";
 
-import type { CollectionSlug, VexQueryCtx } from "../types/generated";
+import type { CollectionSlug } from "../types/generated";
+import type { VexCallbackApi } from "../server";
 
 /**
  * Args for `assertUniqueAmongPublished`.
@@ -10,19 +10,13 @@ import type { CollectionSlug, VexQueryCtx } from "../types/generated";
  */
 export interface AssertUniqueAmongPublishedArgs<TCollectionSlug extends CollectionSlug> {
   /**
-   * The project's own Convex query context — a read-only lookup, so a mutation
-   * context satisfies it too.
-   *
-   * Fixed (`VexQueryCtx`) rather than generic over `DataModel`, unlike the
-   * public server functions in `api/`: this helper's intended caller is a
-   * field's `validate()`, which since `649cafa` receives exactly the project's
-   * own `VexMutationCtx` — a callback has no type argument to infer a model
-   * from. Taking the fixed type drops a generic here and a `toVexQueryCtx`
-   * conversion at every call site. A caller holding a generic ctx (a custom
-   * mutation, a script) converts once with `toVexQueryCtx` (`api/utils.ts`),
-   * which is THE one place that conversion is written.
+   * Read-only VexCMS API (`createVexCallbackApi`, or the `vex` a field's
+   * `validate()` receives) — NOT the raw Convex `ctx`. A uniqueness check
+   * must see every candidate row regardless of the caller's own read
+   * grants, so this helper always reads `vex.find` with `access: { bypass:
+   * true }` itself; callers never pass `access` here.
    */
-  ctx: VexQueryCtx;
+  vex: VexCallbackApi;
   /** The collection slug whose table is queried. */
   collection: TCollectionSlug;
   /** Name of the single-field equality index declared on `field` (e.g. `"by_slug"`). */
@@ -76,6 +70,22 @@ export interface AssertUniqueAmongPublishedArgs<TCollectionSlug extends Collecti
  * `_id` as `excludeId`, even though under the narrower scope this was
  * never necessary (a draft row was never itself a candidate before).
  *
+ * Reads through `vex.find({ ..., drafts: true, access: { bypass: true } })`
+ * rather than a raw `ctx.db` scan: `find`'s own `canonicalRowFilter`
+ * (`versions/statusQueryConstraint.ts`), applied whenever `drafts: true`
+ * resolves against a versioned collection, excludes exactly the LINKED
+ * draft rows this helper has always excluded — published rows and unlinked
+ * draft-only rows pass, a linked draft does not — so the candidate set this
+ * helper scans is unchanged; only the field read moved to the project's
+ * `vex` API. `access: { bypass: true }` is required: `find`'s default
+ * (published-only, RBAC-filtered) read would hide rows the current caller
+ * cannot read, the exact gap a uniqueness check cannot tolerate. A
+ * non-versioned collection (no `versions.drafts`) ignores `drafts: true`
+ * entirely, so this reads the same single row per document either way.
+ * `args.collection`/`indexName`/`field` are runtime strings, so the
+ * generic call below is cast — `VexCallbackApi.find`'s index/field types
+ * are per-collection and can't be checked against a dynamic name.
+ *
  * Call this from a field's `validate()` (see `fieldValidator`'s own
  * `@example` in `fields/baseTypes.ts`, which now delegates to this helper)
  * rather than hand-rolling the `ctx.db.query(...).withIndex(...)` scan.
@@ -88,13 +98,13 @@ export interface AssertUniqueAmongPublishedArgs<TCollectionSlug extends Collecti
  * data keys are preserved verbatim through that normalization.
  *
  * @typeParam TCollectionSlug - The collection slug being checked.
- * @param args - `{ ctx, collection, indexName, field, value, excludeId? }`.
+ * @param args - `{ vex, collection, indexName, field, value, excludeId? }`.
  * @returns Promise resolving when no collision exists.
  * @throws {Error} When a different canonical row already has `value` for `field`.
  * @example
  * ```ts
  * await assertUniqueAmongPublished({
- *   ctx,
+ *   vex,
  *   collection: "pages",
  *   indexName: "by_slug",
  *   field: "slug",
@@ -106,22 +116,13 @@ export interface AssertUniqueAmongPublishedArgs<TCollectionSlug extends Collecti
 export async function assertUniqueAmongPublished<
   TCollectionSlug extends CollectionSlug = CollectionSlug,
 >(args: AssertUniqueAmongPublishedArgs<TCollectionSlug>): Promise<void> {
-  // `ctx` is typed against the PROJECT's data model (`vex generate`), where a
-  // runtime collection/index/field name can't be checked and collapses to
-  // `never`. The lookup is generic by design, so read through the generic
-  // reader: same object, typed for any table.
-  const db = args.ctx.db as unknown as GenericDatabaseReader<GenericDataModel>;
-  const rows = await db
-    .query(args.collection)
-    .withIndex(args.indexName, (q) => q.eq(args.field, args.value))
-    .collect();
+  const rows = (await args.vex.find({
+    collection: args.collection,
+    withIndex: { name: args.indexName, range: (q: { eq: (field: string, value: string) => unknown }) => q.eq(args.field, args.value) },
+    drafts: true,
+    access: { bypass: true },
+  } as never)) as unknown as Array<{ _id: unknown; vex_publishedId?: unknown }>;
 
-  // `undefined` status = a non-versioned row, which IS the document.
-  // Candidate rows (Fix D's widened, "canonical row" scope): published, OR
-  // an UNLINKED draft-only row (no `vex_publishedId`). A LINKED draft is
-  // never a candidate — it shares its own published parent's value (the
-  // false positive this helper exists to remove).
-  //
   // `excludeId` excludes the document's OWN row two ways — one logical
   // document, one identity, regardless of which physical row a caller
   // happened to pass: a candidate whose OWN `_id` is `excludeId` (the
@@ -135,9 +136,6 @@ export async function assertUniqueAmongPublished<
   // per the two-row model's "at most one draft per published row").
   const collision = rows.find(
     (doc) =>
-      (doc.vex_status === "published" ||
-        doc.vex_status === undefined ||
-        (doc.vex_status === "draft" && doc.vex_publishedId === undefined)) &&
       doc._id !== args.excludeId &&
       // Guarded: an `undefined` `excludeId` (no exclusion requested — a
       // brand-new `create`, or a validator that genuinely has nothing to

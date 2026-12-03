@@ -48,9 +48,8 @@ export function ThemeLive(props: { scope?: "admin" | "site" }) {
     GLOBAL_SLUG_SITE_SETTINGS,
   );
 
-  const themeIds = (
-    scope === "admin" ? (settings?.adminTheme ?? settings?.activeTheme) : settings?.activeTheme
-  ) as string[] | undefined;
+  const themeIds =
+    scope === "admin" ? (settings?.adminTheme ?? settings?.activeTheme) : settings?.activeTheme;
   const themeId = themeIds?.[0];
 
   const { data: theme } = useQuery({

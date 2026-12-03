@@ -185,6 +185,12 @@ rules:
     description: Telemetry modules are camelCase, one concern per file, named after the main export (`recordTelemetryEvent.ts`, `isTelemetryEnabled.ts`), with `index.ts` (type-only against `@vexcms/core`) and `config.ts` (the `./config` entry that may import `@vexcms/core` values, AP-025) as the two entries. See /dev/naming-conventions/#telemetry-package-files.
     examples: ["recordTelemetryEvent.ts", "fitTelemetryEvent.test.ts", "config.ts"]
     counter_examples: ["RecordTelemetryEvent.ts", "telemetry-settings.ts"]
+  - id: paddle-package-files
+    pattern: '^[a-z][A-Za-z0-9]*(\.test)?\.ts$'
+    scope: ["packages/paddle/src/**"]
+    description: The Paddle package is three entry folders mirroring its subpath exports — `collections/` (definitions, `constants.ts`, and dependency-free helpers both sides import, like `foundingCheckoutData.ts`), `server/` (no Convex or React import) and `client/` (browser-only) — each with an `index.ts` barrel and camelCase modules named after their main export (`verifyPaddleSignature.ts`, `openPaddleCheckout.ts`). See /dev/naming-conventions/#paddle-package-files.
+    examples: ["server/verifyPaddleSignature.ts", "client/openPaddleCheckout.test.ts", "collections/constants.ts", "collections/foundingCheckoutData.ts"]
+    counter_examples: ["server/VerifyPaddleSignature.ts", "client/open-paddle-checkout.ts"]
   - id: create-vexcms-src-files
     pattern: '^[a-z][A-Za-z0-9]*(\.test)?\.ts$'
     scope: ["packages/create-vexcms/src/**"]

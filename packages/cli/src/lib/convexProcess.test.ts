@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { execFileSync } = vi.hoisted(() => ({ execFileSync: vi.fn() }));
@@ -12,6 +15,7 @@ import {
   DEPLOY_FINAL_ONLY_FLAGS,
   deployToProduction,
   DEV_FINAL_ONLY_FLAGS,
+  listConvexEnvNames,
   stripConvexFlags,
   waitForDeploy,
 } from "./convexProcess";
@@ -109,5 +113,53 @@ describe("deployToProduction", () => {
 
     const [, , options] = execFileSync.mock.calls[0];
     expect(options).not.toHaveProperty("timeout");
+  });
+});
+
+describe("runner for a Deno project (deno.lock)", () => {
+  let dir: string;
+
+  beforeEach(() => {
+    execFileSync.mockReset();
+    dir = mkdtempSync(join(tmpdir(), "vex-deno-lock-"));
+    writeFileSync(join(dir, "deno.lock"), "{}");
+    return () => rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("runs convex through `deno x` when deno is installed", () => {
+    deployToProduction({ cwd: dir });
+
+    const [cmd, argv] = execFileSync.mock.calls.at(-1)!;
+    expect([cmd, ...argv.slice(0, 3)]).toEqual(["deno", "x", "convex", "deploy"]);
+  });
+
+  it("falls back to npx when deno isn't on PATH", () => {
+    execFileSync.mockImplementation((cmd: string) => {
+      if (cmd === "deno") throw Object.assign(new Error("spawn deno ENOENT"), { code: "ENOENT" });
+    });
+
+    deployToProduction({ cwd: dir });
+
+    const [cmd, argv] = execFileSync.mock.calls.at(-1)!;
+    expect([cmd, ...argv.slice(0, 2)]).toEqual(["npx", "convex", "deploy"]);
+  });
+});
+
+describe("listConvexEnvNames", () => {
+  it("reads names from NAME=value lines and from the names-only output agents get", () => {
+    execFileSync.mockReturnValueOnce("SITE_URL=http://localhost:3000\nBETTER_AUTH_SECRET=s3cret\n");
+    expect(listConvexEnvNames({ cwd: tmpdir() })).toEqual(["SITE_URL", "BETTER_AUTH_SECRET"]);
+
+    execFileSync.mockReturnValueOnce(
+      "Listed names only because an AI agent (claude) appears to be running this command.\nSITE_URL\nBETTER_AUTH_SECRET\n",
+    );
+    expect(listConvexEnvNames({ cwd: tmpdir() })).toEqual(["SITE_URL", "BETTER_AUTH_SECRET"]);
+  });
+
+  it("returns undefined when the command fails", () => {
+    execFileSync.mockImplementationOnce(() => {
+      throw new Error("not logged in");
+    });
+    expect(listConvexEnvNames({ cwd: tmpdir() })).toBeUndefined();
   });
 });

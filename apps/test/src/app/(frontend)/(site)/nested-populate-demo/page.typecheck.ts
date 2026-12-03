@@ -1,5 +1,6 @@
 import { vexFindQuery } from "@vexcms/core";
 
+import { TABLE_SLUG_FIELDS } from "~/db/constants";
 import { vex } from "~/lib/vex";
 
 /**
@@ -19,7 +20,7 @@ import { vex } from "~/lib/vex";
  */
 async function pin() {
   const docs = await vexFindQuery(vex, {
-    collection: "fields",
+    collection: TABLE_SLUG_FIELDS,
     limit: 1,
     populate: {
       content: {
@@ -66,12 +67,13 @@ async function pin() {
   // Pin: an unregistered collection slug is rejected — no network boundary
   // to erase this one, the slug is a compile-time literal.
   // @ts-expect-error — "not-a-collection" is not a registered collection slug
+  // eslint-disable-next-line no-restricted-syntax -- intentional: pins rejection of an unregistered slug literal
   await vexFindQuery(vex, { collection: "not-a-collection" });
 
   // Pin: a populate key that is not a `fields` relationship/upload field
   // (or group/blocks container) is rejected.
   await vexFindQuery(vex, {
-    collection: "fields",
+    collection: TABLE_SLUG_FIELDS,
     // @ts-expect-error — "nope" is not a populatable field on "fields"
     populate: { nope: true },
   });

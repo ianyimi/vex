@@ -1,10 +1,11 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TELEMETRY_SCHEMA_VERSION } from "./constants";
+import { readProjectSecret } from "./projectSecret";
 import { recordTelemetryEvent } from "./recordTelemetryEvent";
 import { writeTelemetrySettings } from "./settings";
 import type { TelemetryEnv } from "./types";
@@ -44,7 +45,7 @@ describe("recordTelemetryEvent", () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
-  it("sends an event with schemaVersion 1 and no project path string when enabled", async () => {
+  it("sends a v2 event with isCi and no projectId when package.json is missing", async () => {
     const received: { body: string } = { body: "" };
     const server = createServer((req, res) => {
       const chunks: Buffer[] = [];
@@ -68,7 +69,8 @@ describe("recordTelemetryEvent", () => {
     const event = JSON.parse(received.body);
     expect(event.schemaVersion).toBe(TELEMETRY_SCHEMA_VERSION);
     expect(event.event).toBe("dev");
-    expect(typeof event.projectId).toBe("string");
+    expect(event.projectId).toBeUndefined();
+    expect(event.isCi).toBe(false);
 
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
@@ -93,7 +95,7 @@ describe("recordTelemetryEvent", () => {
     await recordTelemetryEvent({ event: "dev", projectDir, env, outcome: { status: "ok" } });
 
     expect(writeSpy).toHaveBeenCalledTimes(1);
-    expect(writeSpy.mock.calls[0]?.[0]).toContain("VexCMS collects anonymous telemetry");
+    expect(writeSpy.mock.calls[0]?.[0]).toContain("VexCMS collects pseudonymous telemetry");
 
     writeSpy.mockRestore();
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -150,8 +152,8 @@ describe("recordTelemetryEvent", () => {
     await recordTelemetryEvent({ event: "dev", projectDir, env, outcome: { status: "ok" } });
 
     expect(writeSpy).toHaveBeenCalledTimes(1);
-    expect(writeSpy.mock.calls[0]?.[0]).toContain("anonymous build-time telemetry");
-    expect(writeSpy.mock.calls[0]?.[0]).not.toContain("VexCMS collects anonymous telemetry");
+    expect(writeSpy.mock.calls[0]?.[0]).toContain("pseudonymous telemetry");
+    expect(writeSpy.mock.calls[0]?.[0]).not.toContain("VexCMS collects pseudonymous telemetry");
 
     writeSpy.mockRestore();
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -198,5 +200,82 @@ describe("recordTelemetryEvent", () => {
     await recordTelemetryEvent({ event: "dev", projectDir, env, outcome: { status: "ok" }, config: configFactory });
 
     expect(configFactory).not.toHaveBeenCalled();
+  });
+  it("resolves projectId from an ensured project secret and prints the project id notice", async () => {
+    writeFileSync(join(projectDir, "package.json"), "{}\n");
+    const server = createServer((_req, res) => {
+      res.writeHead(204);
+      res.end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+    const port = (server.address() as AddressInfo).port;
+    writeTelemetrySettings({
+      env: { XDG_CONFIG_HOME: configHome },
+      settings: { machineId: "machine-1", salt: "salt-1", noticeShownAt: new Date().toISOString() },
+    });
+    const env: TelemetryEnv = {
+      XDG_CONFIG_HOME: configHome,
+      VEX_TELEMETRY_ENDPOINT: `http://127.0.0.1:${port}/events`,
+    };
+    const writeSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    await recordTelemetryEvent({
+      event: "dev",
+      projectDir,
+      env,
+      outcome: { status: "ok" },
+      projectSecretMode: "ensure",
+    });
+
+    const projectSecret = readProjectSecret({ projectDir });
+    expect(projectSecret).toBeDefined();
+    expect(
+      writeSpy.mock.calls.some((call) => String(call[0]).includes("Added vexcms.projectId")),
+    ).toBe(true);
+
+    writeSpy.mockRestore();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  it("sends nothing when isConfigDisabled is true", async () => {
+    const env: TelemetryEnv = { XDG_CONFIG_HOME: configHome };
+    const configFactory = vi.fn(() => {
+      throw new Error("should never run");
+    });
+
+    await recordTelemetryEvent({
+      event: "dev",
+      projectDir,
+      env,
+      outcome: { status: "ok" },
+      isConfigDisabled: true,
+      config: configFactory,
+    });
+
+    expect(configFactory).not.toHaveBeenCalled();
+  });
+
+  it("sends in CI only when allowCi is set, matching deploy vs. dev", async () => {
+    let requestCount = 0;
+    const server = createServer((_req, res) => {
+      requestCount += 1;
+      res.writeHead(204);
+      res.end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+    const port = (server.address() as AddressInfo).port;
+    const env: TelemetryEnv = {
+      XDG_CONFIG_HOME: configHome,
+      CI: "true",
+      VEX_TELEMETRY_ENDPOINT: `http://127.0.0.1:${port}/events`,
+    };
+
+    await recordTelemetryEvent({ event: "dev", projectDir, env, outcome: { status: "ok" } });
+    expect(requestCount).toBe(0);
+
+    await recordTelemetryEvent({ event: "deploy", projectDir, env, outcome: { status: "ok" }, allowCi: true });
+    expect(requestCount).toBe(1);
+
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 });

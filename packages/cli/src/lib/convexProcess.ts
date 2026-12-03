@@ -24,12 +24,31 @@ const LOCK_FILES: Array<{ file: string; pm: PackageManager }> = [
   { file: "yarn.lock", pm: { cmd: "yarn", args: [] } },
   { file: "bun.lockb", pm: { cmd: "bunx", args: [] } },
   { file: "bun.lock", pm: { cmd: "bunx", args: [] } },
+  // `deno x` (Deno 2.6+) runs the project's own `convex` bin; without this row a Deno
+  // project fell through to `npx`, which needs a separate Node.js + npm install.
+  { file: "deno.lock", pm: { cmd: "deno", args: ["x"] } },
   { file: "package-lock.json", pm: { cmd: "npx", args: [] } },
 ];
 
 /**
+ * Whether `cmd` runs on this machine (`<cmd> --version` exits 0).
+ * @param cmd - Executable name to look up on PATH.
+ * @returns `false` when it's missing or fails.
+ */
+function canRun(cmd: string): boolean {
+  try {
+    execFileSync(cmd, ["--version"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Detect the package manager. Checks lock files in `cwd` first, then
- * walks up the directory tree. Falls back to npx if nothing is found.
+ * walks up the directory tree. Falls back to npx if nothing is found, or
+ * when a `deno.lock` is found but `deno` isn't installed (a project
+ * checked out on a machine that only has Node.js).
  * @param cwd - Directory to start the lockfile search from.
  * @returns The detected package manager's invocation (`cmd` plus any
  * wrapper `args`, e.g. `pnpm exec`) used to run `convex` through it;
@@ -41,7 +60,12 @@ function detectPackageManager(cwd: string): PackageManager {
 
   while (true) {
     for (const { file, pm } of LOCK_FILES) {
-      if (existsSync(resolve(dir, file))) return pm;
+      if (!existsSync(resolve(dir, file))) continue;
+      if (pm.cmd === "deno" && !canRun("deno")) {
+        logger.warn("Found deno.lock but `deno` isn't on PATH; running convex through npx instead.");
+        return { cmd: "npx", args: [] };
+      }
+      return pm;
     }
     const parent = dirname(dir);
     if (parent === dir || dir === root) break;
@@ -255,6 +279,31 @@ export function buildDevOnceArgs(convexArgs: string[]): string[] {
  */
 export function deployToProduction(props: { cwd: string; convexArgs?: string[] }): boolean {
   return runConvexCommand(props.cwd, ["deploy", ...(props.convexArgs ?? [])], { timeoutMs: null });
+}
+
+/**
+ * Names of the environment variables set on the project's Convex deployment (`convex env
+ * list`). Accepts both `NAME=value` lines and the bare `NAME` lines the Convex CLI prints when
+ * it detects an agent terminal; values never leave this function.
+ * @param props.cwd - Directory to run `convex env list` in.
+ * @returns The variable names, or `undefined` when the command fails (no deployment, offline, not logged in).
+ */
+export function listConvexEnvNames(props: { cwd: string }): string[] | undefined {
+  const pm = detectPackageManager(props.cwd);
+  try {
+    const output = execFileSync(pm.cmd, [...pm.args, "convex", "env", "list"], {
+      cwd: props.cwd,
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 30_000,
+      encoding: "utf-8",
+    });
+    return output
+      .split("\n")
+      .map((line) => /^([A-Za-z_][A-Za-z0-9_]*)(?:=|$)/.exec(line.trim())?.[1])
+      .filter((name): name is string => name !== undefined);
+  } catch {
+    return undefined;
+  }
 }
 
 /**

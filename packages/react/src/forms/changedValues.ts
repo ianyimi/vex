@@ -32,6 +32,25 @@ export function isFieldKeyDirty(form: AnyFormApi, key: string): boolean {
 }
 
 /**
+ * Puts one top-level field key back on the form's default value — the live
+ * document, which the edit views re-supply as `defaultValues` every render —
+ * and clears the edit meta of the key and of every nested path beneath it
+ * (see {@link isFieldKeyDirty}), so the key reads clean again and resumes
+ * following the live document.
+ *
+ * @param form - The form instance.
+ * @param key - Top-level field key.
+ */
+export function resetFieldKey(form: AnyFormApi, key: string): void {
+  const groupPrefix = `${key}.`;
+  const itemPrefix = `${key}[`;
+  for (const metaKey of Object.keys(form.state.fieldMeta)) {
+    if (metaKey.startsWith(groupPrefix) || metaKey.startsWith(itemPrefix)) form.resetField(metaKey);
+  }
+  form.resetField(key);
+}
+
+/**
  * The subset of `form.state.values` the user actually edited.
  *
  * Never a security boundary: the server re-derives the effective change set

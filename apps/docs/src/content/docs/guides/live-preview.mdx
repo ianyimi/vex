@@ -243,17 +243,16 @@ inherits the root entry's `url`.
 ```ts
 url: "/"                                  // literal path
 url: (doc) => `/${doc.slug}`              // resolved in the browser
-url: { server: async ({ doc, ctx }) => … }  // resolved on Convex, with ctx
+url: { server: async ({ doc, vex }) => … }  // resolved on Convex
 ```
 
-The `{ server }` form runs on Convex with a real query context, so it can look
-the database up — e.g. find the page that references the document being edited:
-
-`ctx` is typed with no generic and no wrapper: `vex generate` emits your project's
-`DataModel` into the `@vexcms/core` module augmentation, alongside `CollectionSlug` and
-the document maps, so `ctx.db.query(...)` is checked against your real tables wherever a
-resolver is declared. Before the first `vex generate` it falls back to Convex's
-`GenericDataModel` rather than erroring.
+The `{ server }` form runs on Convex, so it can look the database up — e.g. find the
+page that references the document being edited. It receives **`vex`**, the read-only
+VexCMS API (`find`/`get`/`search`/`findIterator`/`normalizeId`/`globals`/`system`) that
+field `validate()` callbacks and collection hooks also get. It returns flat globals and
+populated relationships and shares the access resolver, so it's typed against your real
+collections and indexes after `vex generate`. The raw Convex `ctx` is passed too, but read
+through `vex` rather than `ctx.db`.
 
 In the root map — `doc` comes from the key:
 
@@ -264,11 +263,12 @@ export default defineConfig({
       collections: {
         authors: {
           url: {
-            server: async ({ ctx, doc }) => {
-              const page = await ctx.db
-                .query("pages")
-                .withIndex("by_author", (q) => q.eq("author", doc._id))
-                .first()
+            server: async ({ doc, vex }) => {
+              const [page] = await vex.find({
+                collection: "pages",
+                withIndex: { name: "by_author", range: (q) => q.eq("author", [doc._id]) },
+                limit: 1,
+              })
               return page ? `/${page.slug}` : undefined
             },
           },
@@ -279,18 +279,6 @@ export default defineConfig({
 })
 ```
 
-The resolver also receives **`vex`**, a read-only VexCMS API (`find`/`get`/`search`/
-`globals.get`), which returns flat globals and populated relationships and shares the
-access resolver — so "find the page that references this document" is one call rather
-than a hand-written join:
-
-```ts
-url: { server: async ({ vex }) => {
-  const [page] = await vex.find({ collection: "pages", limit: 1 })
-  return page ? `/${page.slug}` : "/"
-} }
-```
-
 Or beside the collection — `doc` comes from the sibling `slug`:
 
 ```ts
@@ -299,11 +287,12 @@ defineCollection({
   admin: {
     livePreview: {
       url: {
-        server: async ({ ctx, doc }) => {
-          const page = await ctx.db
-            .query("pages")
-            .withIndex("by_author", (q) => q.eq("author", doc._id))
-            .first()
+        server: async ({ doc, vex }) => {
+          const [page] = await vex.find({
+            collection: "pages",
+            withIndex: { name: "by_author", range: (q) => q.eq("author", [doc._id]) },
+            limit: 1,
+          })
           return page ? `/${page.slug}` : undefined
         },
       },
@@ -393,13 +382,19 @@ async function grantPreviewIfRequested(request: NextRequest) {
 ```ts
 // app/api/vex/live-preview/route.ts
 import { createVexDraftModeRoute } from "@vexcms/next/livePreview"
-import { getToken } from "~/auth/server"
+import { getToken, getUserOrgForVexApi } from "~/auth/server"
+import config from "~/vex.config.server"
 
-export const { GET } = createVexDraftModeRoute({ getToken })
+export const { GET } = createVexDraftModeRoute({ getToken, getRequestAuth: getUserOrgForVexApi, config })
 ```
 
 `createVexDraftModeRoute` re-verifies the session with your own `getToken` (the same
-accessor `createVexRevalidateRoute` takes), calls `(await draftMode()).enable()`, sets
+accessor `createVexRevalidateRoute` takes). It then resolves the caller with `getRequestAuth` and
+requires that they could preview at least one collection or global with live preview
+configured: `readDrafts` on one with drafts, `read` on one without (`canAccessLivePreview`
+from `@vexcms/core`). A signed-in caller who can't, such as an anonymous demo session, is
+sent back to the page without `vexLivePreview=1` and Draft Mode stays off. Otherwise it
+calls `(await draftMode()).enable()`, sets
 `LIVE_PREVIEW_COOKIE` itself, and redirects to the validated `redirect` target — the
 middleware's cookie check above then lets that second pass straight through. A page
 that already has a published row never needs this hand-off at all; it only matters for

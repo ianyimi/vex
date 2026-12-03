@@ -71,6 +71,13 @@ export interface AdminComponentsInput {
   };
   /** `edit.*` slot defaults, project-wide — merged with each collection/global's own config by `resolveEditSlot` at render time. */
   edit?: EditComponentsConfigInput<ComponentHKT>;
+  /**
+   * Override chain for the admin top bar's connection-status pill (`SLOT_IDS.shell.connectionStatus`).
+   * Each override receives `{ status }` (`useVexConnectionStatus()`'s value) and `renderDefault`;
+   * returning `null` hides the pill. To show it only while the connection is down, set
+   * `admin.connectionStatus: false` instead; the chain then renders only in those states.
+   */
+  connectionStatus?: ComponentOverrideInput<ComponentHKT, unknown>[];
 }
 
 /**
@@ -118,6 +125,15 @@ export interface AdminConfigInput {
     collapsible?: "offcanvas" | "none" | "icon";
   };
   /**
+   * Whether the admin top bar always shows the connection-status pill (connecting / connected /
+   * reconnecting / offline). `false` keeps the bar quiet while the connection is healthy: the pill
+   * appears only once the socket has been down for 2 s (reconnecting) and stays through offline,
+   * then leaves again when it reconnects. The unsaved-writes `beforeunload` guard runs either way.
+   *
+   * Default: `true`
+   */
+  connectionStatus?: boolean;
+  /**
    * Root-level admin extension points (S1) — resolved once by `defineConfig()`, merging
    * `BUILTIN_CONTRIBUTION_IDS` defaults with this project's own lists.
    *
@@ -144,6 +160,8 @@ export interface AdminConfig {
      */
     collapsible: "offcanvas" | "none" | "icon";
   };
+  /** `true`: the pill is always shown; `false`: only while reconnecting or offline. Defaults to `true`. */
+  connectionStatus: boolean;
   /** Resolved root-level admin extension points — always present, every list defaulted and ordered. */
   components: {
     fields: {
@@ -159,6 +177,7 @@ export interface AdminConfig {
     };
     array: { itemActions: ComponentContributionInput<ComponentHKT, unknown>[] };
     edit: EditComponentsConfig<ComponentHKT>;
+    connectionStatus: ComponentOverrideInput<ComponentHKT, unknown>[];
   };
 }
 
@@ -541,24 +560,32 @@ export interface VexServerConfigInput {
     adapters: VexStorageAdapter[];
   };
   /**
-   * Anonymous CLI telemetry display settings. Telemetry itself (what's
-   * collected, and whether it fires at all) is controlled entirely outside
-   * the project config — see `@vexcms/telemetry` and `vex telemetry
+   * Pseudonymous telemetry for this project. Covers runtime events
+   * (`server-init`, `admin-init`, sent from the deployed admin) and every
+   * CLI event (`vex dev`/`vex deploy`) sent after this config loads. It
+   * cannot cover a CLI failure before the config loads (resolving or
+   * parsing the config itself) or `create-vexcms`, which runs before any
+   * project config exists — see `@vexcms/telemetry` and `vex telemetry
    * enable|disable|status`, plus the `DO_NOT_TRACK` / `VEX_TELEMETRY_DISABLED`
-   * environment variables. This group only affects CLI log output.
+   * environment variables for machine-wide opt-outs.
+   *
+   * `false` disables telemetry entirely for this project. An object only
+   * adjusts CLI log display and leaves telemetry enabled.
    */
-  telemetry?: {
-    /**
-     * Hides the one-line per-run anonymous-telemetry reminder that `vex dev`
-     * and `vex deploy` print to stderr after every attempted send. Default
-     * `false`.
-     *
-     * This ONLY silences that log line — it does not disable telemetry. To
-     * actually opt out, use `vex telemetry disable`, `DO_NOT_TRACK=1`, or
-     * `VEX_TELEMETRY_DISABLED=1`.
-     */
-    hideLogs?: boolean;
-  };
+  telemetry?:
+    | false
+    | {
+        /**
+         * Hides the one-line per-run anonymous-telemetry reminder that `vex dev`
+         * and `vex deploy` print to stderr after every attempted send. Default
+         * `false`.
+         *
+         * This ONLY silences that log line — it does not disable telemetry. To
+         * actually opt out, set `telemetry: false`, use `vex telemetry disable`,
+         * `DO_NOT_TRACK=1`, or `VEX_TELEMETRY_DISABLED=1`.
+         */
+        hideLogs?: boolean;
+      };
 }
 
 /**
@@ -673,10 +700,11 @@ export interface VexConfig extends VexClientConfig {
   /** Storage adapters and client-side upload functions, both always resolved. */
   storage: { clientUploads: ClientUploadMap; adapters: VexStorageAdapter[] };
   /**
-   * Resolved anonymous-telemetry display settings — always fully populated
-   * after defaults are applied. `hideLogs` only silences the per-run
-   * reminder line; it never disables telemetry itself (see
-   * {@link VexServerConfigInput.telemetry}).
+   * Resolved anonymous-telemetry settings — always fully populated after
+   * defaults are applied. `enabled` gates every runtime event and every
+   * CLI event sent after this config loads (see
+   * {@link VexServerConfigInput.telemetry}); `hideLogs` only silences the
+   * CLI's per-run reminder line and has no effect when `enabled` is `false`.
    */
-  telemetry: { hideLogs: boolean };
+  telemetry: { enabled: boolean; hideLogs: boolean };
 }

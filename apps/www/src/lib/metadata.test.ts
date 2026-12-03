@@ -13,7 +13,7 @@ const settings = {
   description: "Site description",
   metaDescription: "",
   metaTitle: "",
-  name: "Vex CMS",
+  name: "VexCMS",
   ogImage: undefined,
   twitterHandle: "",
 }
@@ -24,7 +24,7 @@ describe("generatePageMetadata", () => {
 
     const metadata = await generatePageMetadata({ slug: "about" })
 
-    expect(metadata.title).toBe("Vex CMS | Vex CMS")
+    expect(metadata.title).toBe("VexCMS | VexCMS")
     expect(metadata.description).toBe("Site description")
     expect(metadata.alternates).toEqual({ canonical: "/about" })
   })
@@ -36,7 +36,7 @@ describe("generatePageMetadata", () => {
 
     const metadata = await generatePageMetadata({ slug: "about" })
 
-    expect(metadata.title).toBe("Page title | Vex CMS")
+    expect(metadata.title).toBe("Page title | VexCMS")
     expect(metadata.description).toBe("Page description")
   })
 })
@@ -49,7 +49,7 @@ describe("generatePostMetadata", () => {
 
     const metadata = await generatePostMetadata({ slug: "hello-world" })
 
-    expect(metadata.title).toBe("Hello World | Vex CMS")
+    expect(metadata.title).toBe("Hello World | VexCMS")
     expect(metadata.description).toBe("Post excerpt")
     expect(metadata.alternates).toEqual({ canonical: "/posts/hello-world" })
   })
@@ -59,7 +59,7 @@ describe("generatePostMetadata", () => {
 
     const metadata = await generatePostMetadata({ slug: "missing" })
 
-    expect(metadata.title).toBe("Vex CMS | Vex CMS")
+    expect(metadata.title).toBe("VexCMS | VexCMS")
     expect(metadata.description).toBeUndefined()
     expect(metadata.alternates).toBeUndefined()
   })
@@ -69,6 +69,6 @@ describe("generatePostMetadata", () => {
 
     const metadata = await generatePostMetadata({ slug: "hello-world" })
 
-    expect(metadata).toEqual({ title: "Vex CMS" })
+    expect(metadata).toEqual({ title: "VexCMS" })
   })
 })

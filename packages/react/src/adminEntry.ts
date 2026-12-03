@@ -33,7 +33,14 @@ export {
   useEditActionsMenuDialog,
   EditActionsMenuItem,
 } from "./documents";
-export type { DocumentEditRuntimeState, EditActionsMenuDialogState, EditActionsMenuItemProps } from "./documents";
+export type {
+  DocumentEditRuntimeState,
+  EditActionsMenuDialogState,
+  EditActionsMenuItemProps,
+  StaleWriteConflict,
+  StaleWriteGuard,
+  StaleWriteRequest,
+} from "./documents";
 export type { EditSlotProps, EditSlotConfigInput } from "@vexcms/core";
 export { VersionHistoryDropdown } from "./versions";
 export type { VersionHistoryPanelProps, VersionHistoryTarget } from "./versions";
@@ -51,6 +58,7 @@ export {
   AdminNotFound,
   AppSidebar,
   AdminTopNav,
+  AdminConnectionStatus,
   DashboardView,
   CollectionsIndexView,
   AdminCardSection,
@@ -64,6 +72,7 @@ export type {
   AppSidebarProps,
   AdminCardSectionProps,
   AdminIndexEmptyStateProps,
+  AdminConnectionStatusProps,
 } from "./admin";
 
 // Collection / media / global views

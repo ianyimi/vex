@@ -6,6 +6,7 @@ export {
   useDocumentEditRuntime,
 } from "./DocumentEditRuntimeContext";
 export type { DocumentEditRuntimeState } from "./DocumentEditRuntimeContext";
+export type { StaleWriteConflict, StaleWriteGuard, StaleWriteRequest } from "./useStaleWriteGuard";
 export { DocumentEditSlotOutlet, useResolvedEditSlot, EditSlotContribution } from "./DocumentEditSlotOutlet";
 export { DocumentEditActionsMenu } from "./DocumentEditActionsMenu";
 export {

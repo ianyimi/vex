@@ -1,5 +1,5 @@
 import { TELEMETRY_MAX_BODY_BYTES } from "./constants";
-import type { TelemetryEvent } from "./types";
+import type { CliTelemetryEvent } from "./types";
 
 /**
  * Shrinks a telemetry event's `config` to fit {@link TELEMETRY_MAX_BODY_BYTES}:
@@ -12,7 +12,7 @@ import type { TelemetryEvent } from "./types";
  * @returns The event (possibly with a truncated `config`), or `undefined`
  *   when even a truncated `config` doesn't fit the cap.
  */
-export function fitTelemetryEvent(props: { event: TelemetryEvent }): TelemetryEvent | undefined {
+export function fitTelemetryEvent(props: { event: CliTelemetryEvent }): CliTelemetryEvent | undefined {
   const { event } = props;
   if (Buffer.byteLength(JSON.stringify(event), "utf8") <= TELEMETRY_MAX_BODY_BYTES) {
     return event;
@@ -21,7 +21,7 @@ export function fitTelemetryEvent(props: { event: TelemetryEvent }): TelemetryEv
     return undefined;
   }
 
-  const truncatedEvent: TelemetryEvent = {
+  const truncatedEvent: CliTelemetryEvent = {
     ...event,
     config: { ...event.config, resources: [], blocks: [], fields: [], truncated: true },
   };

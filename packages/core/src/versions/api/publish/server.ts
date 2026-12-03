@@ -8,6 +8,7 @@ import type { CollectionOrGlobal } from "../../../types/utils";
 import { resolveVersionedTarget } from "../../resolveVersionedTarget";
 import { publishShared } from "../../publish";
 import { removeVexFields } from "../../removeVexFields";
+import type { VexWriteBase, VexWriteResult } from "../../../db/staleWrite";
 
 /**
  * Server-side args for `publish`. A discriminated union, identical in shape
@@ -36,6 +37,13 @@ export type PublishServerArgs<DataModel extends GenericDataModel> = {
   data?: Record<string, unknown>;
   /** Publish this history version's snapshot instead of the draft. */
   version?: number;
+  /**
+   * Fingerprints of the values this edit started from (`fingerprintValue`),
+   * per field key. When set, the publish is rejected with a `STALE_WRITE`
+   * `VexError` if another write changed one of those fields since; omit it
+   * to skip the check (last write wins).
+   */
+  base?: VexWriteBase;
 } & (
   | {
       /** The versioned collection slug this call targets. */
@@ -64,13 +72,14 @@ export type PublishServerArgs<DataModel extends GenericDataModel> = {
  *
  * @typeParam DataModel - Convex data model (inferred from `args.ctx`).
  * @param args - `{ ctx, config } & ({ collection, id } | { global })`. `ctx` must be a mutation context.
- * @returns Promise resolving to the published row's `_id` as a string
- *   (stable across every future publish).
+ * @returns Promise resolving to the published row's `_id` (stable across
+ *   every future publish) and the stored-value fingerprints for every key of `data`.
  * @throws {ConvexError} When the collection/global cannot be resolved, does
  *   not declare `versions.drafts: true`, or (collection only) when `id`
  *   does not resolve to a document; propagated from `publishShared` when
  *   there is nothing to publish (no draft and no `data`), or the merged
  *   document fails strict validation.
+ * @throws {VexError} `code: "STALE_WRITE"` when `base` is stale for a field this publish changes.
  * @throws {VexAccessError} When the caller is not permitted to publish.
  * @example
  * ```ts
@@ -84,7 +93,7 @@ export type PublishServerArgs<DataModel extends GenericDataModel> = {
  */
 export async function publish<DataModel extends GenericDataModel>(
   args: PublishServerArgs<DataModel>,
-): Promise<string> {
+): Promise<VexWriteResult> {
   let target: CollectionOrGlobal;
 
   if ("collection" in args) {
@@ -112,6 +121,7 @@ export async function publish<DataModel extends GenericDataModel>(
       data: args.data ? removeVexFields({ doc: args.data }) : undefined,
       rows,
       version: args.version,
+      base: args.base,
     });
   }
 
@@ -135,5 +145,6 @@ export async function publish<DataModel extends GenericDataModel>(
     data: args.data ? removeVexFields({ doc: args.data }) : undefined,
     rows,
     version: args.version,
+    base: args.base,
   });
 }

@@ -29,15 +29,11 @@ import {
   fields,
   vex_views,
   testimonials,
-  telemetryEvents,
-  telemetryProjects,
   storage_shapes,
 } from "./vex.schema";
 
 export default defineSchema({
   storage_shapes,
-  telemetryEvents,
-  telemetryProjects,
   testimonials,
   vex_views,
   fields,

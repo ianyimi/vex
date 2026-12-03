@@ -1,6 +1,7 @@
 "use client";
 
-import { buttonVariants, cn } from "@vexcms/react";
+import { isVexConfigError, summarizeVexConfigError } from "@vexcms/core";
+import { buttonVariants, cn, VexConfigErrorBanner } from "@vexcms/react";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 
@@ -9,7 +10,10 @@ import { TOUR_PATH } from "~/lib/routes";
 /**
  * Error boundary for every route under `/admin`: a render error in the admin
  * panel shows a retry button and a link to the static tour instead of a
- * blank page.
+ * blank page. A Vex config error that got past the page's own
+ * `loadVexConfigModule` check shows `VexConfigErrorBanner` instead. A
+ * production server error arrives here as a digest only, so it falls through
+ * to the generic message.
  *
  * @param props.error - The thrown error; logged to the console.
  * @param props.reset - Re-renders the failed segment.
@@ -27,6 +31,14 @@ export default function AdminError({
     console.error(error);
     retryRef.current?.focus();
   }, [error]);
+
+  if (isVexConfigError(error)) {
+    return (
+      <VexConfigErrorBanner
+        error={summarizeVexConfigError({ error, includeDetail: process.env.NODE_ENV === "development" })}
+      />
+    );
+  }
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-8 text-center">

@@ -1,14 +1,12 @@
-import { getGlobal } from "@vexcms/core/server"
-
 import { GLOBAL_SLUG_SITE_SETTINGS } from "~/db/constants"
-import config from "~/vex.config.server"
+import { globals } from "~/vexcms/api"
 
 import { query } from "./_generated/server"
 
 /**
  * Public site settings — name, description, SEO defaults, and the theme
  * references. `siteSettings` lives in the shared `vex_globals` table, so
- * this reads through `getGlobal` rather than a dedicated table (unlike the
+ * this reads through `globals.get` rather than a dedicated table (unlike the
  * reference's `ctx.db.query("site_settings")`, which assumes a table that
  * doesn't exist under the current architecture).
  *
@@ -18,9 +16,8 @@ import { query } from "./_generated/server"
 export const get = query({
   args: {},
   handler: async (ctx) => {
-    return await getGlobal({
+    return await globals.get({
       ctx,
-      config,
       slug: GLOBAL_SLUG_SITE_SETTINGS,
       access: { bypass: true },
     })

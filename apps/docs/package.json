@@ -15,7 +15,9 @@
     "@types/node": "catalog:",
     "@vercel/analytics": "catalog:",
     "astro": "catalog:",
+    "jiti": "catalog:",
     "sharp": "catalog:",
+    "starlight-package-managers": "catalog:",
     "starlight-llms-txt": "catalog:",
     "starlight-typedoc": "catalog:",
     "typedoc": "catalog:"

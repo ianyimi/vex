@@ -7,8 +7,6 @@ import { buildThemeCss } from "@vexcms/core"
 import { useLivePreviewDocumentQuery } from "@vexcms/react"
 import { useEffect, useRef } from "react"
 
-import type { SiteSettingsGlobal } from "~/vex.types"
-
 import { GLOBAL_SLUG_SITE_SETTINGS } from "~/db/constants"
 
 /**
@@ -52,10 +50,8 @@ export function ThemeLive(props: { scope?: "admin" | "site" }) {
 
   // `adminTheme ?? activeTheme` mirrors `theme.getAdmin`'s own fallback: the
   // admin adopts the site's palette unless it opts out.
-  const reference: SiteSettingsGlobal | undefined = settings
-  const themeIds = (
-    scope === "admin" ? (reference?.adminTheme ?? reference?.activeTheme) : reference?.activeTheme
-  ) as string[] | undefined
+  const themeIds =
+    scope === "admin" ? (settings?.adminTheme ?? settings?.activeTheme) : settings?.activeTheme
   const themeId = themeIds?.[0]
 
   const { data: theme } = useQuery({

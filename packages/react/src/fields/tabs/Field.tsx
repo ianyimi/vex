@@ -6,6 +6,7 @@ import type { TabsField } from "@vexcms/core";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../ui/tabs";
 import { Badge } from "../../ui/badge";
 import { useFailedSubmitAttempt, useFieldErrorCounts } from "../../forms/useFieldErrorCount";
+import { isFieldNameUnder, useFieldRevealRequest } from "../../forms/AppForm";
 import { useFieldSetsVisible } from "../useFieldCondition";
 import { useLastUncoveredValue } from "../../config/useLastUncoveredValue";
 import {
@@ -122,6 +123,15 @@ export function FormTabs(props: {
     const firstErrored = tabs.find((tab) => errorCountOf(tab) > 0);
     if (firstErrored) selectTab(tabValue(firstErrored));
   }, [failedSubmitAttempt]);
+
+  const revealRequest = useFieldRevealRequest();
+  useEffect(() => {
+    if (revealRequest === null) return;
+    const target = tabs.find((tab) =>
+      isFieldNameUnder(revealRequest.name, nameSets[field.tabs.indexOf(tab)] ?? []),
+    );
+    if (target && tabValue(target) !== activeTab) selectTab(tabValue(target));
+  }, [revealRequest]);
 
   if (tabs.length === 0) return null;
 

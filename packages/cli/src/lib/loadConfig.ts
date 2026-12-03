@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, relative, resolve, sep } from "node:path";
 
 import type { VexConfig } from "@vexcms/core";
 import { createJiti, type JitiOptions } from "jiti";
@@ -67,7 +67,14 @@ function findTsconfigDir(startDir: string): string {
   }
 }
 
-function buildAliasFromTsconfig(cwd: string): Record<string, string> {
+/**
+ * The project's tsconfig `paths` wildcard entries as absolute directories, keyed by alias
+ * prefix (`{ "~": "/abs/src", "@convex": "/abs/convex" }`). Reads the nearest `tsconfig.json`
+ * at or above `cwd`; returns `{}` when there is none or it doesn't parse.
+ * @param cwd - Directory to start the tsconfig search from.
+ * @returns Alias prefix → absolute target directory.
+ */
+export function buildAliasFromTsconfig(cwd: string): Record<string, string> {
   const alias: Record<string, string> = {};
   const tsconfigDir = findTsconfigDir(cwd);
 
@@ -109,34 +116,45 @@ function createJitiOptions(cwd: string): JitiOptions {
 }
 
 /**
+ * Parse dotenv file content into key/value pairs: `#` comments and blank lines skipped,
+ * surrounding quotes stripped, ` # comment` tails dropped from unquoted values.
+ * @param content - The file's text.
+ * @returns Every `KEY=value` pair, later duplicates winning.
+ */
+export function parseDotEnv(content: string): Record<string, string> {
+  const entries: Record<string, string> = {};
+  for (const line of content.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eqIndex = trimmed.indexOf("=");
+    if (eqIndex < 0) continue;
+    const key = trimmed.slice(0, eqIndex).trim();
+    let value = trimmed.slice(eqIndex + 1).trim();
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      value = value.slice(1, -1);
+    } else {
+      const hashIndex = value.indexOf(" #");
+      if (hashIndex >= 0) {
+        value = value.slice(0, hashIndex).trim();
+      }
+    }
+    entries[key] = value;
+  }
+  return entries;
+}
+
+/**
  * Load .env.local into process.env so that vex.config.ts and its
  * transitive imports (e.g. auth options using process.env.BETTER_AUTH_SECRET)
- * can resolve environment variables when run from the CLI.
+ * can resolve environment variables when run from the CLI. Never overwrites a
+ * variable that is already set.
  * @param cwd - Project directory to look for `.env.local` in.
  */
 function loadDotEnv(cwd: string): void {
   const envPath = resolve(cwd, ".env.local");
   if (!existsSync(envPath)) return;
   try {
-    const content = readFileSync(envPath, "utf-8");
-    for (const line of content.split("\n")) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith("#")) continue;
-      const eqIndex = trimmed.indexOf("=");
-      if (eqIndex < 0) continue;
-      const key = trimmed.slice(0, eqIndex).trim();
-      let value = trimmed.slice(eqIndex + 1).trim();
-      // Strip surrounding quotes
-      if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-        value = value.slice(1, -1);
-      } else {
-        // Strip inline comments from unquoted values (e.g. "value # comment")
-        const hashIndex = value.indexOf(" #");
-        if (hashIndex >= 0) {
-          value = value.slice(0, hashIndex).trim();
-        }
-      }
-      // Don't overwrite existing env vars
+    for (const [key, value] of Object.entries(parseDotEnv(readFileSync(envPath, "utf-8")))) {
       if (process.env[key] === undefined) {
         process.env[key] = value;
       }
@@ -215,13 +233,35 @@ export async function loadConfig(props: { configPath: string; projectDir: string
 }
 
 /**
- * Create a jiti instance for import resolution (used by traceImports).
- * @param configPath - Absolute path to the vex config file, used to derive the project root and jiti alias config.
- * @returns A configured jiti instance for resolving the config's imports.
+ * Create a jiti instance for import resolution (used by traceImports and the schema sync's
+ * computed-key lookup).
+ * @param configPath - Absolute path of the file whose imports get resolved.
+ * @param aliasRoot - Directory the tsconfig alias search starts from; defaults to the file's own
+ *   directory. `convex/schema.ts` passes the project root, because `convex/tsconfig.json` only
+ *   gets the `~/*` alias once `vex dev` has patched it.
+ * @returns A configured jiti instance for resolving the file's imports.
  */
-export function createResolver(configPath: string) {
-  const cwd = dirname(configPath);
-  return createJiti(configPath, createJitiOptions(cwd));
+export function createResolver(configPath: string, aliasRoot: string = dirname(configPath)) {
+  return createJiti(configPath, createJitiOptions(aliasRoot));
+}
+
+/**
+ * The `~/*` target `convex/tsconfig.json` needs, relative to the `convex` folder: the root
+ * tsconfig's own `~/*` target when it has one, else `../src/*` when `src/` exists, else `../*`.
+ * @param props.cwd - Project directory containing the `convex` folder.
+ * @param props.convexDir - Absolute path of the `convex` folder.
+ * @returns The `~/*` path mapping entry, e.g. `../src/*`.
+ */
+function resolveSourceAliasTarget(props: { cwd: string; convexDir: string }): string {
+  const rootTarget = buildAliasFromTsconfig(props.cwd)["~"];
+  const sourceRoot = rootTarget ?? (existsSync(resolve(props.cwd, "src")) ? resolve(props.cwd, "src") : props.cwd);
+  return `${toPosixRelative({ from: props.convexDir, to: sourceRoot })}/*`;
+}
+
+function toPosixRelative(props: { from: string; to: string }): string {
+  const rel = relative(props.from, props.to).split(sep).join("/");
+  if (rel === "") return ".";
+  return rel.startsWith(".") ? rel : `./${rel}`;
 }
 
 /**
@@ -230,20 +270,27 @@ export function createResolver(configPath: string) {
  * This function reads the existing file, adds the required paths if missing,
  * and writes it back.
  *
+ * The `~/*` entry mirrors the project's own layout: the root tsconfig's `~/*` target re-based
+ * to `convex/` (`./src/*` → `../src/*`, `./*` → `../*`); without a root alias it is `../src/*`
+ * when `src/` exists, else `../*`. An existing `~/*` entry is never replaced.
+ *
  * Never injects `baseUrl` — it's deprecated in TypeScript 6/7 and errors
  * under `moduleResolution: "Bundler"`; a `baseUrl` of exactly `"."` left
  * over from an older scaffold is actively deleted (self-heal). Also
- * ensures `../src/vex.types.ts` is listed in `include` — Convex rewrites
- * this file on every provisioning pass and would otherwise drop it,
- * making the project's `GeneratedVexTypes` module augmentation invisible
- * to the convex program.
+ * ensures the generated `vex.types.ts` (at `typesOutputPath`) is listed in
+ * `include` — Convex rewrites this file on every provisioning pass and would
+ * otherwise drop it, making the project's `GeneratedVexTypes` module
+ * augmentation invisible to the convex program.
  *
  * Call this after starting Convex dev to ensure the bundler can resolve
  * `~/...` and `@convex/...` imports in Convex function files.
- * @param cwd - Project directory containing the `convex` folder.
+ * @param props.cwd - Project directory containing the `convex` folder.
+ * @param props.typesOutputPath - `config.types.outputPath`: the generated types file, relative to
+ *   the project directory with a leading `/` (e.g. `/src/vex.types.ts`).
  */
-export function patchConvexTsconfig(cwd: string): void {
-  const tsconfigPath = resolve(cwd, "convex/tsconfig.json");
+export function patchConvexTsconfig(props: { cwd: string; typesOutputPath: string }): void {
+  const convexDir = resolve(props.cwd, "convex");
+  const tsconfigPath = resolve(convexDir, "tsconfig.json");
   if (!existsSync(tsconfigPath)) return;
 
   try {
@@ -253,18 +300,14 @@ export function patchConvexTsconfig(cwd: string): void {
     const compilerOptions = tsconfig.compilerOptions ?? {};
     let changed = false;
 
-    // Self-heal: baseUrl is deprecated in TS6/7 and was never required —
-    // paths below resolve fine without it. Only drop the exact value this
-    // patcher used to inject, never a user's deliberate custom baseUrl.
     if (compilerOptions.baseUrl === ".") {
       delete compilerOptions.baseUrl;
       changed = true;
     }
 
-    // Ensure paths
     const paths = compilerOptions.paths ?? {};
     if (!paths["~/*"]) {
-      paths["~/*"] = ["../src/*"];
+      paths["~/*"] = [resolveSourceAliasTarget({ cwd: props.cwd, convexDir })];
       changed = true;
     }
     if (!paths["@convex/*"]) {
@@ -273,7 +316,6 @@ export function patchConvexTsconfig(cwd: string): void {
     }
     compilerOptions.paths = paths;
 
-    // Ensure dom.iterable in lib
     const lib: string[] = compilerOptions.lib ?? [];
     if (!lib.includes("dom.iterable")) {
       lib.push("dom.iterable");
@@ -281,11 +323,13 @@ export function patchConvexTsconfig(cwd: string): void {
       changed = true;
     }
 
-    // Ensure the generated vex.types.ts augmentation is part of the convex
-    // program — Convex rewrites `include` on every provisioning pass.
+    const typesInclude = toPosixRelative({
+      from: convexDir,
+      to: resolve(props.cwd, props.typesOutputPath.replace(/^\//, "")),
+    });
     const include: string[] = tsconfig.include ?? [];
-    if (!include.includes("../src/vex.types.ts")) {
-      include.push("../src/vex.types.ts");
+    if (!include.includes(typesInclude)) {
+      include.push(typesInclude);
       tsconfig.include = include;
       changed = true;
     }

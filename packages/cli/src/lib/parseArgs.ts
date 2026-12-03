@@ -22,7 +22,7 @@ export const CONVEX_PASSTHROUGH_COMMANDS = ["dev", "deploy"];
  * deploy`.
  *
  * vex owns `--cwd <dir>` on every command (Convex has no `--cwd`), `--once`
- * on `dev` (vex runs its own one-shot push), and `--json` on `telemetry`.
+ * on `dev` (vex runs its own one-shot push), and `--json` on `telemetry` and `doctor`.
  * Everything else on `dev`/`deploy` — `--tail-logs`, `--run`, `--start`,
  * `--configure`, `--cmd`, `--preview-create`, short flags, `--flag=value`
  * forms — is forwarded in its original order. Other commands wrap no Convex
@@ -46,7 +46,7 @@ export function parseCliArgs(args: string[]): ParsedCliArgs {
       cwd = args[++i];
     } else if (arg === "--once" && command === "dev") {
       once = true;
-    } else if (arg === "--json" && command === "telemetry") {
+    } else if (arg === "--json" && (command === "telemetry" || command === "doctor")) {
       json = true;
     } else if (command === "telemetry" && telemetryAction === undefined && !arg?.startsWith("--")) {
       telemetryAction = arg;

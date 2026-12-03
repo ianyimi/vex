@@ -116,16 +116,14 @@ visitor must get the same colours as a signed-in editor:
 
 ```ts
 // convex/theme.ts
-import { getGlobal } from "@vexcms/core/server";
-import config from "../src/vex.config.server";
-import type { Doc, Id } from "./_generated/dataModel";
+import type { Doc } from "./_generated/dataModel";
 import { query } from "./_generated/server";
+import { get, globals, normalizeId } from "./vexApi";
 
 export const getActive = query({
   handler: async (ctx): Promise<Doc<"themes"> | null> => {
-    const settings = await getGlobal({
+    const settings = await globals.get({
       ctx,
-      config,
       slug: "siteSettings",
       access: { bypass: true },
     });
@@ -133,11 +131,10 @@ export const getActive = query({
 
     // relationship always stores an array of ids — hasMany only controls
     // how many the admin picker lets you choose.
-    const reference = settings.activeTheme as string[] | undefined;
-    const themeId = reference?.[0];
+    const themeId = normalizeId({ ctx, collection: "themes", id: settings.activeTheme?.[0] ?? "" });
     if (!themeId) return null;
 
-    return await ctx.db.get(themeId as Id<"themes">);
+    return await get({ ctx, collection: "themes", id: themeId, access: { bypass: true } });
   },
 });
 ```
@@ -244,8 +241,10 @@ whichever theme it now names through a second query that takes an id:
 // convex/theme.ts — alongside getActive
 export const byId = query({
   args: { id: v.string() },
-  handler: async (ctx, args): Promise<Doc<"themes"> | null> =>
-    await ctx.db.get(args.id as Id<"themes">),
+  handler: async (ctx, args): Promise<Doc<"themes"> | null> => {
+    const id = normalizeId({ ctx, collection: "themes", id: args.id });
+    return id ? await get({ ctx, collection: "themes", id, access: { bypass: true } }) : null;
+  },
 });
 ```
 

@@ -19,6 +19,7 @@ import type {
 } from "../";
 import { VexStorageConfigError } from "../media";
 import { VexAuthConfigError } from "../auth/types";
+import { VexConfigError } from "../errors";
 
 // ── Minimal inline mocks ─────────────────────────────────────────────────────
 // Avoids importing @vexcms/file-storage-convex (circular dev dep).
@@ -120,11 +121,48 @@ describe("defineConfig — admin.livePreview.expiredSessions", () => {
   });
 
   it("throws for an invalid value", () => {
-    expect(() =>
+    const invalid = () =>
       defineConfig({
         admin: { livePreview: { allowedOrigins: [], expiredSessions: "nope" as never } },
+      });
+    expect(invalid).toThrow(VexConfigError);
+    expect(invalid).toThrow(/admin\.livePreview\.expiredSessions/);
+  });
+});
+
+describe("defineConfig — admin connection status", () => {
+  it("shows the pill with no overrides by default", () => {
+    const config = defineConfig();
+    expect(config.admin.connectionStatus).toBe(true);
+    expect(config.admin.components.connectionStatus).toEqual([]);
+  });
+
+  it("passes through the hide flag and an override chain", () => {
+    const Pill = () => null;
+    const config = defineConfig({
+      admin: {
+        connectionStatus: false,
+        components: { connectionStatus: [{ id: "app.pill", component: Pill }] },
+      },
+    });
+    expect(config.admin.connectionStatus).toBe(false);
+    expect(config.admin.components.connectionStatus).toEqual([{ id: "app.pill", component: Pill }]);
+  });
+
+  it("rejects two overrides with one id", () => {
+    const Pill = () => null;
+    expect(() =>
+      defineConfig({
+        admin: {
+          components: {
+            connectionStatus: [
+              { id: "app.pill", component: Pill },
+              { id: "app.pill", component: Pill },
+            ],
+          },
+        },
       }),
-    ).toThrow(/admin\.livePreview\.expiredSessions/);
+    ).toThrow(/Slot "shell\.connectionStatus": duplicate override id "app\.pill"/);
   });
 });
 
@@ -519,18 +557,23 @@ describe("defineServerConfig", () => {
   });
 });
 
-describe("defineServerConfig — telemetry.hideLogs", () => {
-  it("defaults to false when telemetry is omitted", () => {
+describe("defineServerConfig — telemetry", () => {
+  it("defaults to enabled with hideLogs false when telemetry is omitted", () => {
     const server = defineServerConfig({ config: defineConfig() });
-    expect(server.telemetry).toEqual({ hideLogs: false });
+    expect(server.telemetry).toEqual({ enabled: true, hideLogs: false });
   });
 
-  it("passes through an explicit hideLogs: true", () => {
+  it("disables telemetry entirely for telemetry: false", () => {
+    const server = defineServerConfig({ config: defineConfig(), server: { telemetry: false } });
+    expect(server.telemetry).toEqual({ enabled: false, hideLogs: false });
+  });
+
+  it("passes through an explicit hideLogs: true while staying enabled", () => {
     const server = defineServerConfig({
       config: defineConfig(),
       server: { telemetry: { hideLogs: true } },
     });
-    expect(server.telemetry).toEqual({ hideLogs: true });
+    expect(server.telemetry).toEqual({ enabled: true, hideLogs: true });
   });
 
   it("resolves hideLogs: false when the group is present but hideLogs is omitted", () => {
@@ -538,6 +581,6 @@ describe("defineServerConfig — telemetry.hideLogs", () => {
       config: defineConfig(),
       server: { telemetry: {} },
     });
-    expect(server.telemetry).toEqual({ hideLogs: false });
+    expect(server.telemetry).toEqual({ enabled: true, hideLogs: false });
   });
 });

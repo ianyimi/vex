@@ -1,5 +1,240 @@
 # @vexcms/ui
 
+## 0.1.0-alpha.44
+
+### Patch Changes
+
+- @vexcms/core@0.1.0-alpha.44
+- @vexcms/better-auth@0.1.0-alpha.44
+
+## 0.1.0-alpha.43
+
+### Patch Changes
+
+- ba4f320: **Connection status in the admin top bar.** A pill beside the signed-in user shows the Convex
+  client's connection: Connecting…, Connected, Reconnecting… (after 2 s down) or Offline (after
+  10 s). It is server-rendered and keeps a fixed width, so the bar never shifts. While writes wait on
+  a dropped socket it shows a warning with the count, and a reload or tab close asks for
+  confirmation. Set `admin.connectionStatus: false` to show it only while reconnecting or offline,
+  or replace it through the new `admin.components.connectionStatus` override chain
+  (`SLOT_IDS.shell.connectionStatus`). The state
+  is available as `useVexConnectionStatus()` from `@vexcms/react`.
+
+  **Config errors render a banner instead of crashing.** `loadVexConfigModule({ load })` from
+  `@vexcms/core` loads a config module through a dynamic import and turns anything thrown while it
+  evaluates into a serializable summary. `VexConfigErrorBanner` from `@vexcms/react` renders it. The
+  scaffolded root layout and admin page now load `vex.config.ts` and `vex.config.server.ts` this way,
+  and new `global-error.tsx` and admin `error.tsx` files catch the rest. Development shows the error
+  and its message; production shows only the category and a link to
+  https://docs.vexcms.dev/guides/config-errors/, and logs the full error on the server.
+  `isVexConfigError()` and `summarizeVexConfigError()` are exported for your own error files.
+
+  Existing projects: copy the root `layout.tsx`, `proxy.ts`, admin `page.tsx`, admin `error.tsx` and
+  `global-error.tsx` changes from a fresh scaffold. Without them the pill still appears, but a config
+  error still crashes the route. `proxy.ts` matters most in production, where a proxy that imports
+  `~/vex.config` statically fails every request.
+
+  `defineConfig` now throws `VexConfigError` (was a plain `Error`) for an invalid
+  `admin.livePreview.expiredSessions` and for `schema.autoMigrate`.
+
+- ba4f320: **Live preview is hidden from callers who cannot read the document.** Opening an edit view for a
+  collection or global with a `{ server }` preview URL no longer fails with a 500 when the caller
+  lacks `read` on it. The server resolver returns no URL without running, instead of throwing
+  `VexAccessError`. The collection and global edit views check the same `read` permission before
+  offering preview: the button, the panel, and a panel left open in a cookie all stay hidden, and
+  the cookie is reset to closed.
+- ba4f320: **Stale-write guard.** When two editors change the same field, the second save is now rejected
+  instead of silently overwriting the first. The check runs inside the writing mutation, on
+  `saveDraft`, autosave, `publish`, restoring or publishing a history version, `update` and
+  `globals.upsert`. Edits to different fields still merge. A field counts as one unit: two editors
+  changing different blocks of the same `blocks` field conflict, and nothing is lost.
+
+  The collection, global and media edit views send the check and, on a conflict, show a one-line bar
+  under the header (two lines on narrow screens) naming the fields; it pushes the form down rather
+  than covering it. Each name jumps to its field, opening the tab or collapsible it sits in. **Reload their version** takes the
+  current values for those fields and keeps your other unsaved edits. **Overwrite** asks you to
+  confirm, then saves yours on top of theirs, with a spinner until it lands. Autosave pauses until
+  you choose.
+
+  From your own code, pass the optional `base` argument: for each field you change, the
+  `fingerprintValue` of its value when you read it. A stale write throws a `VexError` with
+  `code: "STALE_WRITE"`, `fields` and `documentId`; `readStaleWrite(error)` reads them. The check
+  runs after the permission check, and never covers a field or row the caller can't read. Two
+  writes that store the same value, including two clears of the same field, never conflict.
+  Without `base`, writes are unchecked, as before. See
+  https://docs.vexcms.dev/guides/versioning-and-drafts/#concurrent-edits.
+
+  **Drafts the caller can't read.** `saveDraft` and `publish` now reject with
+  `code: "DRAFT_NOT_READABLE"` when the document has a draft the caller may not read, instead of
+  overwriting or publishing changes they can't see. The edit view offers to discard their changes.
+
+  **`get({ drafts: true })` follows the draft.** On a published document's id it now returns the
+  document's draft (its own `_id`) when one exists and the caller may read drafts, matching
+  `find({ drafts: true })`. An edit view open on the published version shows a new draft as soon
+  as another editor starts one.
+
+  `update` on a deleted document now throws "No document found" instead of failing at the patch.
+
+  **Breaking: return values.** `saveDraft`, `publish`, `update` and `globals.upsert` (the server
+  functions, `vexServerApi`, and the registered `api.vex.*` mutations) now resolve to
+  `{ id, base }` instead of a bare id (`update` returned nothing). `base` holds the fingerprints of
+  what was stored for each field you sent; pass it on your next write of those fields. Replace
+  `const id = await saveDraft(...)` with `const { id } = await saveDraft(...)`.
+
+  `DocumentEditRuntimeState` gains a required `staleWriteGuard`; only code that provides
+  `DocumentEditRuntimeProvider` itself (tests, custom edit views) has to pass one.
+
+- Updated dependencies [ba4f320]
+- Updated dependencies [ba4f320]
+- Updated dependencies [ba4f320]
+- Updated dependencies [ba4f320]
+- Updated dependencies [ba4f320]
+- Updated dependencies [ba4f320]
+  - @vexcms/core@0.1.0-alpha.43
+  - @vexcms/better-auth@0.1.0-alpha.43
+
+## 0.1.0-alpha.42
+
+### Patch Changes
+
+- @vexcms/core@0.1.0-alpha.42
+- @vexcms/better-auth@0.1.0-alpha.42
+
+## 0.1.0-alpha.41
+
+### Patch Changes
+
+- @vexcms/core@0.1.0-alpha.41
+- @vexcms/better-auth@0.1.0-alpha.41
+
+## 0.1.0-alpha.40
+
+### Patch Changes
+
+- 595318e: Fixed a production-only 500 on `/admin`: `useVexConfig() must be used within a
+VexConfigProvider`, thrown even with a real `VexConfigProvider` mounted as an
+  ancestor. Root cause confirmed by disassembling the live Next.js/Turbopack
+  production build: `VexConfigContext`'s `createContext(null)` call was compiled
+  into TWO independently-instantiated modules (different module IDs, each its
+  own `createContext` call) — one reached through `@vexcms/react`'s root export
+  (the app's own provider mount), one through `@vexcms/react/admin` (`AdminLayout`'s
+  own import chain). This is a known class of Turbopack production bug (scope
+  hoisting evaluating a shared module's factory more than once across a
+  module-graph shape like multiple `package.json` `exports` subpaths reaching
+  one file — see vercel/next.js#96648, #96691, #96697) — not a `tsup`/package
+  build defect (`packages/react`'s own build already produces exactly one
+  `dist/` file per source module) and not introduced by any recent change to
+  `@vexcms/react`'s or `@vexcms/next`'s build config.
+
+  Dev was never affected: `apps/test`'s/`apps/www`'s `next.config.ts` resolves
+  every workspace package to its TypeScript source in dev (for Fast Refresh),
+  which happens to also unify module identity; production intentionally
+  resolves the published `dist`, which is where Turbopack's duplication
+  surfaced.
+
+  Fix: every `createContext()` (and `createFormHookContexts()`) call in
+  `@vexcms/react` is now pinned to `globalThis` via a new `globalSingleton`
+  helper (`src/utils/globalSingleton.ts`, keyed by `Symbol.for()`), so no
+  matter how many times Turbopack's production build evaluates the defining
+  module's factory, every caller converges on the same Context identity. This
+  doesn't stop the module from being duplicated — it makes the duplication
+  harmless. Applied to all ~26 contexts the package defines (`VexConfigContext`,
+  `VexAuthContext`, `ListViewContext`, the DnD/form/document/live-preview/modal/
+  theme/icon contexts, and the `AppForm` field/form context pair), not just the
+  one that happened to throw first.
+
+  `globalSingleton` is now exported from `@vexcms/react`, and `@vexcms/next`'s
+  `VexAdminAuthAdapterContext` uses it too, so a duplicated copy of that module
+  can no longer hide the admin's Sign in/out control.
+
+  Validated against both consumption shapes a real app uses: an isolated
+  production build of `apps/test` against the rebuilt package (workspace link,
+  `/admin` 500 → 200), and `scripts/verify-scaffold.mjs` (packed-tarball
+  install, the same path `pnpm create vexcms` users get) — which now asserts
+  every scaffolded template's production server serves `/admin` without a 500
+  and without a "must be used within a ...Provider" context-identity error, so
+  this class of regression fails the gate going forward instead of shipping
+  silently.
+
+- 595318e: Admin sign-out now full-reloads the current page (`window.location.reload()`) instead of
+  hard-navigating to `config.auth.signOut.redirectTo`. The reload re-requests the exact URL
+  the caller was on, so the app's own server-side access guards decide what it shows signed
+  out — the same page if it's readable by `anonRole` (a public, read-only admin page), a
+  redirect to sign-in, or `/unauthorized`, same as any other fresh request to that URL. This
+  replaces the previous fixed-destination hard navigation, which always sent a signed-out
+  admin visitor to `redirectTo` even when the page they signed out from was itself readable
+  by `anonRole` — losing their place in the panel for no reason.
+
+  `FrameworkAuthAdapter.signOut`'s contract changes accordingly: it must sign out, then
+  full-reload the current document, never `router.push`/`router.refresh`/a navigation to a
+  different destination. `apps/test`, `apps/www`, and the `base-nextjs` template's
+  `BetterAuthClientProvider.signOut` all switch from
+  `window.location.href = config.auth.signOut.redirectTo` to `window.location.reload()`, and
+  no longer import `~/vex.config` for this.
+
+  `config.auth.signOut.redirectTo` itself is unchanged in `@vexcms/core` — it is no longer
+  read by any of the reference `signOut` wrappers this change ships, but the option remains
+  available on `defineConfig()` for a project that wants to resolve its own custom
+  destination inside a hand-written `signOut`.
+
+- 595318e: Admin support for `@vexcms/core`'s new nullable/storage-override/field-type coverage:
+
+  - A **Null** switch appears in the header row of any `nullable` field with no natural empty
+    input state (`group`, `array`, `blocks`, `json`, `richtext`, `keyValue`, `variant`,
+    `checkbox`); other nullable fields clear to `null` on an empty save the same way they always
+    cleared to their type's empty value.
+  - `number`, `select`, `relationship`, and `upload` inputs, cells, and filters bind a scalar
+    value (`bigint`, a literal/string, or a bare `Id`/string) instead of an array wherever
+    `schema.validator` is set, with `hasMany: false`.
+  - Two new field types: `bytes()` (a file/hex two-tab input, size + download + clear, byte-size
+    cell) and `keyValue()` (a key + value row list with unique-key enforcement) and `variant()` (a
+    variant/type picker — with a **None** option for an optional variant with no member
+    preselected — plus the active member's input), each with a list-view cell, a read-only
+    display, and nested support inside `group`/`array`/`blocks`/`keyValue`/`variant`.
+  - `forms/changedValues.ts`, the group/array/blocks cells and peek JSON tab, and the block
+    clipboard are `bigint`/`ArrayBuffer`-safe end to end (display stringify, lossless copy/paste,
+    deep-equal change detection) — no more throwing or false-positive diffs on an int64 or bytes
+    value.
+  - A keyValue field's row value no longer leaks as a top-level key, and the relationship/upload
+    picker's open state is local to the picker — a sibling picker no longer resets another on
+    open, and a picker no longer reopens on browser back/forward after mount.
+  - `keyValue` and `variant` render in a collapsible accordion like `group`, with the Null toggle
+    in the header; both accept `admin.defaultCollapsed`. A new keyValue row or variant member starts
+    with an empty number input, and masked number inputs select their text on focus. A primitive
+    variant keeps the chosen member when its input is cleared.
+  - **Duplicate** now always opens the create dialog prefilled with every value from the source
+    document and the title renamed (`Name` → `Name (2)`, `Name (x)` → `Name (x+1)`); fields the
+    dialog doesn't show are still copied, and the dialog says so.
+  - Publish is enabled for a saved draft that differs from the published version and disabled
+    when the form matches it (also while viewing a history version, and for a never-published
+    draft with no edits). The version-history dialog follows the live document's active version,
+    and a fresh load of a nullable field no longer marks the form dirty.
+  - The list view peek's JSON tab is no longer dimmed, and the edit view keeps its scroll position
+    across a refresh (per document, for the browser session).
+  - The admin top bar keeps every section on one line with ellipsis truncation; below 1024px the
+    Sign out button and the user block collapse to icons.
+
+  - Polish: keyValue rows, variant selection and the int64 input stay in sync with external value
+    changes (version switch, reset, live merge, null restore); clearing a scalar select saves it as
+    unset; bytes file reads and hex edits can't race each other, and an emptied hex textarea clears
+    the value; the edit view's scroll restore moved to a head-level `ScrollRestoreScript` exported
+    from `@vexcms/react/server` (render it in the root layout next to `ThemeScript`), so it no
+    longer causes a hydration mismatch; `clearEditScrollStorage()` (call it on sign-out) clears the
+    saved offsets.
+
+  - Test kit: `extraFieldFixtures` also runs int64 `number()`, a scalar `select()` and a scalar
+    `relationship()` through the contract suites, and a `FieldFixture` can opt out of the cell
+    truncation check with `cellTruncates: false`. An int64 input's whole-number error clears when
+    the value changes from outside the input.
+
+  No migration: every change is additive to existing field types, or new field types with no
+  prior behavior to preserve.
+
+- Updated dependencies [595318e]
+- Updated dependencies [595318e]
+  - @vexcms/better-auth@0.1.0-alpha.40
+  - @vexcms/core@0.1.0-alpha.40
+
 ## 0.1.0-alpha.39
 
 ### Patch Changes

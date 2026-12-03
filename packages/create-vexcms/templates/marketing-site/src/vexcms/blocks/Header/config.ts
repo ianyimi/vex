@@ -10,7 +10,7 @@ export const headerBlock = defineBlock({
   fields: {
     logoText: text({
       label: "Logo Text",
-      defaultValue: "Vex CMS",
+      defaultValue: "VexCMS",
       description: "Text to display as the logo",
     }),
     logoImage: upload({

@@ -1,7 +1,7 @@
 import { v } from "convex/values"
 
 import { TABLE_SLUG_IMAGES } from "~/db/constants"
-import { get } from "~/vexcms/api"
+import { get, normalizeId } from "~/vexcms/api"
 
 import { query } from "./_generated/server"
 
@@ -20,7 +20,7 @@ import { query } from "./_generated/server"
 export const getById = query({
   args: { id: v.string() },
   handler: async (ctx, args) => {
-    const id = ctx.db.normalizeId(TABLE_SLUG_IMAGES, args.id)
+    const id = normalizeId({ ctx, collection: TABLE_SLUG_IMAGES, id: args.id })
     if (!id) {return null}
     return await get({
       ctx,

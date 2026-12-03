@@ -1,11 +1,7 @@
-import { getGlobal } from "@vexcms/core/server"
-
 import { GLOBAL_SLUG_SITE_SETTINGS, TABLE_SLUG_THEMES } from "~/db/constants"
-import { get } from "~/vexcms/api"
-import config from "~/vex.config.server"
+import { get, globals, normalizeId } from "~/vexcms/api"
 import type { Theme } from "~/vex.types"
 
-import type { Id } from "./_generated/dataModel"
 import type { QueryCtx } from "./_generated/server"
 
 import { v } from "convex/values"
@@ -34,19 +30,21 @@ async function resolveTheme(props: {
   ctx: QueryCtx
   field: "activeTheme" | "adminTheme"
 }): Promise<ActiveTheme> {
-  const settings = await getGlobal({
+  const settings = await globals.get({
     ctx: props.ctx,
-    config,
     slug: GLOBAL_SLUG_SITE_SETTINGS,
     access: { bypass: true },
   })
   if (!settings) return null
 
-  const reference = settings[props.field] as string[] | undefined
-  const themeId = reference?.[0]
+  const themeId = normalizeId({
+    ctx: props.ctx,
+    collection: TABLE_SLUG_THEMES,
+    id: settings[props.field]?.[0] ?? "",
+  })
   if (!themeId) return null
 
-  return await get({ ctx: props.ctx, collection: TABLE_SLUG_THEMES, id: themeId as Id<typeof TABLE_SLUG_THEMES>, access: { bypass: true } })
+  return await get({ ctx: props.ctx, collection: TABLE_SLUG_THEMES, id: themeId, access: { bypass: true } })
 }
 
 /**
@@ -84,6 +82,8 @@ export const getAdmin = query({
  */
 export const byId = query({
   args: { id: v.string() },
-  handler: async (ctx, args): Promise<ActiveTheme> =>
-    await get({ ctx, collection: TABLE_SLUG_THEMES, id: args.id as Id<typeof TABLE_SLUG_THEMES>, access: { bypass: true } }),
+  handler: async (ctx, args): Promise<ActiveTheme> => {
+    const id = normalizeId({ ctx, collection: TABLE_SLUG_THEMES, id: args.id })
+    return id ? await get({ ctx, collection: TABLE_SLUG_THEMES, id, access: { bypass: true } }) : null
+  },
 })

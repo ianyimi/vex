@@ -8,9 +8,50 @@ Install `@vexcms/richtext-plate` alongside a `richtext()` field: register
 
 ## Installation
 
+<details open>
+<summary>npm</summary>
+
+```bash
+npm install @vexcms/richtext-plate@alpha
+```
+
+</details>
+
+<details>
+<summary>pnpm</summary>
+
 ```bash
 pnpm add @vexcms/richtext-plate@alpha
 ```
+
+</details>
+
+<details>
+<summary>yarn</summary>
+
+```bash
+yarn add @vexcms/richtext-plate@alpha
+```
+
+</details>
+
+<details>
+<summary>bun</summary>
+
+```bash
+bun add @vexcms/richtext-plate@alpha
+```
+
+</details>
+
+<details>
+<summary>deno</summary>
+
+```bash
+deno add npm:@vexcms/richtext-plate@alpha
+```
+
+</details>
 
 ## Exports
 
@@ -106,7 +147,7 @@ export function PostBody({ content }) {
 
 ### Server Safety
 
-The renderer uses Plate's `PlateStatic` engine with `createStaticEditor()` — no browser APIs required. Safe for any React rendering environment.
+The renderer maps the stored nodes straight to React elements. It never loads the editor, Slate or any Plate plugin, uses no browser APIs, and produces the same markup on every render, so it is safe for Server Components, SSR and client components alike.
 
 ## Architecture
 

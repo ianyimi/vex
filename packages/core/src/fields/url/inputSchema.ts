@@ -4,13 +4,41 @@ import { UrlField } from "./types";
 import { applyBaseInputSchemaMeta } from "../inputSchemas/utils";
 
 /**
+ * Matches a site-relative path: a string starting with exactly one `/`
+ * (`/brand/logo.svg`). Rejects protocol-relative paths (`//host/...`) and
+ * backslash-led paths (`/\evil.com`, `/\/evil.com`), both of which browsers
+ * resolve against the current scheme/host and therefore behave like an
+ * absolute URL to an arbitrary host.
+ */
+export const SITE_RELATIVE_PATH_PATTERN = /^\/(?![/\\])/;
+
+/**
+ * Checks whether a URL field value is acceptable: either a site-relative
+ * path ({@link SITE_RELATIVE_PATH_PATTERN}) or an absolute URL accepted by
+ * `z.url()`.
+ *
+ * @param value - The candidate value.
+ * @returns `true` when `value` is a site-relative path or a valid absolute URL.
+ */
+export function isValidUrlFieldValue(value: string): boolean {
+  return SITE_RELATIVE_PATH_PATTERN.test(value) || z.url().safeParse(value).success;
+}
+
+/**
+ * Format schema piped after the length/required stages: accepts a
+ * site-relative path or an absolute URL, reporting "Invalid URL" otherwise.
+ * @see {@link isValidUrlFieldValue}
+ */
+const urlFormatSchema = z.string().refine(isValidUrlFieldValue, { error: "Invalid URL" });
+
+/**
  * Builds a Zod schema for validating a URL field value in the admin form.
  *
  * Required fields check emptiness *before* URL format:
  * `z.string({ error: "This field is required." }).min(1, "This field is
- * required.").pipe(z.url())` — the `.min(1)` stage runs on the plain string
- * and short-circuits the pipe, so an empty required field reports "This
- * field is required." instead of "Invalid URL" (CORE-2; previously
+ * required.").pipe(urlFormatSchema)` — the `.min(1)` stage runs on the plain
+ * string and short-circuits the pipe, so an empty required field reports
+ * "This field is required." instead of "Invalid URL" (CORE-2; previously
  * `z.url().min(1, ...)` ran the format check first, and `new URL("")`
  * always threw before `.min()` ever ran). Required fields never receive
  * `.default()` — unlike `text()`, the url field has no implicit
@@ -20,12 +48,14 @@ import { applyBaseInputSchemaMeta } from "../inputSchemas/utils";
  * `applyBaseInputSchemaMeta`.
  *
  * `field.min`/`field.max` (character-length constraints) are composed onto
- * the same `z.string()` chain, before `.pipe(z.url())`, so a too-short or
- * too-long value reports the length message rather than "Invalid URL".
+ * the same `z.string()` chain, before `.pipe(urlFormatSchema)`, so a
+ * too-short or too-long value reports the length message rather than
+ * "Invalid URL".
  *
- * *Pinned, unchanged behaviour* (verified before and after this fix):
- * `z.url()` trims whitespace, imposes no protocol restriction (`mailto:`/
- * `ftp://` pass), and requires an absolute URL.
+ * Accepts either an absolute URL (`z.url()` — trims whitespace, imposes no
+ * protocol restriction, `mailto:`/`ftp://` pass) or a site-relative path
+ * starting with a single `/` ({@link SITE_RELATIVE_PATH_PATTERN}).
+ * Protocol-relative paths (`//host/...`) are rejected.
  *
  * @param props - Input props.
  * @param props.field - The resolved URL field definition.
@@ -37,9 +67,12 @@ import { applyBaseInputSchemaMeta } from "../inputSchemas/utils";
  * // Required — rejects a missing/empty value with "This field is required.", not "Invalid URL"
  * urlFieldToInputSchema({ field: url({ required: true }) })
  *
+ * // Site-relative path — accepted alongside absolute URLs
+ * urlFieldToInputSchema({ field: url() }).safeParse("/brand/logo.svg").success // → true
+ *
  * // Optional with explicit default
  * urlFieldToInputSchema({ field: url({ required: false, defaultValue: "https://example.com" }) })
- * // → z.union([z.url(), z.literal("")]).default("https://example.com")
+ * // → z.union([urlFormatSchema, z.literal("")]).default("https://example.com")
  * ```
  */
 export function urlFieldToInputSchema(props: { field: UrlField }): ZodType {
@@ -60,14 +93,14 @@ export function urlFieldToInputSchema(props: { field: UrlField }): ZodType {
   if (field.required) {
     return applyBaseInputSchemaMeta({
       field,
-      inputSchema: stringSchema.pipe(z.url()),
+      inputSchema: stringSchema.pipe(urlFormatSchema),
     });
   }
 
   const inputSchema =
     field.defaultValue !== undefined
-      ? z.union([stringSchema.pipe(z.url()), z.literal("")]).default(field.defaultValue)
-      : stringSchema.pipe(z.url());
+      ? z.union([stringSchema.pipe(urlFormatSchema), z.literal("")]).default(field.defaultValue)
+      : stringSchema.pipe(urlFormatSchema);
 
   return applyBaseInputSchemaMeta({ field, inputSchema });
 }

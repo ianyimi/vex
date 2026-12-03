@@ -92,6 +92,40 @@ describe("prepareEdit", () => {
     });
   });
 
+  test("beforeChange can read another collection through vex", async () => {
+    const authors = defineCollection({
+      slug: "authors",
+      fields: { name: text({ required: true }) },
+    });
+    const postsWithVexHook = defineCollection({
+      slug: "posts",
+      fields: { title: text({ required: true }), slug: text() },
+      hooks: {
+        beforeChange: async ({ doc, vex }) => {
+          const author = await vex.find({ collection: "authors", unique: true });
+          return { ...doc, slug: author ? String(author.name).toLowerCase() : doc.slug };
+        },
+      },
+    });
+    const configWithAuthors = { collections: [postsWithVexHook, authors] } as unknown as VexConfig;
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      await ctx.db.insert("authors" as never, { name: "Ada" } as never);
+      const stored = { title: "Original", slug: "original" };
+      const result = await prepareEdit({
+        ctx,
+        config: configWithAuthors,
+        target: { kind: "collection", config: postsWithVexHook },
+        action: CRUD_ACTIONS.update,
+        storedDoc: stored as never,
+        changes: { title: "New Title" },
+        partial: true,
+        validateKeys: "changed",
+      });
+      expect(result.transformedFields).toMatchObject({ slug: "ada" });
+    });
+  });
+
   test("lenient mode (partial: true) allows an incomplete merged document", async () => {
     const t = convexTest(schema, modules);
     await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
@@ -649,6 +683,109 @@ describe("prepareEdit", () => {
           validateKeys: "changed",
         }),
       ).rejects.toThrow(ConvexError);
+    });
+  });
+
+  test("an undefined value for an optional, non-nullable field unsets it", async () => {
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      const stored = { title: "Original", slug: "original" };
+      const result = await prepareEdit({
+        ctx,
+        config: fixtureConfig,
+        target: { kind: "collection", config: posts },
+        action: CRUD_ACTIONS.update,
+        storedDoc: stored as never,
+        changes: { slug: undefined },
+        partial: true,
+        validateKeys: "changed",
+      });
+      expect(result.transformedFields.slug).toBeUndefined();
+      expect("slug" in result.patch).toBe(true);
+      expect(result.patch.slug).toBeUndefined();
+      expect(Array.from(result.changedKeys)).toEqual(["slug"]);
+    });
+  });
+
+  test("an undefined value unsets a nullable field too, unlike null (which stores the literal null)", async () => {
+    const postsWithNullable = defineCollection({
+      slug: "posts",
+      fields: { title: text({ required: true }), slug: text(), note: text({ nullable: true }) },
+    });
+    const nullableConfig = { collections: [postsWithNullable] } as unknown as VexConfig;
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      const stored = { title: "Original", slug: "original", note: "Something" };
+      const result = await prepareEdit({
+        ctx,
+        config: nullableConfig,
+        target: { kind: "collection", config: postsWithNullable },
+        action: CRUD_ACTIONS.update,
+        storedDoc: stored as never,
+        changes: { note: undefined },
+        partial: true,
+        validateKeys: "changed",
+      });
+      expect(result.transformedFields.note).toBeUndefined();
+      expect("note" in result.patch).toBe(true);
+      expect(result.patch.note).toBeUndefined();
+    });
+  });
+
+  test("an undefined value for a required, non-nullable field is accepted on a PARTIAL write (same as an omitted key)", async () => {
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      const stored = { title: "Original", slug: "original" };
+      const result = await prepareEdit({
+        ctx,
+        config: fixtureConfig,
+        target: { kind: "collection", config: posts },
+        action: CRUD_ACTIONS.update,
+        storedDoc: stored as never,
+        changes: { title: undefined },
+        partial: true,
+        validateKeys: "changed",
+      });
+      expect(result.transformedFields.title).toBeUndefined();
+      expect(result.patch.title).toBeUndefined();
+    });
+  });
+
+  test("an undefined value for a required, non-nullable field fails on a STRICT, full-document write", async () => {
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      const stored = { title: "Original", slug: "original" };
+      await expect(
+        prepareEdit({
+          ctx,
+          config: fixtureConfig,
+          target: { kind: "collection", config: posts },
+          action: CRUD_ACTIONS.update,
+          storedDoc: stored as never,
+          changes: { title: undefined },
+          partial: false,
+          validateKeys: "all",
+        }),
+      ).rejects.toThrow(ConvexError);
+    });
+  });
+
+  test("a key simply omitted from changes leaves the stored field untouched", async () => {
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      const stored = { title: "Original", slug: "original" };
+      const result = await prepareEdit({
+        ctx,
+        config: fixtureConfig,
+        target: { kind: "collection", config: posts },
+        action: CRUD_ACTIONS.update,
+        storedDoc: stored as never,
+        changes: { title: "Changed" },
+        partial: true,
+        validateKeys: "changed",
+      });
+      expect(result.transformedFields.slug).toBe("original");
+      expect("slug" in result.patch).toBe(false);
     });
   });
 });

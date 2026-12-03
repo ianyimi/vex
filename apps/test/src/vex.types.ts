@@ -976,124 +976,6 @@ export interface Testimonial extends VexDocumentShape {
   updatedAt?: number
 }
 
-type TelemetryEventEventOption = "dev" | "deploy" | "create"
-type TelemetryEventOutcomeStatusOption = "ok" | "failed"
-type TelemetryEventFailureStageOption =
-  "resolveConfig" | "loadConfig" | "generateSchema" | "scaffold"
-type TelemetryEventErrorCodeOption =
-  | "configError"
-  | "accessConfigError"
-  | "authConfigError"
-  | "componentConfigError"
-  | "storageConfigError"
-  | "unknown"
-type TelemetryEventFrameworkOption = "next" | "tanstack" | "unknown"
-export interface TelemetryEvent extends VexDocumentShape {
-  _id: Id<"telemetryEvents">
-  event: TelemetryEventEventOption[]
-  schemaVersion: number
-  machineId: string
-  projectId: string
-  outcomeStatus: TelemetryEventOutcomeStatusOption[]
-  failureStage?: TelemetryEventFailureStageOption[]
-  errorCode?: TelemetryEventErrorCodeOption[]
-  framework: TelemetryEventFrameworkOption[]
-  vexCoreVersion?: string
-  payload: unknown
-}
-
-type TelemetryProjectLastEventOption = "dev" | "deploy" | "create"
-type TelemetryProjectLastOutcomeStatusOption = "ok" | "failed"
-type TelemetryProjectLastFailureStageOption =
-  "resolveConfig" | "loadConfig" | "generateSchema" | "scaffold"
-type TelemetryProjectLastErrorCodeOption =
-  | "configError"
-  | "accessConfigError"
-  | "authConfigError"
-  | "componentConfigError"
-  | "storageConfigError"
-  | "unknown"
-type TelemetryProjectFrameworkOption = "next" | "tanstack" | "unknown"
-type TelemetryProjectPackageManagerOption = "pnpm" | "npm" | "yarn" | "bun" | "unknown"
-type TelemetryProjectScaffoldTemplateOption = "base" | "marketing"
-type TelemetryProjectFieldTypesOption =
-  | "text"
-  | "email"
-  | "textarea"
-  | "url"
-  | "color"
-  | "number"
-  | "checkbox"
-  | "date"
-  | "commitTs"
-  | "select"
-  | "relationship"
-  | "array"
-  | "group"
-  | "keyValue"
-  | "blocks"
-  | "upload"
-  | "richtext"
-  | "json"
-  | "variant"
-  | "bytes"
-  | "tabs"
-  | "collapsible"
-  | "row"
-  | "ui"
-type TelemetryProjectAuthAdapterOption = "none" | "betterAuth" | "custom"
-export interface TelemetryProject extends VexDocumentShape {
-  _id: Id<"telemetryProjects">
-  projectId: string
-  firstSeenAt: number
-  lastSeenAt: number
-  devEventCount: number
-  deployEventCount: number
-  createEventCount: number
-  failedEventCount: number
-  lastEvent: TelemetryProjectLastEventOption[]
-  lastOutcomeStatus: TelemetryProjectLastOutcomeStatusOption[]
-  lastFailureStage?: TelemetryProjectLastFailureStageOption[]
-  lastErrorCode?: TelemetryProjectLastErrorCodeOption[]
-  framework: TelemetryProjectFrameworkOption[]
-  packageManager: TelemetryProjectPackageManagerOption[]
-  os: string
-  nodeMajor: number
-  vexCoreVersion?: string
-  scaffoldTemplate?: TelemetryProjectScaffoldTemplateOption[]
-  scaffoldBare?: boolean
-  scaffoldMonorepo?: boolean
-  scaffoldEmailPassword?: boolean
-  scaffoldOauthProviderCount?: number
-  scaffoldOrgs?: boolean
-  collectionCount?: number
-  globalCount?: number
-  mediaCollectionCount?: number
-  blockCount?: number
-  fieldCount?: number
-  fieldTypes?: TelemetryProjectFieldTypesOption[]
-  featureDrafts?: boolean
-  featureLivePreview?: boolean
-  featureConditions?: boolean
-  featureSlots?: boolean
-  featureInputMasks?: boolean
-  featureAuth?: boolean
-  authAdapter?: TelemetryProjectAuthAdapterOption[]
-  hookCount?: number
-  accessEnabled?: boolean
-  accessRoleCount?: number
-  accessRuleCount?: number
-  accessFieldPermissionRuleCount?: number
-  accessQueryConstraintRuleCount?: number
-  accessCallbackRuleCount?: number
-  accessCustomActionCount?: number
-  accessCustomResourceCount?: number
-  accessOrganizations?: boolean
-  storageUsesPresignedUrl?: boolean
-  configTruncated?: boolean
-  latestConfig?: unknown
-}
-
 export interface SessionDocument extends VexDocumentShape {
   _id: Id<"session">
   expiresAt: number
@@ -1298,8 +1180,6 @@ export type CollectionSlug =
   | "fields"
   | "storage_shapes"
   | "testimonials"
-  | "telemetryEvents"
-  | "telemetryProjects"
   | "session"
   | "account"
   | "verification"
@@ -1332,8 +1212,6 @@ export type DocumentBySlug = {
   fields: FieldsExample
   storage_shapes: StorageShapesDocument
   testimonials: Testimonial
-  telemetryEvents: TelemetryEvent
-  telemetryProjects: TelemetryProject
   session: SessionDocument
   account: AccountDocument
   verification: VerificationDocument
@@ -1369,8 +1247,6 @@ declare module "@vexcms/core" {
       | "fields"
       | "storage_shapes"
       | "testimonials"
-      | "telemetryEvents"
-      | "telemetryProjects"
       | "session"
       | "account"
       | "verification"
@@ -1399,8 +1275,6 @@ declare module "@vexcms/core" {
       fields: FieldsExample
       storage_shapes: StorageShapesDocument
       testimonials: Testimonial
-      telemetryEvents: TelemetryEvent
-      telemetryProjects: TelemetryProject
       session: SessionDocument
       account: AccountDocument
       verification: VerificationDocument
@@ -1544,62 +1418,6 @@ declare module "@vexcms/core" {
         checkbox: "featured" | "approved"
         relationship: "contributorId" | "avatar"
         commitTs: "updatedAt"
-      }
-      telemetryEvents: {
-        select: "event" | "outcomeStatus" | "failureStage" | "errorCode" | "framework"
-        number: "schemaVersion"
-        text: "machineId" | "projectId" | "vexCoreVersion"
-        json: "payload"
-      }
-      telemetryProjects: {
-        text: "projectId" | "os" | "vexCoreVersion"
-        date: "firstSeenAt" | "lastSeenAt"
-        number:
-          | "devEventCount"
-          | "deployEventCount"
-          | "createEventCount"
-          | "failedEventCount"
-          | "nodeMajor"
-          | "scaffoldOauthProviderCount"
-          | "collectionCount"
-          | "globalCount"
-          | "mediaCollectionCount"
-          | "blockCount"
-          | "fieldCount"
-          | "hookCount"
-          | "accessRoleCount"
-          | "accessRuleCount"
-          | "accessFieldPermissionRuleCount"
-          | "accessQueryConstraintRuleCount"
-          | "accessCallbackRuleCount"
-          | "accessCustomActionCount"
-          | "accessCustomResourceCount"
-        select:
-          | "lastEvent"
-          | "lastOutcomeStatus"
-          | "lastFailureStage"
-          | "lastErrorCode"
-          | "framework"
-          | "packageManager"
-          | "scaffoldTemplate"
-          | "fieldTypes"
-          | "authAdapter"
-        checkbox:
-          | "scaffoldBare"
-          | "scaffoldMonorepo"
-          | "scaffoldEmailPassword"
-          | "scaffoldOrgs"
-          | "featureDrafts"
-          | "featureLivePreview"
-          | "featureConditions"
-          | "featureSlots"
-          | "featureInputMasks"
-          | "featureAuth"
-          | "accessEnabled"
-          | "accessOrganizations"
-          | "storageUsesPresignedUrl"
-          | "configTruncated"
-        json: "latestConfig"
       }
       session: {
         date: "expiresAt" | "createdAt" | "updatedAt"
@@ -1757,8 +1575,6 @@ declare module "@vexcms/core" {
         contributorId: { kind: "relationship"; target: "user" }
         avatar: { kind: "relationship"; target: "images" }
       }
-      telemetryEvents: {}
-      telemetryProjects: {}
       session: { userId: { kind: "relationship"; target: "user"; scalar: true } }
       account: { userId: { kind: "relationship"; target: "user"; scalar: true } }
       verification: {}
@@ -1859,18 +1675,6 @@ declare module "@vexcms/core" {
         by_contributorId: readonly ["contributorId"]
         by_avatar: readonly ["avatar"]
         by_updatedAt: readonly ["updatedAt"]
-      }
-      telemetryEvents: { by_projectId: readonly ["projectId"] }
-      telemetryProjects: {
-        by_projectId: readonly ["projectId"]
-        by_lastSeenAt: readonly ["lastSeenAt"]
-        by_collectionCount: readonly ["collectionCount"]
-        by_globalCount: readonly ["globalCount"]
-        by_mediaCollectionCount: readonly ["mediaCollectionCount"]
-        by_blockCount: readonly ["blockCount"]
-        by_fieldCount: readonly ["fieldCount"]
-        by_hookCount: readonly ["hookCount"]
-        by_accessRuleCount: readonly ["accessRuleCount"]
       }
       session: {
         by_expiresAt: readonly ["expiresAt"]

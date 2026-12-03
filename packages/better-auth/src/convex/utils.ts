@@ -342,11 +342,11 @@ const generateQuery = (
     findIndex(schema, args) ?? {};
   const query = stream(ctx.db as any, schema).query(args.model as any);
   const hasValues =
-    values?.eq?.length ??
-    values?.lt ??
-    values?.lte ??
-    values?.gt ??
-    values?.gte;
+    (values?.eq?.length ?? 0) > 0 ||
+    values?.lt !== undefined ||
+    values?.lte !== undefined ||
+    values?.gt !== undefined ||
+    values?.gte !== undefined;
   const indexedQuery =
     index && index.indexDescriptor !== "by_creation_time"
       ? query.withIndex(

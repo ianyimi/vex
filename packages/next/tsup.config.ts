@@ -1,5 +1,12 @@
+import { readFileSync } from "node:fs";
 import { defineConfig } from "tsup";
 
+const nextPackageVersion = (
+  JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string }
+).version;
+const corePackageVersion = (
+  JSON.parse(readFileSync(new URL("../core/package.json", import.meta.url), "utf8")) as { version: string }
+).version;
 export default defineConfig([
   // Server components — no "use client" banner.
   // NextAdminLayout is a server component: it sanitizes the config before
@@ -28,6 +35,10 @@ export default defineConfig([
     dts: false, // Declarations come from `tsc --emitDeclarationOnly` in the build script — tsup's rollup-dts pegs the CPU on this graph.
     sourcemap: true,
     clean: true,
+    define: {
+      __VEX_NEXT_VERSION__: JSON.stringify(nextPackageVersion),
+      __VEX_CORE_VERSION__: JSON.stringify(corePackageVersion),
+    },
     skipNodeModulesBundle: true,
     external: [
       "react",
@@ -46,6 +57,9 @@ export default defineConfig([
       "./HydrationBoundaryClient",
       /HydrationBoundaryClient/,
     ],
+    // `@vexcms/telemetry` is private (never published) — inline it, as `@vexcms/cli` does,
+    // so the packed manifest never depends on it.
+    noExternal: ["@vexcms/telemetry", /^@vexcms\/telemetry\//],
   },
   // Client components — needs "use client" banner.
   {

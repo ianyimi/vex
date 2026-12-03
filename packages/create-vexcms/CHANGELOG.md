@@ -1,5 +1,139 @@
 # create-vexcms
 
+## 0.1.0-alpha.44
+
+## 0.1.0-alpha.43
+
+### Patch Changes
+
+- ba4f320: **Connection status in the admin top bar.** A pill beside the signed-in user shows the Convex
+  client's connection: Connecting…, Connected, Reconnecting… (after 2 s down) or Offline (after
+  10 s). It is server-rendered and keeps a fixed width, so the bar never shifts. While writes wait on
+  a dropped socket it shows a warning with the count, and a reload or tab close asks for
+  confirmation. Set `admin.connectionStatus: false` to show it only while reconnecting or offline,
+  or replace it through the new `admin.components.connectionStatus` override chain
+  (`SLOT_IDS.shell.connectionStatus`). The state
+  is available as `useVexConnectionStatus()` from `@vexcms/react`.
+
+  **Config errors render a banner instead of crashing.** `loadVexConfigModule({ load })` from
+  `@vexcms/core` loads a config module through a dynamic import and turns anything thrown while it
+  evaluates into a serializable summary. `VexConfigErrorBanner` from `@vexcms/react` renders it. The
+  scaffolded root layout and admin page now load `vex.config.ts` and `vex.config.server.ts` this way,
+  and new `global-error.tsx` and admin `error.tsx` files catch the rest. Development shows the error
+  and its message; production shows only the category and a link to
+  https://docs.vexcms.dev/guides/config-errors/, and logs the full error on the server.
+  `isVexConfigError()` and `summarizeVexConfigError()` are exported for your own error files.
+
+  Existing projects: copy the root `layout.tsx`, `proxy.ts`, admin `page.tsx`, admin `error.tsx` and
+  `global-error.tsx` changes from a fresh scaffold. Without them the pill still appears, but a config
+  error still crashes the route. `proxy.ts` matters most in production, where a proxy that imports
+  `~/vex.config` statically fails every request.
+
+  `defineConfig` now throws `VexConfigError` (was a plain `Error`) for an invalid
+  `admin.livePreview.expiredSessions` and for `schema.autoMigrate`.
+
+- ba4f320: Scaffolds now build inside npm, yarn and bun workspaces, not just pnpm ones.
+
+  - `next.config.ts` recognises a parent `package.json` with a `workspaces` field as the workspace
+    root when it sets `turbopack.root`. Before, the build root stayed on the app folder while `next`
+    was hoisted to the workspace root, and `next build` failed with "Could not find the Next.js
+    package".
+  - The root layout loads Geist through the `geist` package's own `geist/font/sans` and
+    `geist/font/mono` exports instead of a hard-coded `../../node_modules/geist/...` path, which
+    failed when `geist` was hoisted. `globals.css` maps `--font-sans` to `--font-geist-sans`; a
+    theme's `fontFamily` still overrides it.
+  - `globals.css` drops its `@source` lines for `@vexcms/react` and `@vexcms/next`. Those packages'
+    stylesheets already point Tailwind at their own `dist` wherever they're installed, and the
+    generated CSS is identical without the extra lines.
+
+- ba4f320: Writes a random project id to the scaffolded `package.json#vexcms.projectId` before sending
+  the `create` telemetry event, so later `vex dev`/`vex deploy` runs and the deployed site's
+  admin panel report under the same project. No template ships a committed id.
+- ba4f320: Bumped `patch` despite being breaking, per the `alpha` pre-release convention.
+
+  **Breaking: `createVexDraftModeRoute` now requires `getRequestAuth` and `config`.** A session alone no
+  longer turns on Draft Mode. The route resolves the caller and requires that they could preview at
+  least one collection or global with live preview configured: `readDrafts` on one with drafts,
+  `read` on one without. A signed-in caller who can't, such as an anonymous demo session, is sent
+  back to the page without `vexLivePreview=1` and Draft Mode stays off, so they can no longer make
+  public pages skip the static cache for an hour. The check is the new `canAccessLivePreview()` in
+  `@vexcms/core`.
+
+  Update `app/api/vex/live-preview/route.ts`:
+
+  ```ts
+  import { createVexDraftModeRoute } from "@vexcms/next/livePreview";
+  import { getToken, getUserOrgForVexApi } from "~/auth/server";
+  import config from "~/vex.config.server";
+
+  export const { GET } = createVexDraftModeRoute({
+    getToken,
+    getRequestAuth: getUserOrgForVexApi,
+    config,
+  });
+  ```
+
+## 0.1.0-alpha.42
+
+### Patch Changes
+
+- 42c12e6: A failed `git init` no longer fails the scaffold. On a machine without git `user.name`/`user.email`
+  (a fresh machine, a container, a CI runner), the initial commit failed and `create-vexcms` exited
+  with an error after every file was already written. It now warns and keeps the repository with
+  every file staged, so `git commit` is all that's left; a missing `git` warns and skips the
+  repository.
+- 3597ac4: Scaffolds now install and run with npm, pnpm, yarn and bun, and with Deno on a best-effort
+  basis. Before this, only pnpm worked on alpha.41: npm stopped on a `better-call` peer conflict
+  (`ERESOLVE`), pnpm 11+ ignored the template's `package.json#pnpm` settings and stopped on
+  blocked build scripts, yarn 4 refused the day-old `@vexcms/*` release and installed Plug'n'Play,
+  yarn left `better-auth-ui`'s peers uninstalled, and Deno got an invalid `"packageManager": "npm@?"`.
+
+  - The project is set up for the package manager that ran `create-vexcms`, detected from
+    `npm_config_user_agent` (Deno from its runtime); `--use-npm`, `--use-pnpm`, `--use-yarn`,
+    `--use-bun` and `--use-deno` choose another. `--monorepo` implies pnpm.
+  - `README.md`, `vex:update` and the next steps the CLI prints at the end use that manager's
+    commands (`npm run dev`, `pnpm convex …`, `bunx convex …`, `deno task dev`, …).
+  - `packageManager` is written only when the manager reported an exact version, never for Deno.
+  - Version pins live where each manager reads them: `pnpm-workspace.yaml` (with the build
+    allowlist and peer rules) for pnpm, `resolutions` for yarn, `overrides` for npm, bun and Deno.
+  - yarn gets a `.yarnrc.yml` with `nodeLinker: node-modules` and `@vexcms/*` exempt from yarn 4's
+    one-day release-age gate; Deno gets a `deno.json` exempting `@vexcms/*` from Deno 2.9's.
+  - The base template declares `@daveyplate/better-auth-ui`'s peers and `@better-auth/core`/
+    `better-call` directly, and pins the `@typescript-eslint/*` family, so every manager resolves
+    the same tree and `lint` passes.
+  - marketing-site: `src/lib/metadata.ts` no longer casts pages to `Record<string, unknown>[]`,
+    which stopped `build` from compiling once `vex dev` had regenerated `src/vex.types.ts`.
+  - marketing-site: the hero's install command gets a package-manager select joined to its left;
+    the command and the copy button follow the choice, the row never resizes, and the copy icon
+    is visible on the dark code surface.
+
+## 0.1.0-alpha.41
+
+## 0.1.0-alpha.40
+
+### Patch Changes
+
+- 595318e: Admin sign-out now full-reloads the current page (`window.location.reload()`) instead of
+  hard-navigating to `config.auth.signOut.redirectTo`. The reload re-requests the exact URL
+  the caller was on, so the app's own server-side access guards decide what it shows signed
+  out — the same page if it's readable by `anonRole` (a public, read-only admin page), a
+  redirect to sign-in, or `/unauthorized`, same as any other fresh request to that URL. This
+  replaces the previous fixed-destination hard navigation, which always sent a signed-out
+  admin visitor to `redirectTo` even when the page they signed out from was itself readable
+  by `anonRole` — losing their place in the panel for no reason.
+
+  `FrameworkAuthAdapter.signOut`'s contract changes accordingly: it must sign out, then
+  full-reload the current document, never `router.push`/`router.refresh`/a navigation to a
+  different destination. `apps/test`, `apps/www`, and the `base-nextjs` template's
+  `BetterAuthClientProvider.signOut` all switch from
+  `window.location.href = config.auth.signOut.redirectTo` to `window.location.reload()`, and
+  no longer import `~/vex.config` for this.
+
+  `config.auth.signOut.redirectTo` itself is unchanged in `@vexcms/core` — it is no longer
+  read by any of the reference `signOut` wrappers this change ships, but the option remains
+  available on `defineConfig()` for a project that wants to resolve its own custom
+  destination inside a hand-written `signOut`.
+
 ## 0.1.0-alpha.39
 
 ### Patch Changes

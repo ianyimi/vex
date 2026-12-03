@@ -12,8 +12,6 @@ import {
   images,
   pages,
   posts,
-  telemetryEvents,
-  telemetryProjects,
   testimonials,
   themes,
   users,
@@ -46,8 +44,6 @@ export const access = defineAccess({
     announcement,
     fields,
     testimonials,
-    telemetryEvents,
-    telemetryProjects,
   ],
   customResources: {
     edit: {
@@ -63,22 +59,6 @@ export const access = defineAccess({
   permissions: {
     [USER_ROLES.admin]: {
       "*": true,
-      telemetryEvents: {
-        "*": false,
-        read: true,
-        readViews: true,
-        createView: true,
-        updateView: true,
-        deleteView: true,
-      },
-      telemetryProjects: {
-        "*": false,
-        read: true,
-        readViews: true,
-        createView: true,
-        updateView: true,
-        deleteView: true,
-      },
     },
 
     // ── Guest: anonymous demo session (Polish — anonymous admin access). Exclusively
@@ -236,6 +216,49 @@ export const access = defineAccess({
       adminPanel: {
         access: true,
         impersonate: false,
+      },
+    },
+
+    // ── Viewer: read-only admin (mirrors the base template's `viewer`) ──────
+    [USER_ROLES.viewer]: {
+      "*": false,
+      adminPanel: {
+        access: true,
+        impersonate: false,
+      },
+      images: {
+        "*": false,
+        read: true,
+      },
+      posts: {
+        "*": false,
+        read: true,
+        readDrafts: true,
+        readViews: true,
+      },
+      user: {
+        "*": false,
+        read: ({ user, data }) => (data?.email === user.email ? { "*": true } : { "*": false, name: true }),
+        update: {
+          where: ({ user, q }) => q.eq("email", user.email),
+        },
+      },
+    },
+
+    // ── Blind drafter: may save and publish post drafts but never read them ──
+    // Exercises the stale-write guard's DRAFT_NOT_READABLE rejection: an existing
+    // draft this role can't see must not be overwritten or published by it.
+    [USER_ROLES.blindDrafter]: {
+      "*": false,
+      adminPanel: {
+        access: true,
+        impersonate: false,
+      },
+      posts: {
+        "*": false,
+        read: true,
+        saveDraft: true,
+        publish: true,
       },
     },
 

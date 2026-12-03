@@ -25,15 +25,10 @@
 @import "shadcn/tailwind.css";
 @import "@vexcms/next/styles";
 
-/* Scan the installed @vexcms packages for class candidates (their dist output
-   ships alongside this app in node_modules; @vexcms/next/styles above pulls
-   the stylesheet, these make sure every utility used by the admin UI exists).
-   Globbed to `*.js` only — the same `dist` directories also carry `.map`
-   sourcemaps and `.d.ts` declaration files, and Tailwind's scanner extracts
-   garbage "class candidates" from their base64/binary-ish content and emits
-   unparseable CSS, exactly like the raw `public/` binary assets below. */
-@source "../../node_modules/@vexcms/react/dist/**/*.js";
-@source "../../node_modules/@vexcms/next/dist/**/*.js";
+/* `@vexcms/next/styles` and `@vexcms/react/styles` each declare an `@source` for
+   their own `dist`, relative to wherever the package is installed — this app's
+   `node_modules` or a hoisted workspace root — so the admin's utilities are
+   generated without listing the packages here. */
 @source not "../../public";
 
 @utility focus-ring {
@@ -119,6 +114,7 @@
    page #F5F5F5 · surface #FFFFFF · raised #FAFAFA · fg #0A0A0A
    ──────────────────────────────────────────────────────────────────────────── */
 :root {
+  --font-sans: var(--font-geist-sans);
   /* Surfaces — three elevation levels */
   --background:                  oklch(96.1% 0    0);            /* #F5F5F5 */
   --foreground:                  oklch(13.7% 0    0);            /* #0A0A0A */

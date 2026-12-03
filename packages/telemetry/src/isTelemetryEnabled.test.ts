@@ -53,6 +53,28 @@ describe("isTelemetryEnabled", () => {
     ).toEqual({ enabled: false, reason: "ci" });
   });
 
+  it("stays disabled in CI even with allowCi when DO_NOT_TRACK is set", () => {
+    expect(
+      isTelemetryEnabled({
+        env: { CI: "true", DO_NOT_TRACK: "1" },
+        settings: { ...baseSettings, enabled: true },
+        allowCi: true,
+      }),
+    ).toEqual({ enabled: false, reason: "doNotTrack" });
+  });
+
+  it("lets a CI run through when allowCi is set", () => {
+    expect(
+      isTelemetryEnabled({ env: { CI: "true" }, settings: baseSettings, allowCi: true }),
+    ).toEqual({ enabled: true, reason: "default" });
+  });
+
+  it("still disables in CI when allowCi is false", () => {
+    expect(
+      isTelemetryEnabled({ env: { CI: "true" }, settings: baseSettings, allowCi: false }),
+    ).toEqual({ enabled: false, reason: "ci" });
+  });
+
   it("disables for a stored enabled: false", () => {
     expect(isTelemetryEnabled({ env: {}, settings: { ...baseSettings, enabled: false } })).toEqual({
       enabled: false,

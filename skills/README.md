@@ -6,7 +6,7 @@ Install guide: https://docs.vexcms.dev/guides/agent-skills/
 
 | #   | Skill                                                 | What it does                                                                                                                        |
 | --- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| 01  | [`vexcms-project-init`](vexcms-project-init/SKILL.md) | Scaffolds a new VexCMS project and runs it locally up to a signed-in admin, then offers to model the first collections and globals. |
+| 01  | [`vexcms-project-init`](vexcms-project-init/SKILL.md) | Scaffolds a new VexCMS project, or adds VexCMS to an existing Next.js + Convex app checked with `vex doctor`, and runs it locally up to a signed-in admin, then offers to model the first collections and globals. |
 
 ```bash
 # Install one skill for every coding agent on this machine

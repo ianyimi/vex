@@ -4,9 +4,50 @@ The CLI tool for [VEX CMS](https://github.com/ianyimi/vex) — handles schema ge
 
 ## Installation
 
+<details open>
+<summary>npm</summary>
+
 ```bash
-pnpm add -D @vexcms/cli
+npm install -D @vexcms/cli@alpha
 ```
+
+</details>
+
+<details>
+<summary>pnpm</summary>
+
+```bash
+pnpm add -D @vexcms/cli@alpha
+```
+
+</details>
+
+<details>
+<summary>yarn</summary>
+
+```bash
+yarn add -D @vexcms/cli@alpha
+```
+
+</details>
+
+<details>
+<summary>bun</summary>
+
+```bash
+bun add -d @vexcms/cli@alpha
+```
+
+</details>
+
+<details>
+<summary>deno</summary>
+
+```bash
+deno add -D npm:@vexcms/cli@alpha
+```
+
+</details>
 
 The CLI is exposed as the `vex` binary.
 
@@ -70,9 +111,27 @@ auth package's client-safe builder (e.g. `betterAuthCollections()` from
 vex generate
 ```
 
+### `vex doctor`
+
+Checks that a Next.js + Convex app has every piece VexCMS needs and prints what's missing, each
+with a link to the matching step of the
+[add-to-existing-app guide](https://docs.vexcms.dev/guides/add-to-existing-app/). It never
+changes a file.
+
+```bash
+vex doctor [--cwd <dir>] [--json]
+```
+
+Exits 0 when every required step is in place (warnings allowed), 1 when one is missing, and 2
+when it can't inspect the project. `--json` prints the full report for CI and agents. `vex dev`
+runs the offline checks on start and prints one line when a required one fails.
+
 ### `vex telemetry`
 
-Manages anonymous build-time telemetry, which is on by default:
+Manages pseudonymous telemetry (stable random ids, never names, emails or IPs), on by default for both the CLI (`dev`, `deploy`, `create`) and
+every deployed site's admin panel (`server-init`, `admin-init`). `vex dev` commits a random
+project id to `package.json#vexcms.projectId` on first run (printed once) — commit it, it
+ties your dev and production events to one project.
 
 ```bash
 vex telemetry enable
@@ -80,10 +139,12 @@ vex telemetry disable
 vex telemetry status [--json]
 ```
 
-`status` shows whether telemetry is enabled, why, and where the settings file lives;
-`--json` prints the exact payload `vex dev` / `vex deploy` would send for the current
-project, without sending it. `DO_NOT_TRACK=1` or `VEX_TELEMETRY_DISABLED=1` also disable it,
-and it is always off in CI. A telemetry failure never fails a command. Every field sent is
+`status` shows whether telemetry is enabled, why, the settings file path, and your project's
+`projectId`/`deploymentId`; `--json` prints the exact payload `vex dev` / `vex deploy` would
+send for the current project, without sending it. `DO_NOT_TRACK=1`, `VEX_TELEMETRY_DISABLED=1`,
+or `telemetry: false` in `defineServerConfig`'s `server` config also disable it (the config
+flag also covers runtime events), and CLI events are always off in CI except `vex deploy`,
+which sends from CI by design. A telemetry failure never fails a command. Every field sent is
 listed in the [Telemetry guide](https://docs.vexcms.dev/guides/telemetry/).
 
 ## What It Generates

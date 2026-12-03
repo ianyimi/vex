@@ -62,3 +62,6 @@
 # Private business files stay here, untracked (.agent/ is public). Never commit them.
 /.agent/docs/business/
 /.agent/docs/specs/2026-11-12-business-plan/
+
+# Paddle's vendor agent skills, re-fetched from developer.paddle.com (see the PAY spec)
+/.agents/skills/paddle*

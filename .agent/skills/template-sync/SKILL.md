@@ -89,6 +89,12 @@ harness_model_role: default
    (full marketing scaffold) — both must exit 0 before the sync is considered done, even when the
    change only touched base files (the marketing overlay is applied on top of base and can
    surface a base regression the bare run alone would miss).
+   Base template changes also reach the add-to-existing-app guide and `vex doctor`: the guide
+   renders files from a build-time scaffold, and both read the file lists in
+   `packages/cli/src/lib/doctor/adoptionSteps.ts`. When a base file is added, renamed or removed,
+   or a required file's imports change, update that list (and `REQUIRED_DEPENDENCIES` in
+   `packages/cli/src/lib/doctor/checks/dependencies.ts`), then run `pnpm --filter @vexcms/cli test`
+   and `pnpm --filter docs build`. Both fail on a path or dependency that drifted.
 6. **Record.** Append one line to `.agent/docs/harness-changelog.md`: date, the template files
    touched, a one-line summary of the translated change, and the trigger quote (e.g. `"add this
    to the templates"`) — same format as every other harness-changelog entry.

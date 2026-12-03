@@ -19,7 +19,7 @@ export const ctaBlock = defineBlock({
     heading: text({
       label: "Heading",
       required: true,
-      defaultValue: "Ready to build with Vex CMS?",
+      defaultValue: "Ready to build with VexCMS?",
     }),
     subheading: text({
       label: "Subheading",
@@ -47,14 +47,14 @@ export const ctaBlock = defineBlock({
             },
             admin: {
               condition: ({ siblingData }) =>
-                (siblingData.linkType as string[] | undefined)?.[0] === "internal",
+                Array.isArray(siblingData.linkType) && siblingData.linkType[0] === "internal",
             },
           }),
           externalUrl: url({
             label: "External URL",
             admin: {
               condition: ({ siblingData }) =>
-                (siblingData.linkType as string[] | undefined)?.[0] === "external",
+                Array.isArray(siblingData.linkType) && siblingData.linkType[0] === "external",
             },
           }),
         },

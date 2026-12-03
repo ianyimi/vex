@@ -1,7 +1,7 @@
 import type { GenericId } from "convex/values";
 
 import { vexConvexApi } from "@vexcms/core";
-import type { CollectionSlug } from "@vexcms/core";
+import type { CollectionSlug, VexWriteBase } from "@vexcms/core";
 import type { GenericMutationClientParams } from "@vexcms/core";
 import { useConvexMutation } from "@convex-dev/react-query";
 
@@ -28,6 +28,8 @@ export interface UpdateClientArgs<
   id: GenericId<TCollectionSlug>;
   /** Partial field values to merge into the document. */
   data: Record<string, unknown>;
+  /** Fingerprints of the values this edit started from; omit to skip the stale-write check. */
+  base?: VexWriteBase;
 }
 
 /**

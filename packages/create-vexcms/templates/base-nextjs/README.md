@@ -66,6 +66,18 @@ a `--bare` project, or "Sign in" → "Sign up" in the marketing site's header. T
 first user to sign up on a fresh project is automatically promoted to admin and
 sent to `/admin` — see `convex/vex/firstUser.ts`.
 
+Everyone who signs up after that gets the `user` role: no admin panel. To let
+someone in, edit their user in `/admin` and add `editor` (creates, edits and
+publishes content) or `viewer` (read-only). Roles and their permissions live in
+`src/db/constants/auth.ts` and `src/auth/access.ts`.
+
+### 6. Read the example collection
+
+`src/vexcms/collections/posts.ts` is an example: drafts, a lifecycle hook,
+relationships, uploads, groups, arrays, a conditional field and rich text, each
+with a short comment. Its header lists the lines to delete when you no longer
+need it.
+
 <!-- {{OAUTH_SETUP_GUIDE}} -->
 
 ## Project Structure
@@ -92,16 +104,19 @@ sent to `/admin` — see `convex/vex/firstUser.ts`.
 
 ## Scripts
 
-```bash
-pnpm dev              # Start the Next.js dev server
-pnpm vex:dev           # Start VexCMS's schema watcher + convex dev
-pnpm vex:generate      # Regenerate the Convex schema and types once
-pnpm build             # Build for production
-pnpm typecheck         # Type check without emitting
-pnpm lint              # Lint
-pnpm format            # Format with Prettier
-pnpm secret:create     # Generate a Better Auth secret
-```
+| Command | What it does |
+| --- | --- |
+| `pnpm dev` | Start the Next.js dev server |
+| `pnpm vex:dev` | Start VexCMS's schema watcher + `convex dev` |
+| `pnpm vex:generate` | Regenerate the Convex schema and types once |
+| `pnpm build` | Build for production |
+| `pnpm start` | Serve the production build |
+| `pnpm typecheck` | Type check without emitting |
+| `pnpm lint` | Lint |
+| `pnpm format` | Format with Prettier |
+| `pnpm secret:create` | Generate a Better Auth secret |
+| `pnpm vex:update` | Update every `@vexcms/*` package |
+| `pnpm vex:deploy` | Generate the schema and deploy to Convex production |
 
 ## Documentation
 

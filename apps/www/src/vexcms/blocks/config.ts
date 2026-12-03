@@ -3,6 +3,7 @@ import { ctaBlock } from "./CTA/config"
 import { faqBlock } from "./FAQ/config"
 import { featuresBlock } from "./Features/config"
 import { footerBlock } from "./Footer/config"
+import { foundingCheckoutBlock } from "./FoundingCheckout/config"
 import { headerBlock } from "./Header/config"
 // Block configs only — no React/motion dependencies. Safe to import from
 // collections, vex.config.ts, and convex/seed.ts.
@@ -22,6 +23,7 @@ export const pageBlocks = [
   roadmapBlock,
   faqBlock,
   ctaBlock,
+  foundingCheckoutBlock,
 ]
 export const headerBlocks = [headerBlock]
 export const footerBlocks = [footerBlock]
@@ -32,7 +34,7 @@ export {
   faqBlock,
   featuresBlock,
   footerBlock,
-  headerBlock,
+  foundingCheckoutBlock,
   heroBlock,
   howItWorksBlock,
   roadmapBlock,

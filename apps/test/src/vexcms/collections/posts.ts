@@ -77,9 +77,9 @@ export const posts = defineCollection({
       // with under the narrower, published-only scope.
       // `assertUniqueAmongPublished` now also treats an unlinked draft-only
       // row (no `vex_publishedId`) as a real candidate.
-      validate: async ({ value, doc, ctx }) => {
+      validate: async ({ value, doc, vex }) => {
         await assertUniqueAmongPublished({
-          ctx,
+          vex,
           collection: TABLE_SLUG_POSTS,
           indexName: "by_slug",
           field: "slug",

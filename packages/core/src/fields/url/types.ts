@@ -25,7 +25,8 @@ export interface UrlFieldAdminConfig<
 /**
  * Configuration input for a `url()` field.
  *
- * URL fields store absolute URLs as strings. All properties are optional;
+ * URL fields store absolute URLs or site-relative paths (single leading `/`;
+ * protocol-relative `//host/...` rejected) as strings. All properties are optional;
  * unset properties fall back to the defaults listed below.
  *
  * **Defaults applied by `url()`:**

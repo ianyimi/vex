@@ -2,6 +2,7 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 import type { ViewedVersion } from "../versions";
+import type { StaleWriteGuard } from "./useStaleWriteGuard";
 
 import { globalSingleton } from "../utils/globalSingleton";
 
@@ -25,6 +26,11 @@ export interface DocumentEditRuntimeState {
   onDocumentIdChange?: (id: string) => void;
   /** Defers the form's post-save reset until the live row reflects the write — see `useResetWhenSaved`. */
   onSaved: (changes: Record<string, unknown>) => void;
+  /**
+   * The view's stale-write guard: every write a built-in makes (publish included) runs through
+   * its `runWrite`, so it carries the right `base` and is serialized with the view's own saves.
+   */
+  staleWriteGuard: StaleWriteGuard;
   /** Live-preview panel state for this resource, or `undefined` when no `livePreview` config resolves. */
   livePreview?: {
     isOpen: boolean;

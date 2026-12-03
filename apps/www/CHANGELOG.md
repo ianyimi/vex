@@ -1,5 +1,74 @@
 # www
 
+## 0.1.0-alpha.44
+
+### Patch Changes
+
+- Updated dependencies [6647fa3]
+  - @vexcms/richtext-plate@0.1.0-alpha.44
+  - @vexcms/core@0.1.0-alpha.44
+  - @vexcms/react@0.1.0-alpha.44
+  - @vexcms/next@0.1.0-alpha.44
+  - @vexcms/better-auth@0.1.0-alpha.44
+  - @vexcms/file-storage-convex@0.1.0-alpha.44
+
+## 0.1.0-alpha.43
+
+### Patch Changes
+
+- Updated dependencies [ba4f320]
+- Updated dependencies [ba4f320]
+- Updated dependencies [ba4f320]
+- Updated dependencies [ba4f320]
+- Updated dependencies [ba4f320]
+- Updated dependencies [7293bf5]
+- Updated dependencies [ba4f320]
+- Updated dependencies [ba4f320]
+  - @vexcms/core@0.1.0-alpha.43
+  - @vexcms/react@0.1.0-alpha.43
+  - @vexcms/better-auth@0.1.0-alpha.43
+  - @vexcms/next@0.1.0-alpha.43
+  - @vexcms/file-storage-convex@0.1.0-alpha.43
+  - @vexcms/richtext-plate@0.1.0-alpha.43
+
+## 0.1.0-alpha.42
+
+### Patch Changes
+
+- @vexcms/core@0.1.0-alpha.42
+- @vexcms/react@0.1.0-alpha.42
+- @vexcms/next@0.1.0-alpha.42
+- @vexcms/better-auth@0.1.0-alpha.42
+- @vexcms/file-storage-convex@0.1.0-alpha.42
+- @vexcms/richtext-plate@0.1.0-alpha.42
+
+## 0.1.0-alpha.41
+
+### Patch Changes
+
+- @vexcms/core@0.1.0-alpha.41
+- @vexcms/react@0.1.0-alpha.41
+- @vexcms/next@0.1.0-alpha.41
+- @vexcms/better-auth@0.1.0-alpha.41
+- @vexcms/file-storage-convex@0.1.0-alpha.41
+- @vexcms/richtext-plate@0.1.0-alpha.41
+
+## 0.1.0-alpha.40
+
+### Patch Changes
+
+- Updated dependencies [595318e]
+- Updated dependencies [595318e]
+- Updated dependencies [595318e]
+- Updated dependencies [595318e]
+- Updated dependencies [595318e]
+  - @vexcms/react@0.1.0-alpha.40
+  - @vexcms/next@0.1.0-alpha.40
+  - @vexcms/better-auth@0.1.0-alpha.40
+  - @vexcms/core@0.1.0-alpha.40
+  - @vexcms/richtext-plate@0.1.0-alpha.40
+  - @vexcms/file-storage-convex@0.1.0-alpha.40
+
 ## 0.1.0-alpha.39
 
 ### Patch Changes

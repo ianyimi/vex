@@ -2,7 +2,15 @@ import { createElement } from "react";
 import { fireEvent, waitFor, within } from "@testing-library/react";
 import { convexTest } from "convex-test";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import { defineAccess, defineCollection, defineConfig, text, VERSION_STATUSES } from "@vexcms/core";
+import {
+  defineAccess,
+  defineCollection,
+  defineConfig,
+  fingerprintValue,
+  STALE_WRITE_ERROR_CODE,
+  text,
+  VERSION_STATUSES,
+} from "@vexcms/core";
 import type * as ConvexReactQuery from "@convex-dev/react-query";
 import type * as Documents from "../../documents";
 import { ConvexError } from "convex/values";
@@ -37,7 +45,7 @@ describe("CollectionEditView — diff submit", () => {
   const t = convexTest(schema, testModules);
 
   beforeEach(() => {
-    convexMutationMock.mockReset().mockResolvedValue("doc1");
+    convexMutationMock.mockReset().mockResolvedValue({ id: "doc1", base: {} });
   });
 
   it("submits only the changed field", async () => {
@@ -132,6 +140,102 @@ describe("CollectionEditView — diff submit", () => {
 
     await waitFor(() => expect(convexMutationMock).toHaveBeenCalled());
     await waitFor(() => expect(titleInput).toHaveFocus());
+  });
+});
+
+describe("CollectionEditView — stale-write conflict", () => {
+  const t = convexTest(schema, testModules);
+
+  beforeEach(() => {
+    convexMutationMock
+      .mockReset()
+      .mockRejectedValueOnce(
+        new ConvexError({ code: STALE_WRITE_ERROR_CODE, message: "stale", fields: ["title"] }),
+      )
+      .mockResolvedValue({ id: "doc1", base: { title: "stored" } });
+  });
+
+  async function renderStaleSave() {
+    const doc = await t.run((ctx) => ctx.db.insert("documents", { status: "b", title: "Loaded title" }));
+    const stored = await t.run((ctx) => ctx.db.get(doc));
+    const utils = renderView(
+      createElement(CollectionEditView, { collection: testCollection.slug, documentId: doc, initialData: stored }),
+      { convex: t },
+    );
+    const titleInput = utils.container.querySelector("#title") as HTMLInputElement;
+    fireEvent.change(titleInput, { target: { value: "My title" } });
+    fireEvent.click(utils.getByRole("button", { name: "Save" }));
+    const banner = await utils.findByRole("alert");
+    return { utils, titleInput, banner };
+  }
+
+  it("sends the loaded value's fingerprint as base and names the conflicting field in a banner", async () => {
+    const { banner } = await renderStaleSave();
+
+    expect(convexMutationMock.mock.calls[0]?.[0]).toMatchObject({
+      data: { title: "My title" },
+      base: { title: fingerprintValue("Loaded title") },
+    });
+    expect(banner).toHaveTextContent("Someone else changed Title — your change wasn't saved.");
+  });
+
+  it("Reload puts the live value back in the conflicting field and closes the banner", async () => {
+    const { utils, titleInput, banner } = await renderStaleSave();
+
+    fireEvent.click(within(banner).getByRole("button", { name: "Reload their version" }));
+
+    await waitFor(() => expect(utils.queryByRole("alert")).toBeNull());
+    expect(titleInput.value).toBe("Loaded title");
+    expect(convexMutationMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("Overwrite asks for confirmation, shows a spinner while it re-sends, then closes the banner", async () => {
+    const { utils, banner } = await renderStaleSave();
+    let resolveRetry: (value: unknown) => void = () => {};
+    convexMutationMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveRetry = resolve;
+        }),
+    );
+
+    fireEvent.click(within(banner).getByRole("button", { name: "Overwrite" }));
+    const dialog = await utils.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Overwrite Title?");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Overwrite" }));
+
+    await waitFor(() => expect(convexMutationMock).toHaveBeenCalledTimes(2));
+    expect(convexMutationMock.mock.calls[1]?.[0]).toMatchObject({
+      data: { title: "My title" },
+      base: { title: fingerprintValue("Loaded title") },
+    });
+    await waitFor(() => expect(within(banner).getByRole("button", { name: "Overwrite" })).toBeDisabled());
+
+    resolveRetry({ id: "doc1", base: { title: "stored" } });
+    await waitFor(() => expect(utils.queryByRole("alert")).toBeNull());
+  });
+
+  it("each field name in the banner jumps to that field, with the banner and its actions still shown", async () => {
+    const { utils, titleInput, banner } = await renderStaleSave();
+    titleInput.blur();
+
+    fireEvent.click(within(banner).getByRole("button", { name: "Title" }));
+
+    await waitFor(() => expect(titleInput).toHaveFocus());
+    expect(within(utils.getByRole("alert")).getByRole("button", { name: "Overwrite" })).toBeInTheDocument();
+  });
+
+  it("a draft the editor can't read blocks the save and offers only discarding their changes", async () => {
+    convexMutationMock
+      .mockReset()
+      .mockRejectedValueOnce(new ConvexError({ code: "DRAFT_NOT_READABLE", message: "hidden" }));
+    const { utils, titleInput, banner } = await renderStaleSave();
+
+    expect(banner).toHaveTextContent("This document has unpublished changes you can't view.");
+    fireEvent.click(within(banner).getByRole("button", { name: "Discard my changes" }));
+
+    await waitFor(() => expect(utils.queryByRole("alert")).toBeNull());
+    expect(titleInput.value).toBe("Loaded title");
   });
 });
 

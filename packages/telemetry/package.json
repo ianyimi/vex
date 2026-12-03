@@ -1,6 +1,6 @@
 {
   "name": "@vexcms/telemetry",
-  "version": "0.1.0-alpha.27",
+  "version": "0.1.0-alpha.29",
   "description": "VexCMS anonymous build-time telemetry: settings, anonymization and the event sender shared by vex and create-vexcms",
   "license": "Apache-2.0",
   "author": "Isaiah Anyimi",
@@ -15,12 +15,19 @@
   "type": "module",
   "exports": {
     ".": {
+      "source": "./src/index.ts",
       "import": "./dist/index.js",
       "types": "./dist/index.d.ts"
     },
     "./config": {
+      "source": "./src/config.ts",
       "import": "./dist/config.js",
       "types": "./dist/config.d.ts"
+    },
+    "./runtime": {
+      "source": "./src/runtime/index.ts",
+      "import": "./dist/runtime/index.js",
+      "types": "./dist/runtime/index.d.ts"
     }
   },
   "main": "./dist/index.js",

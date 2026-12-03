@@ -1,6 +1,6 @@
 {
   "name": "www",
-  "version": "0.1.0-alpha.39",
+  "version": "0.1.0-alpha.44",
   "private": true,
   "scripts": {
     "build": "next build",
@@ -36,6 +36,7 @@
     "@vexcms/core": "workspace:*",
     "@vexcms/file-storage-convex": "workspace:*",
     "@vexcms/next": "workspace:*",
+    "@vexcms/paddle": "workspace:*",
     "@vexcms/react": "workspace:*",
     "@vexcms/richtext-plate": "workspace:*",
     "better-auth": "catalog:",
@@ -68,6 +69,7 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vexcms/cli": "workspace:*",
+    "@vexcms/telemetry": "workspace:*",
     "@vitest/coverage-v8": "catalog:",
     "babel-plugin-react-compiler": "catalog:",
     "convex-test": "catalog:",

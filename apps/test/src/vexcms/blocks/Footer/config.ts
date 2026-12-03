@@ -10,7 +10,7 @@ export const footerBlock = defineBlock({
   fields: {
     logoText: text({
       label: "Logo Text",
-      defaultValue: "Vex CMS",
+      defaultValue: "VexCMS",
     }),
     logoImage: upload({
       label: "Logo Image",
@@ -18,7 +18,7 @@ export const footerBlock = defineBlock({
     }),
     copyright: text({
       label: "Copyright Text",
-      defaultValue: "Vex CMS. All rights reserved.",
+      defaultValue: "VexCMS. All rights reserved.",
     }),
     links: array({
       label: "Links",

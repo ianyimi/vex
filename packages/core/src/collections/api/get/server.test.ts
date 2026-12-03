@@ -824,6 +824,28 @@ describe("get (server) — drafts fallback", () => {
     });
     expect(doc?.title).toBe("Draft");
   });
+
+  test("drafts: true with readDrafts on the PUBLISHED id returns its draft, like find", async () => {
+    const t = convexTest(schema, modules);
+    const { doc, draftId } = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      const { publishedId, draftId } = await seedPair(ctx);
+      return {
+        draftId,
+        doc: await get({ ctx, id: publishedId, collection: "posts", config: draftsConfig, auth: editorAuth, drafts: true }),
+      };
+    });
+    expect(doc?._id).toBe(draftId);
+    expect(doc?.title).toBe("Draft");
+  });
+
+  test("without drafts: true the published id returns the published row", async () => {
+    const t = convexTest(schema, modules);
+    const doc = await t.run(async (ctx: GenericMutationCtx<GenericDataModel>) => {
+      const { publishedId } = await seedPair(ctx);
+      return get({ ctx, id: publishedId, collection: "posts", config: draftsConfig, auth: editorAuth });
+    });
+    expect(doc?.title).toBe("Live");
+  });
 });
 
 describe("get (server) — commitTs ms conversion", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useForm } from "@tanstack/react-form";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
@@ -8,6 +8,7 @@ import { defineCollection, defineConfig, tabs, text } from "@vexcms/core";
 import { VexConfigProvider } from "../../config/VexConfigContext";
 import { AppForm, type AnyFormApi } from "../../forms";
 import { FormTabs } from "./Field";
+import { useRevealField } from "../../forms/AppForm";
 
 const testConfig = defineConfig();
 
@@ -279,5 +280,81 @@ describe("FormTabs", () => {
       }));
     });
     expect(screen.getByRole("tab", { name: /SEO/ })).toHaveTextContent("SEO1");
+  });
+
+  it("switches to the tab holding a field when that field is revealed, then focuses it", async () => {
+    const field = tabs({
+      tabs: [
+        { label: "General", fields: { title: text({ label: "Title" }) } },
+        { label: "Advanced", fields: { slug: text({ label: "Slug" }) } },
+      ],
+    });
+    function RevealSlug() {
+      const reveal = useRevealField();
+      return (
+        <button type="button" onClick={() => reveal("slug")}>
+          Jump to slug
+        </button>
+      );
+    }
+    function Harness() {
+      const form = useForm({ defaultValues: { title: "", slug: "" } });
+      return (
+        <VexConfigProvider config={testConfig}>
+          <AppForm form={form}>
+            <RevealSlug />
+            <FormTabs field={field} fieldKey="info" context={{ collection: baseCollection, isTopLevel: false }} />
+          </AppForm>
+        </VexConfigProvider>
+      );
+    }
+    render(
+      <NuqsTestingAdapter hasMemory>
+        <Harness />
+      </NuqsTestingAdapter>,
+    );
+    expect(screen.queryByLabelText("Slug")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Jump to slug" }));
+
+    expect(await screen.findByLabelText("Slug")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText("Slug")).toHaveFocus());
+  });
+
+  it("revealing a named tab's key opens that tab and focuses its first field", async () => {
+    const field = tabs({
+      tabs: [
+        { label: "General", fields: { title: text({ label: "Title" }) } },
+        { label: "Advanced", name: "advanced", fields: { email: text({ label: "Email" }) } },
+      ],
+    });
+    function RevealAdvanced() {
+      const reveal = useRevealField();
+      return (
+        <button type="button" onClick={() => reveal("advanced")}>
+          Jump to advanced
+        </button>
+      );
+    }
+    function Harness() {
+      const form = useForm({ defaultValues: { title: "", advanced: { email: "" } } });
+      return (
+        <VexConfigProvider config={testConfig}>
+          <AppForm form={form}>
+            <RevealAdvanced />
+            <FormTabs field={field} fieldKey="info" context={{ collection: baseCollection, isTopLevel: false }} />
+          </AppForm>
+        </VexConfigProvider>
+      );
+    }
+    render(
+      <NuqsTestingAdapter hasMemory>
+        <Harness />
+      </NuqsTestingAdapter>,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Jump to advanced" }));
+
+    await waitFor(() => expect(screen.getByLabelText("Email")).toHaveFocus());
   });
 });

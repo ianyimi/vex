@@ -324,7 +324,7 @@ function AdminSidebarSkeleton(props: { sidebarCounts?: SidebarSectionCounts }) {
     {
       key: "collections",
       label: "Collections",
-      count: props.sidebarCounts?.collections ?? config.collections.length,
+      count: props.sidebarCounts?.collections ?? config.collections.filter((c) => !c.admin.hidden).length,
     },
     { key: "globals", label: "Globals", count: props.sidebarCounts?.globals ?? config.globals.length },
     {

@@ -19,7 +19,11 @@ describe("highlightCodeInBrowser", () => {
   // map (live preview, or an ISR page whose document changed since render). A
   // divergence there ships Tokyo Night's raw comment colour, which fails
   // WCAG AA contrast on `--color-code-bg`.
-  it("matches the server highlighter, including the comment colour replacement", async () => {
+  //
+  // Both calls cold-start Shiki (grammar, theme and engine load). Alone that
+  // takes ~150ms; under `pnpm test`'s parallel turbo run it passed 5000ms
+  // (2026-12-02), the same contention the `convex` project's 15s timeout covers.
+  it("matches the server highlighter, including the comment colour replacement", { timeout: 15_000 }, async () => {
     const props = {
       code: "// gate it however you like\nexport const answer = 42\n",
       language: "ts" as const,

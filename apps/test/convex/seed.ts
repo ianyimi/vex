@@ -1,18 +1,21 @@
 import type { WithoutSystemFields } from "convex/server"
 
 import { assignArrayItemIds } from "@vexcms/core"
-import { getGlobal, upsertGlobal } from "@vexcms/core/server"
 
 import {
   GLOBAL_SLUG_SITE_SETTINGS,
+  TABLE_SLUG_ARTICLES,
+  TABLE_SLUG_CASE_STUDIES,
+  TABLE_SLUG_CHANGELOG,
+  TABLE_SLUG_COMMENTS,
   TABLE_SLUG_FOOTERS,
   TABLE_SLUG_HEADERS,
   TABLE_SLUG_PAGES,
   TABLE_SLUG_TESTIMONIALS,
   TABLE_SLUG_THEMES,
+  TABLE_SLUG_USERS,
   TESTIMONIAL_SOURCES,
 } from "~/db/constants"
-import config from "~/vex.config.server"
 import {
   BLOCK_SLUG_CODE_SHOWCASE,
   BLOCK_SLUG_CTA,
@@ -27,10 +30,12 @@ import {
   BLOCK_SLUG_STATS,
 } from "~/vexcms/blocks/constants"
 import { footers, headers, pages } from "~/vexcms/collections"
+import { create, find, globals, update } from "~/vexcms/api"
 
 import type { Doc, Id } from "./_generated/dataModel"
 
-import { internalMutation, type MutationCtx } from "./_generated/server"
+import type { MutationCtx } from "./_generated/server"
+import { vexInternalMutation } from "./vex"
 
 /**
  * The 6 tweakcn theme presets (32-token light/dark palettes matching
@@ -519,13 +524,16 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
 
   let activeThemeId: null | string = null
   for (const preset of THEME_PRESETS) {
-    const existing = await ctx.db
-      .query(TABLE_SLUG_THEMES)
-      .withIndex("by_name", (q) => q.eq("name", preset.name))
-      .first()
+    const [existing] = await find({
+      access: { bypass: true },
+      collection: TABLE_SLUG_THEMES,
+      ctx,
+      limit: 1,
+      withIndex: { name: "by_name", range: (q) => q.eq("name", preset.name) },
+    })
     if (existing) {
       if (mode === "patch") {
-        await ctx.db.patch(TABLE_SLUG_THEMES, existing._id, preset)
+        await update({ access: { bypass: true }, collection: TABLE_SLUG_THEMES, ctx, data: preset, id: existing._id })
         patched.push(`theme:${preset.name}`)
       } else {
         skipped.push(`theme:${preset.name}`)
@@ -535,16 +543,15 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
       }
       continue
     }
-    const id = await ctx.db.insert(TABLE_SLUG_THEMES, preset)
+    const id = await create({ access: { bypass: true }, collection: TABLE_SLUG_THEMES, ctx, data: preset })
     created.push(`theme:${preset.name}`)
     if (preset.name === "Stark × Ember") {
       activeThemeId = id
     }
   }
 
-  const existingSettings = await getGlobal({
+  const existingSettings = await globals.get({
     ctx,
-    config,
     slug: GLOBAL_SLUG_SITE_SETTINGS,
     access: { bypass: true },
   })
@@ -557,11 +564,10 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
   if (existingSettings && mode !== "patch") {
     skipped.push("siteSettings")
   } else {
-    // `upsertGlobal` merges field by field, so passing only the seeded keys
+    // `globals.upsert` merges field by field, so passing only the seeded keys
     // leaves `adminTheme` and every SEO field an editor had set untouched.
-    await upsertGlobal({
+    await globals.upsert({
       ctx,
-      config,
       slug: GLOBAL_SLUG_SITE_SETTINGS,
       data: siteSettingsDoc,
       access: { bypass: true },
@@ -573,10 +579,13 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
     }
   }
 
-  const existingHeader = await ctx.db
-    .query(TABLE_SLUG_HEADERS)
-    .withIndex("by_name", (q) => q.eq("name", "Main Header"))
-    .first()
+  const [existingHeader] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_HEADERS,
+    ctx,
+    limit: 1,
+    withIndex: { name: "by_name", range: (q) => q.eq("name", "Main Header") },
+  })
   const headerDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_HEADERS>> = assignArrayItemIds({
     fields: headers.fields,
     data: {
@@ -604,23 +613,26 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
         },
       ],
     },
-  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_HEADERS>>
+  })
   if (existingHeader) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_HEADERS, existingHeader._id, headerDoc)
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_HEADERS, ctx, data: headerDoc, id: existingHeader._id })
       patched.push("header")
     } else {
       skipped.push("header")
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_HEADERS, headerDoc)
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_HEADERS, ctx, data: headerDoc })
     created.push("header")
   }
 
-  const existingFooter = await ctx.db
-    .query(TABLE_SLUG_FOOTERS)
-    .withIndex("by_name", (q) => q.eq("name", "Main Footer"))
-    .first()
+  const [existingFooter] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_FOOTERS,
+    ctx,
+    limit: 1,
+    withIndex: { name: "by_name", range: (q) => q.eq("name", "Main Footer") },
+  })
   const footerDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_FOOTERS>> = assignArrayItemIds({
     fields: footers.fields,
     data: {
@@ -661,34 +673,31 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
         },
       ],
     },
-  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_FOOTERS>>
+  })
   if (existingFooter) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_FOOTERS, existingFooter._id, footerDoc)
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_FOOTERS, ctx, data: footerDoc, id: existingFooter._id })
       patched.push("footer")
     } else {
       skipped.push("footer")
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_FOOTERS, footerDoc)
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_FOOTERS, ctx, data: footerDoc })
     created.push("footer")
   }
 
-  const existingHome = await ctx.db
-    .query(TABLE_SLUG_PAGES)
-    .withIndex("by_slug", (q) => q.eq("slug", "home"))
-    // `pages` is versioned: a draft row shares its published row's slug, and
-    // patching the draft here would leave two published rows.
-    .filter((q) => q.neq(q.field("vex_status"), "draft"))
-    .first()
+  const [existingHome] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_PAGES,
+    ctx,
+    limit: 1,
+    withIndex: { name: "by_slug", range: (q) => q.eq("slug", "home") },
+  })
   const homePageDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>> = assignArrayItemIds({
     fields: pages.fields,
     data: {
       title: "Home",
       slug: "home",
-      // `pages` is versioned (`versions.drafts`): reads are published-only, so a
-      // seeded row without this is invisible on the public site.
-      vex_status: "published",
       blocks: [
         {
           blockType: BLOCK_SLUG_HERO,
@@ -700,7 +709,7 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
           badgeLink: "https://www.npmjs.com/package/@vexcms/core",
           heading: "The content backend for everything Convex.",
           subheading:
-            "Define your collections in TypeScript. Vex generates the Convex schema and types. Your app gets typed queries. Your clients get a real-time admin panel. No API layer. No second database.",
+            "Define your collections in TypeScript. VexCMS generates the Convex schema and types. The typed read and write functions ship in the packages. Your clients get a real-time admin panel. No API layer. No second database.",
           primaryCtaLabel: "Get started",
           primaryCtaHref: "https://docs.vexcms.dev/guides/quickstart/",
           secondaryCtaLabel: "View on GitHub",
@@ -724,10 +733,10 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
                 "Convex is the database. No connection string, no REST or GraphQL tier in between",
             },
             {
-              value: "12",
+              value: "20",
               label: "field types",
               description:
-                "text, url, number, checkbox, select, date, color, upload, relationship, group, array, blocks",
+                "text, url, number, checkbox, select, date, color, upload, relationship, group, array, blocks, richtext, email, textarea, json, keyValue, bytes, variant, commitTs",
             },
             {
               value: "8",
@@ -820,7 +829,7 @@ async function runSeed(ctx: MutationCtx, mode: SeedMode): Promise<SeedReport> {
 })`,
             },
             {
-              label: "Vex generates",
+              label: "VexCMS generates",
               filename: "convex/vex.schema.ts",
               language: ["ts"],
               authored: ["generated"],
@@ -1022,7 +1031,7 @@ export const featuredPosts = query({
             {
               question: "What does it cost?",
               answer:
-                "The core is Apache-2.0 and stays that way: every field type, the admin panel, the CLI, RBAC, drafts, live preview, and hooks. You pay Convex for usage, and Convex has a free tier. Paid add-ons may come later, as separate packages, after the free roadmap. The core stays Apache-2.0, and nothing free becomes paid.",
+                "The core is Apache-2.0 and stays that way: every field type, the admin panel, the CLI, RBAC, drafts, live preview, and hooks. You pay Convex for usage, and Convex has a free tier. Paid add-ons may come later, as separate packages. The core stays Apache-2.0, and nothing free becomes paid.",
             },
             {
               question: "Who builds VexCMS?",
@@ -1058,34 +1067,31 @@ export const featuredPosts = query({
         },
       ],
     },
-  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>>
+  })
   if (existingHome) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_PAGES, existingHome._id, homePageDoc)
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: homePageDoc, id: existingHome._id })
       patched.push("page:home")
     } else {
       skipped.push("page:home")
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_PAGES, homePageDoc)
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: homePageDoc, status: "published" })
     created.push("page:home")
   }
 
-  const existingFeatures = await ctx.db
-    .query(TABLE_SLUG_PAGES)
-    .withIndex("by_slug", (q) => q.eq("slug", "features"))
-    // `pages` is versioned: a draft row shares its published row's slug, and
-    // patching the draft here would leave two published rows.
-    .filter((q) => q.neq(q.field("vex_status"), "draft"))
-    .first()
+  const [existingFeatures] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_PAGES,
+    ctx,
+    limit: 1,
+    withIndex: { name: "by_slug", range: (q) => q.eq("slug", "features") },
+  })
   const featuresPageDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>> = assignArrayItemIds({
     fields: pages.fields,
     data: {
       title: "Features",
       slug: "features",
-      // `pages` is versioned (`versions.drafts`): reads are published-only, so a
-      // seeded row without this is invisible on the public site.
-      vex_status: "published",
       blocks: [
         {
           blockType: BLOCK_SLUG_HERO,
@@ -1108,9 +1114,9 @@ export const featuredPosts = query({
             "Everything below is shipped in the published packages and running in this site's admin panel. Anything still in progress lives on the roadmap.",
           features: [
             {
-              title: "Twelve field types",
+              title: "Twenty field types",
               description:
-                "text, url, number, checkbox, select, date, color, upload, relationship, group, array, and blocks. Richtext lands with 0.1.0. json, email, and textarea follow after.",
+                "text, url, number, checkbox, select, date, color, upload, relationship, group, array, blocks, richtext, email, textarea, json, keyValue, bytes, variant, and commitTs — plus tabs, collapsible, row, and ui layout fields and admin.condition for conditional fields.",
               icon: "Type",
             },
             {
@@ -1266,7 +1272,7 @@ export default async function AdminPage({
 })`,
             },
             {
-              label: "Vex generates",
+              label: "VexCMS generates",
               filename: "convex/vex.schema.ts",
               language: ["ts"],
               authored: ["generated"],
@@ -1374,34 +1380,31 @@ export const testimonials = defineTable({
         },
       ],
     },
-  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>>
+  })
   if (existingFeatures) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_PAGES, existingFeatures._id, featuresPageDoc)
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: featuresPageDoc, id: existingFeatures._id })
       patched.push("page:features")
     } else {
       skipped.push("page:features")
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_PAGES, featuresPageDoc)
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: featuresPageDoc, status: "published" })
     created.push("page:features")
   }
 
-  const existingRoadmapPage = await ctx.db
-    .query(TABLE_SLUG_PAGES)
-    .withIndex("by_slug", (q) => q.eq("slug", "roadmap"))
-    // `pages` is versioned: a draft row shares its published row's slug, and
-    // patching the draft here would leave two published rows.
-    .filter((q) => q.neq(q.field("vex_status"), "draft"))
-    .first()
+  const [existingRoadmapPage] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_PAGES,
+    ctx,
+    limit: 1,
+    withIndex: { name: "by_slug", range: (q) => q.eq("slug", "roadmap") },
+  })
   const roadmapPageDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>> = assignArrayItemIds({
     fields: pages.fields,
     data: {
       title: "Roadmap",
       slug: "roadmap",
-      // `pages` is versioned (`versions.drafts`): reads are published-only, so a
-      // seeded row without this is invisible on the public site.
-      vex_status: "published",
       blocks: [
         {
           blockType: BLOCK_SLUG_HERO,
@@ -1409,9 +1412,9 @@ export const testimonials = defineTable({
           id: "roadmap-hero",
           variant: ["compact"],
           badgeText: "Roadmap",
-          heading: "What's shipped, what's next, and what's still an idea.",
+          heading: "What's shipped, what's next, and what's not planned.",
           subheading:
-            "VexCMS is in public alpha. Ten specs stand between the current alpha and the 0.1.0 tag, and they ship in the order below. This page itself is edited in the admin panel, not in a source file.",
+            "VexCMS is in public alpha, built in the open. This page is edited right here in the admin panel, not in a source file.",
           primaryCtaLabel: "Get started",
           primaryCtaHref: "https://docs.vexcms.dev/guides/quickstart/",
         },
@@ -1421,22 +1424,21 @@ export const testimonials = defineTable({
           id: "roadmap-stats",
           items: [
             {
-              value: "11",
-              label: "shipped",
-              description:
-                "Field types, codegen, the admin panel, globals, media, RBAC, themes, auth, SEO, the CLI, and the test kit",
+              value: "20",
+              label: "field types",
+              description: "From text and select to blocks, relationships and richtext",
             },
             {
-              value: "10",
-              label: "specs to v0.1.0",
+              value: "8",
+              label: "packages",
               description:
-                "Each spec consumes what the last one built. The mobile pass is the final gate",
+                "core, react, next, cli, better-auth, file-storage-convex, richtext-plate, create-vexcms",
             },
             {
-              value: "0.1.0-alpha.16",
+              value: "0.1.0-alpha",
               label: "on npm today",
               description:
-                "Published from the dev branch. The whole track lands before anything is tagged 0.1.0",
+                "0.1.0 tags when the launch checklist is done. The free roadmap keeps shipping after it",
             },
           ],
         },
@@ -1449,9 +1451,9 @@ export const testimonials = defineTable({
             "Shipped means it is in the published packages and running in this site. Planned means it is committed to 0.1.0, listed in the order it ships. Everything past that is an intention, not a promise.",
           items: [
             {
-              feature: "12 Field Types",
+              feature: "20 Field Types",
               description:
-                "text, url, color, number, checkbox, date, select, relationship, array, group, blocks, and upload.",
+                "text, number, checkbox, select, date, url, email, textarea, json, relationship, upload, array, group, blocks, color, richtext, keyValue, bytes, variant, and commitTs.",
               status: ["shipped"],
             },
             {
@@ -1509,22 +1511,16 @@ export const testimonials = defineTable({
               status: ["shipped"],
             },
             {
-              feature: "React Test Kit",
-              description:
-                "@vexcms/react/testing exports the contract suites we run against every field input. Your own custom fields can be held to them too.",
-              status: ["shipped"],
-            },
-            {
               feature: "Data-Table Integrity & Config Honesty",
               description:
-                "First in the launch track. Every key under admin.table gets a consumer or gets deleted. No README documents a flag that does nothing.",
-              status: ["planned"],
+                "Every key under admin.view has a consumer. No documented flag does nothing.",
+              status: ["shipped"],
             },
             {
               feature: "Public API Honesty Pass",
               description:
                 "Nothing exported may lie about what it does. Every documented flag has a consumer, and every consumer is documented.",
-              status: ["planned"],
+              status: ["shipped"],
             },
             {
               feature: "Lifecycle Hooks & Server-Side Validation",
@@ -1542,13 +1538,13 @@ export const testimonials = defineTable({
               feature: "Versioning & Drafts",
               description:
                 "A real draft and publish workflow. Reads return the published document, readDrafts returns drafts, and publish promotes. Autosave never touches what is live. Prior versions are restorable from the edit view.",
-              status: ["in-progress"],
+              status: ["shipped"],
             },
             {
               feature: "Richtext Field",
               description:
-                "A richtext() field in core, wired to the Plate.js editor and renderer that @vexcms/richtext-plate already ships. The @ts-nocheck pragmas go with it.",
-              status: ["in-progress"],
+                "A richtext() field in core, wired to the Plate.js editor and renderer from @vexcms/richtext-plate, with inline images from the media library.",
+              status: ["shipped"],
             },
             {
               feature: "Field Input Consistency Pass",
@@ -1559,74 +1555,98 @@ export const testimonials = defineTable({
             {
               feature: "Edit-View Overhaul",
               description:
-                "An unsaved-changes guard, so a misclick cannot cost you work. Duplicate for documents and for blocks. A validation summary that jumps to the failing field.",
-              status: ["planned"],
+                "An unsaved-changes guard, so a misclick cannot cost you work. Duplicate for documents and for blocks. Every built-in header action is a slot contribution you can hide, reorder, or replace.",
+              status: ["shipped"],
             },
             {
               feature: "List-View Overhaul",
               description:
                 "Per-collection search, sortable columns, column visibility, page-size control, and saved views. Each control ships together with the config key that drives it.",
-              status: ["planned"],
+              status: ["shipped"],
             },
             {
               feature: "Responsive & Mobile Pass",
               description:
-                "The final gate. Every admin and marketing surface audited at seven widths, from 375 to 1536. No clipped controls, and every primary action reachable on a phone.",
-              status: ["planned"],
+                "Every admin and marketing surface audited at seven widths, from 375 to 1536. No clipped controls, and every primary action reachable on a phone.",
+              status: ["shipped"],
             },
             {
               feature: "JSON, Email & Textarea Fields",
               description:
-                "Deliberately cut from 0.1.0, not forgotten. Leaf fields are cheap to add once the track is done. ui and tabs are a separate question; both change core invariants.",
-              status: ["future"],
+                "Cheap leaf fields: email() with format validation, textarea() with a character counter, and json() backed by a CodeMirror editor.",
+              status: ["shipped"],
             },
             {
-              feature: "Scheduled Publishing",
+              feature: "Conditional Fields, Tabs & Layout Fields",
               description:
-                "After 0.1.0, phase 2 (unordered, demand-driven): publish and unpublish at a set time, on Convex's scheduler.",
-              status: ["future"],
+                "admin.condition({ data, siblingData }) shows or hides any field, enforced identically on client and server. tabs, collapsible, row, and ui organize and extend the edit form, legal anywhere a fields record is.",
+              status: ["shipped"],
             },
             {
-              feature: "API Keys & Team Management",
+              feature: "Input Masks & Admin Extension Points",
               description:
-                "After 0.1.0, phase 2 (unordered, demand-driven): invite people, assign roles, and issue scoped keys for reading content from outside.",
-              status: ["future"],
+                "admin.mask on text/email/number/url with project-wide fields.inputMasks defaults. Experimental per-field and project-wide component overrides, plus block/array action-menu contributions.",
+              status: ["shipped"],
             },
             {
-              feature: "TanStack Start Adapter",
+              feature: "Block Clipboard",
               description:
-                "The data layer already works with any Convex client. This is the admin panel and the caching helpers on a second framework.",
-              status: ["future"],
+                "Copy and paste blocks across fields, documents, and collections from a localStorage clipboard, validated against the target block definition.",
+              status: ["shipped"],
             },
             {
-              feature: "Form Builder",
+              feature: "Stale-Write Guard",
               description:
-                "defineFormCollection: fields for collecting input rather than editing content. Generated validation, stored submissions.",
-              status: ["future"],
+                "When two editors change the same field, the second save is rejected instead of silently overwriting the first. The edit view names the field and offers reload or overwrite. Edits to different fields still merge.",
+              status: ["shipped"],
             },
             {
-              feature: "Plugin System",
+              feature: "vex init",
               description:
-                "Third-party extensions over collections, fields, and admin views, including custom field types. The panel grows without forking.",
-              status: ["future"],
+                "After 0.1.0, phase 1: one command adds VexCMS to an existing Next.js + Convex app. It never changes your existing Convex tables.",
+              status: ["planned"],
             },
             {
-              feature: "Localization",
+              feature: "Plugin Launch",
               description:
-                "After 0.1.0, phase 2 (unordered, demand-driven): per-field locale values, opted into per collection and per field, with locale-aware drafts.",
-              status: ["future"],
+                "After 0.1.0, phase 2: the extension points 0.1.0 ships become a supported plugin API for collections, fields, hooks, access rules and admin views. It launches with a plugin marketplace and a free agent plugin.",
+              status: ["planned"],
             },
             {
-              feature: "Outbound Webhooks",
+              feature: "Form Builder, SEO Fields & Localization",
               description:
-                "After 0.1.0, phase 2 (unordered, demand-driven): notify other services when content changes.",
-              status: ["future"],
+                "After 0.1.0, phase 3: forms for site visitors with generated validation and stored submissions; meta title, description, Open Graph image, canonical URL and redirects; per-field locale values with locale-aware drafts.",
+              status: ["planned"],
             },
             {
               feature: "Brownfield Adoption",
               description:
-                "After 0.1.0, phase 3: add VexCMS to an existing Convex app table by table, without migrating the data it already holds.",
-              status: ["future"],
+                "After 0.1.0, phase 4: add VexCMS to an existing Convex app table by table, without migrating the data it already holds. Until then, the adoption guide covers adopting a table by hand: https://docs.vexcms.dev/guides/adopt-existing-tables/",
+              status: ["planned"],
+            },
+            {
+              feature: "Scheduled Publishing",
+              description:
+                "After 0.1.0, phase 5 (ordered by the roadmap vote: https://github.com/ianyimi/vex/discussions/97): publish and unpublish at a set time, on Convex's scheduler.",
+              status: ["planned"],
+            },
+            {
+              feature: "TanStack Start Adapter",
+              description:
+                "After 0.1.0, phase 5 (ordered by the roadmap vote): the admin panel and the caching helpers on a second framework.",
+              status: ["planned"],
+            },
+            {
+              feature: "Outbound Webhooks",
+              description:
+                "After 0.1.0, phase 5 (ordered by the roadmap vote): notify other services when content changes.",
+              status: ["planned"],
+            },
+            {
+              feature: "API Keys & Team Management",
+              description:
+                "After 0.1.0, phase 5 (ordered by the roadmap vote): invite people, assign roles, and issue scoped keys for reading content from outside.",
+              status: ["planned"],
             },
           ],
         },
@@ -1657,30 +1677,31 @@ export const testimonials = defineTable({
         },
       ],
     },
-  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>>
+  })
   if (existingRoadmapPage) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_PAGES, existingRoadmapPage._id, roadmapPageDoc)
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: roadmapPageDoc, id: existingRoadmapPage._id })
       patched.push("page:roadmap")
     } else {
       skipped.push("page:roadmap")
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_PAGES, roadmapPageDoc)
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: roadmapPageDoc, status: "published" })
     created.push("page:roadmap")
   }
 
-  const existingPrivacyPage = await ctx.db
-    .query(TABLE_SLUG_PAGES)
-    .withIndex("by_slug", (q) => q.eq("slug", "privacy"))
-    .filter((q) => q.neq(q.field("vex_status"), "draft"))
-    .first()
+  const [existingPrivacyPage] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_PAGES,
+    ctx,
+    limit: 1,
+    withIndex: { name: "by_slug", range: (q) => q.eq("slug", "privacy") },
+  })
   const privacyPageDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>> = assignArrayItemIds({
     fields: pages.fields,
     data: {
       title: "Privacy",
       slug: "privacy",
-      vex_status: "published",
       blocks: [
         {
           blockType: BLOCK_SLUG_HERO,
@@ -1690,7 +1711,7 @@ export const testimonials = defineTable({
           badgeText: "Privacy",
           heading: "What this site collects, and what it doesn't.",
           subheading:
-            "VexCMS runs the analytics, the live demo, and the CLI telemetry described below. This page lists exactly what each one sends.",
+            "VexCMS runs the analytics, the live demo, and the CLI and admin telemetry described below. This page lists exactly what each one sends.",
         },
         {
           blockType: BLOCK_SLUG_FAQ,
@@ -1728,45 +1749,51 @@ export const testimonials = defineTable({
             {
               question: "Does the CLI send telemetry?",
               answer:
-                "create-vexcms and vex collect anonymous usage telemetry by default — no personal data, no IP address, no project content. Opt out at any time with vex telemetry disable, DO_NOT_TRACK=1, or VEX_TELEMETRY_DISABLED=1. Full field list: https://docs.vexcms.dev/guides/telemetry/.",
+                "create-vexcms and vex collect pseudonymous usage telemetry by default: events carry a random project id committed to package.json, so we can follow one project over time without knowing whose it is. No name, email, IP address, file path or project content is sent. Opt out at any time with vex telemetry disable, DO_NOT_TRACK=1, or VEX_TELEMETRY_DISABLED=1. Full field list: https://docs.vexcms.dev/guides/telemetry/.",
+            },
+            {
+              question: "Does a deployed VexCMS site send telemetry?",
+              answer:
+                "Yes. Every deployed VexCMS admin panel sends two pseudonymous runtime events: one per server process, and at most one per editor per day, tied to a hash of your Convex deployment name, never the deployment itself. Each editor appears only as a one-way hash, so we can count distinct and returning editors but never tell who they are; no domain, IP address, or raw user id is ever sent. We collect this on the basis of legitimate interest (deciding what to build next), keep it to the maintainers, and delete it on request: email hello@vexcms.dev with the project id vex telemetry status prints. Turn it off with telemetry: false in your server config, or DO_NOT_TRACK=1 or VEX_TELEMETRY_DISABLED=1 in the site's environment. Full field list: https://docs.vexcms.dev/guides/telemetry/.",
             },
             {
               question: "Do you send email?",
               answer:
-                "Release emails: if you subscribe, your email address is stored by Buttondown, which runs the list and sends one email per release. Buttondown's privacy policy: https://buttondown.com/legal/privacy",
+                "If you subscribe, your email address is stored by Buttondown, which runs the list and sends one email per release. Legal basis: your consent, which you withdraw by unsubscribing. Buttondown's privacy policy: https://buttondown.com/legal/privacy",
             },
             {
               question: "Who do I contact about this?",
-              answer: "Questions about privacy or this page: hello@vexcms.dev.",
+              answer: "Questions about privacy or this notice: hello@vexcms.dev.",
             },
           ],
         },
       ],
     },
-  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>>
+  })
   if (existingPrivacyPage) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_PAGES, existingPrivacyPage._id, privacyPageDoc)
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: privacyPageDoc, id: existingPrivacyPage._id })
       patched.push("page:privacy")
     } else {
       skipped.push("page:privacy")
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_PAGES, privacyPageDoc)
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: privacyPageDoc, status: "published" })
     created.push("page:privacy")
   }
 
-  const existingBrandPage = await ctx.db
-    .query(TABLE_SLUG_PAGES)
-    .withIndex("by_slug", (q) => q.eq("slug", "brand"))
-    .filter((q) => q.neq(q.field("vex_status"), "draft"))
-    .first()
+  const [existingBrandPage] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_PAGES,
+    ctx,
+    limit: 1,
+    withIndex: { name: "by_slug", range: (q) => q.eq("slug", "brand") },
+  })
   const brandPageDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>> = assignArrayItemIds({
     fields: pages.fields,
     data: {
       title: "Brand",
       slug: "brand",
-      vex_status: "published",
       blocks: [
         {
           blockType: BLOCK_SLUG_HERO,
@@ -1824,31 +1851,32 @@ export const testimonials = defineTable({
         },
       ],
     },
-  }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>>
+  })
   if (existingBrandPage) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_PAGES, existingBrandPage._id, brandPageDoc)
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: brandPageDoc, id: existingBrandPage._id })
       patched.push("page:brand")
     } else {
       skipped.push("page:brand")
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_PAGES, brandPageDoc)
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: brandPageDoc, status: "published" })
     created.push("page:brand")
   }
 
-  const existingAccessibilityPage = await ctx.db
-    .query(TABLE_SLUG_PAGES)
-    .withIndex("by_slug", (q) => q.eq("slug", "accessibility"))
-    .filter((q) => q.neq(q.field("vex_status"), "draft"))
-    .first()
+  const [existingAccessibilityPage] = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_PAGES,
+    ctx,
+    limit: 1,
+    withIndex: { name: "by_slug", range: (q) => q.eq("slug", "accessibility") },
+  })
   const accessibilityPageDoc: WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>> =
     assignArrayItemIds({
       fields: pages.fields,
       data: {
         title: "Accessibility",
         slug: "accessibility",
-        vex_status: "published",
         blocks: [
           {
             blockType: BLOCK_SLUG_HERO,
@@ -1889,22 +1917,22 @@ export const testimonials = defineTable({
               },
               {
                 question: "Who do I contact about this?",
-                answer: "Questions about privacy or this page: hello@vexcms.dev.",
+                answer: "Questions about accessibility or this page: hello@vexcms.dev.",
               },
             ],
           },
         ],
       },
-    }) as WithoutSystemFields<Doc<typeof TABLE_SLUG_PAGES>>
+    })
   if (existingAccessibilityPage) {
     if (mode === "patch") {
-      await ctx.db.patch(TABLE_SLUG_PAGES, existingAccessibilityPage._id, accessibilityPageDoc)
+      await update({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: accessibilityPageDoc, id: existingAccessibilityPage._id })
       patched.push("page:accessibility")
     } else {
       skipped.push("page:accessibility")
     }
   } else {
-    await ctx.db.insert(TABLE_SLUG_PAGES, accessibilityPageDoc)
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_PAGES, ctx, data: accessibilityPageDoc, status: "published" })
     created.push("page:accessibility")
   }
 
@@ -1923,7 +1951,7 @@ export const testimonials = defineTable({
   // Always insert-if-missing regardless of `mode`: unlike the real-site
   // sections above, these fixtures are never reconciled in place by `patch`,
   // matching the original mutation's behaviour.
-  const users = await ctx.db.query("user").take(2)
+  const users = await find({ access: { bypass: true }, collection: TABLE_SLUG_USERS, ctx, limit: 2 })
   if (users.length === 0) {
     throw new Error("seed:editorial needs at least one user — sign in once, then run this again.")
   }
@@ -1932,32 +1960,58 @@ export const testimonials = defineTable({
   const authorA = users[0]._id
   const authorB = users[1]?._id ?? users[0]._id
 
-  // Generic over the table so the returned id narrows to it — `comments` below needs
-  // a real `Id<"articles">`, not a union across all three. Convex's generated query
-  // types cannot resolve a shared index name through a generic table parameter, so
-  // the table is widened to one concrete literal INSIDE the helper. All three declare
-  // `by_slug` over `["slug"]`, which is what makes that widening sound.
-  type EditorialTable = "articles" | "case_studies" | "changelog"
-  async function insertBySlug<T extends EditorialTable>(
-    table: T,
-    slug: string,
-    data: Record<string, unknown>
-  ): Promise<Id<T>> {
-    const existing = await ctx.db
-      .query(table as "articles")
-      .withIndex("by_slug", (q) => q.eq("slug", slug))
-      .first()
+  async function insertArticle(data: WithoutSystemFields<Doc<typeof TABLE_SLUG_ARTICLES>>): Promise<Id<typeof TABLE_SLUG_ARTICLES>> {
+    const [existing] = await find({
+      access: { bypass: true },
+      collection: TABLE_SLUG_ARTICLES,
+      ctx,
+      limit: 1,
+      withIndex: { name: "by_slug", range: (q) => q.eq("slug", data.slug) },
+    })
     if (existing) {
-      skipped.push(`${table}/${slug}`)
-      return existing._id as Id<T>
+      skipped.push(`${TABLE_SLUG_ARTICLES}/${data.slug}`)
+      return existing._id
     }
-    const id = await ctx.db.insert(table, { slug, ...data } as never)
-    created.push(`${table}/${slug}`)
+    const id = await create({ access: { bypass: true }, collection: TABLE_SLUG_ARTICLES, ctx, data })
+    created.push(`${TABLE_SLUG_ARTICLES}/${data.slug}`)
     return id
   }
 
+  async function insertCaseStudy(data: WithoutSystemFields<Doc<typeof TABLE_SLUG_CASE_STUDIES>>): Promise<void> {
+    const [existing] = await find({
+      access: { bypass: true },
+      collection: TABLE_SLUG_CASE_STUDIES,
+      ctx,
+      limit: 1,
+      withIndex: { name: "by_slug", range: (q) => q.eq("slug", data.slug) },
+    })
+    if (existing) {
+      skipped.push(`${TABLE_SLUG_CASE_STUDIES}/${data.slug}`)
+      return
+    }
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_CASE_STUDIES, ctx, data })
+    created.push(`${TABLE_SLUG_CASE_STUDIES}/${data.slug}`)
+  }
+
+  async function insertChangelog(data: WithoutSystemFields<Doc<typeof TABLE_SLUG_CHANGELOG>>): Promise<void> {
+    const [existing] = await find({
+      access: { bypass: true },
+      collection: TABLE_SLUG_CHANGELOG,
+      ctx,
+      limit: 1,
+      withIndex: { name: "by_slug", range: (q) => q.eq("slug", data.slug) },
+    })
+    if (existing) {
+      skipped.push(`${TABLE_SLUG_CHANGELOG}/${data.slug}`)
+      return
+    }
+    await create({ access: { bypass: true }, collection: TABLE_SLUG_CHANGELOG, ctx, data })
+    created.push(`${TABLE_SLUG_CHANGELOG}/${data.slug}`)
+  }
+
   // ── Articles ───────────────────────────────────────────────────────────
-  const publishedArticle = await insertBySlug("articles", "why-convex", {
+  const publishedArticle = await insertArticle({
+    slug: "why-convex",
     title: "Why we built VexCMS on Convex",
     excerpt: "Reactive queries turn out to be the right primitive for a CMS.",
     body: "Convex gives us live queries, transactional mutations, and typed indexes.",
@@ -1968,7 +2022,8 @@ export const testimonials = defineTable({
     authorId: [authorA],
   })
 
-  await insertBySlug("articles", "field-types-deep-dive", {
+  await insertArticle({
+    slug: "field-types-deep-dive",
     title: "A deep dive on field types",
     excerpt: "Every field is a value, and that is the whole trick.",
     body: "Draft in progress.",
@@ -1978,7 +2033,8 @@ export const testimonials = defineTable({
     authorId: [authorA],
   })
 
-  await insertBySlug("articles", "access-control-patterns", {
+  await insertArticle({
+    slug: "access-control-patterns",
     title: "Access control patterns that scale",
     excerpt: "Define the constraint once, apply it everywhere.",
     body: "In review.",
@@ -1989,7 +2045,8 @@ export const testimonials = defineTable({
   })
 
   // ── Case studies ───────────────────────────────────────────────────────
-  await insertBySlug("case_studies", "maprios", {
+  await insertCaseStudy({
+    slug: "maprios",
     title: "Maprios cuts publish time by 60%",
     excerpt: "Migrating off a Node CMS onto Convex.",
     status: ["published"],
@@ -2002,7 +2059,8 @@ export const testimonials = defineTable({
     authorId: [authorA],
   })
 
-  await insertBySlug("case_studies", "northwind-rebuild", {
+  await insertCaseStudy({
+    slug: "northwind-rebuild",
     title: "Northwind rebuilds its docs site",
     excerpt: "Unreleased — pricing still under review.",
     status: ["draft"],
@@ -2014,7 +2072,8 @@ export const testimonials = defineTable({
   })
 
   // ── Changelog ──────────────────────────────────────────────────────────
-  await insertBySlug("changelog", "v0-4-0", {
+  await insertChangelog({
+    slug: "v0-4-0",
     title: "Shared access rules",
     excerpt: "One constraint, many resources.",
     status: ["published"],
@@ -2026,7 +2085,8 @@ export const testimonials = defineTable({
     authorId: [authorA],
   })
 
-  await insertBySlug("changelog", "v0-5-0", {
+  await insertChangelog({
+    slug: "v0-5-0",
     title: "Versioning and drafts",
     excerpt: "Unreleased.",
     status: ["draft"],
@@ -2040,24 +2100,36 @@ export const testimonials = defineTable({
   // ── Comments ───────────────────────────────────────────────────────────
   // No `status` field, so only the ownership rules reach these — which is the
   // partial-overlap case the shared rules are meant to prove.
-  const existingComments = await ctx.db
-    .query("comments")
-    .withIndex("by_article", (q) => q.eq("article", [publishedArticle]))
-    .collect()
+  const existingComments = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_COMMENTS,
+    ctx,
+    withIndex: { name: "by_article", range: (q) => q.eq("article", [publishedArticle]) },
+  })
   if (existingComments.length > 0) {
     skipped.push("comments (already seeded)")
   } else {
-    await ctx.db.insert("comments", {
-      body: "This matches what we saw migrating our own site.",
-      article: [publishedArticle],
-      approved: true,
-      authorId: [authorB],
+    await create({
+      access: { bypass: true },
+      collection: TABLE_SLUG_COMMENTS,
+      ctx,
+      data: {
+        body: "This matches what we saw migrating our own site.",
+        article: [publishedArticle],
+        approved: true,
+        authorId: [authorB],
+      },
     })
-    await ctx.db.insert("comments", {
-      body: "Awaiting moderation — should be hidden from readers.",
-      article: [publishedArticle],
-      approved: false,
-      authorId: [authorA],
+    await create({
+      access: { bypass: true },
+      collection: TABLE_SLUG_COMMENTS,
+      ctx,
+      data: {
+        body: "Awaiting moderation — should be hidden from readers.",
+        article: [publishedArticle],
+        approved: false,
+        authorId: [authorA],
+      },
     })
     created.push("comments x2")
   }
@@ -2074,7 +2146,12 @@ export const testimonials = defineTable({
   // `contributorId` set for every 3rd row (the "From Contributors" preset
   // view's relationship filter), and `internalScore` spans 10-99 with every
   // 4th row landing under 50 (the "Needs Review" hidden-where preset view).
-  const existingTestimonials = await ctx.db.query(TABLE_SLUG_TESTIMONIALS).take(1)
+  const existingTestimonials = await find({
+    access: { bypass: true },
+    collection: TABLE_SLUG_TESTIMONIALS,
+    ctx,
+    limit: 1,
+  })
   if (existingTestimonials.length > 0) {
     skipped.push("testimonials (already seeded)")
   } else {
@@ -2103,16 +2180,21 @@ export const testimonials = defineTable({
     ]
     for (let i = 0; i < 200; i++) {
       const name = names[i % names.length]
-      await ctx.db.insert(TABLE_SLUG_TESTIMONIALS, {
-        customerName: `${name} ${i}`,
-        company: companies[i % companies.length],
-        quote: `Testimonial #${i} — switching to VexCMS cut our admin workflow time dramatically.`,
-        rating: (i % 5) + 1,
-        source: [sources[i % sources.length]],
-        featured: i % 3 === 0,
-        approved: i % 3 !== 1,
-        contributorId: i % 3 === 0 ? [authorA] : i % 3 === 1 ? [authorB] : [],
-        internalScore: 10 + ((i * 7) % 90),
+      await create({
+        access: { bypass: true },
+        collection: TABLE_SLUG_TESTIMONIALS,
+        ctx,
+        data: {
+          customerName: `${name} ${i}`,
+          company: companies[i % companies.length],
+          quote: `Testimonial #${i} — switching to VexCMS cut our admin workflow time dramatically.`,
+          rating: (i % 5) + 1,
+          source: [sources[i % sources.length]],
+          featured: i % 3 === 0,
+          approved: i % 3 !== 1,
+          contributorId: i % 3 === 0 ? [authorA] : i % 3 === 1 ? [authorB] : [],
+          internalScore: 10 + ((i * 7) % 90),
+        },
       })
     }
     created.push("testimonials x200")
@@ -2131,7 +2213,7 @@ export const testimonials = defineTable({
  *
  * Run from terminal: `npx convex run seed:init`
  */
-export const init = internalMutation({
+export const init = vexInternalMutation({
   args: {},
   handler: async (ctx) => runSeed(ctx, "insert"),
 })
@@ -2151,7 +2233,7 @@ export const init = internalMutation({
  *
  * Run from terminal: `npx convex run seed:reinit`
  */
-export const reinit = internalMutation({
+export const reinit = vexInternalMutation({
   args: {},
   handler: async (ctx) => runSeed(ctx, "patch"),
 })

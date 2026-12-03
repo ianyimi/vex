@@ -1,7 +1,8 @@
 import { defineAccess } from "@vexcms/core";
+import { foundingListings, foundingMembers, paddleEvents } from "@vexcms/paddle/collections";
 
 import { TABLE_SLUG_USERS, USER_ROLES } from "~/db/constants";
-import { footers, headers, images, leads, pages, posts, products, testimonials, themes, users } from "~/vexcms/collections";
+import { footers, headers, images, leads, pages, policies, posts, products, telemetryCliEvents, telemetryDeploymentDays, telemetryDeployments, telemetryProjects, testimonials, themes, users } from "~/vexcms/collections";
 import { siteSettings } from "~/vexcms/globals";
 
 const readOnly = {
@@ -33,15 +34,73 @@ export const access = defineAccess({
   roles: Object.values(USER_ROLES),
   userRolesField: "roles",
   userCollectionSlug: TABLE_SLUG_USERS,
-  resources: [images, users, pages, posts, siteSettings, themes, headers, footers, testimonials, products, leads],
+  resources: [
+    images,
+    users,
+    pages,
+    policies,
+    posts,
+    siteSettings,
+    themes,
+    headers,
+    footers,
+    testimonials,
+    products,
+    leads,
+    telemetryCliEvents,
+    telemetryProjects,
+    telemetryDeployments,
+    telemetryDeploymentDays,
+    foundingMembers,
+    foundingListings,
+    paddleEvents,
+  ],
   permissions: {
     [USER_ROLES.admin]: {
       "*": true,
+      telemetryCliEvents: {
+        "*": false,
+        read: true,
+        readViews: true,
+      },
+      telemetryProjects: {
+        "*": false,
+        read: true,
+        readViews: true,
+      },
+      telemetryDeployments: {
+        "*": false,
+        read: true,
+        readViews: true,
+      },
+      telemetryDeploymentDays: {
+        "*": false,
+        read: true,
+        readViews: true,
+      },
+      // Buyer records and the webhook ledger are written only by the Paddle
+      // webhook; the demo role gets nothing (default deny).
+      foundingMembers: {
+        "*": false,
+        read: true,
+        readViews: true,
+      },
+      foundingListings: {
+        "*": false,
+        read: true,
+        readViews: true,
+      },
+      paddleEvents: {
+        "*": false,
+        read: true,
+        readViews: true,
+      },
     },
     [USER_ROLES.user]: {
       "*": false,
       pages: readOnly,
       posts: readOnly,
+      policies: readOnly,
       adminPanel: {
         access: true,
         impersonate: false,

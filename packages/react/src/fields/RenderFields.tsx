@@ -270,7 +270,7 @@ function FieldSlotOutlet(props: {
   const errorCount = useFieldErrorCount({ names: [fieldComponentProps.name] });
   return (
     <FieldConditionGate field={field} name={fieldComponentProps.name}>
-      <div data-field-invalid={errorCount > 0 ? "" : undefined}>
+      <div data-field-name={fieldComponentProps.name} data-field-invalid={errorCount > 0 ? "" : undefined}>
         <SlotOutlet
           slotId={SLOT_IDS.field.beforeInput}
           builtins={[]}

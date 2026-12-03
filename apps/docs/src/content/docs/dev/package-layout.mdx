@@ -181,7 +181,7 @@ Domain-based, split by where code runs:
 
 ```
 editor/     # the interactive admin editor — PlateEditorField, plateEditor(), plugins/, features/, components/ (EditorElements.tsx, Toolbar.tsx)
-render/     # the server-safe static renderer — RichText, staticComponents.ts, components/ (Elements.tsx, Leaves.tsx)
+render/     # the server-safe static renderer — RichText and StaticNode.tsx (plain React elements, no Plate at runtime)
 server.ts   # Convex bundler entry (the `convex` export condition on `.`)
 types.ts    # shared element type definitions
 index.ts    # public API — plateEditor, RichText, shared types

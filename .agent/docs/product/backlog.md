@@ -350,12 +350,12 @@ someone else has changed. Three pieces:
 2. **Review-before-save banner.** While any field is conflicted, show a document-level
    banner and block **Save** until each one is resolved. Resolution is per field, so the
    banner needs a count and ideally jump-to-field.
-3. **Optimistic-concurrency guard**, to close the window the UI cannot: two editors
-   resolving simultaneously still ends in last-write-wins. A compare-and-swap is
-   feasible for collections, which already carry an auto-maintained `updatedAt`
-   (`defineCollection` injects it, `create`/`update` stamp it), and would need a new
-   field for globals, which deliberately have none (`upsert.server.ts` docstring).
-   Rejecting a stale write turns the race into a retry the banner can drive.
+3. **Optimistic-concurrency guard** — **shipped** (spec `2026-11-27-stale-write-guard`), as
+   per-field base fingerprints rather than an `updatedAt` compare-and-swap: every write path
+   takes an optional `base` (field key → `fingerprintValue`) and rejects a changed key whose
+   stored value moved past it, inside the writing mutation; the edit views send it and show a
+   Reload / Overwrite banner. Pieces 1 and 2 build on it; the banner is document-level and names
+   the fields, so piece 2's "count and jump-to-field" is what remains of it.
 
 **Why.** Without this, two editors saving the same field at nearly the same time
 silently overwrite each other with no signal to either.
@@ -2056,3 +2056,195 @@ wrapper/panel (`packages/react/src/ui/sidebar.tsx`), and a browser test that del
 response and asserts the wrapper's computed `display` is `flex`.
 
 **Why deferred.** Dev-only; the production build doesn't reproduce it.
+
+## Template `account` table lacks three of the generated indexes
+
+**What.** `base-nextjs`, `marketing-site`, `apps/www` and `apps/test` hand-write the Better Auth
+`account` table as `[TABLE_SLUG_ACCOUNTS]: defineTable(...)` with `by_userId` and `by_accountId`.
+The generated `account` in `vex.schema.ts` also has `by_accountId_providerId`,
+`by_accountId_providerId_userId` and `by_providerId_userId`. Convex uses the hand-written table,
+so those three indexes don't exist in any scaffold.
+**Why.** If the Better Auth adapter picks an index by name for an account lookup, the lookup
+either fails or scans the table. Not checked which lookups use them.
+**Lift.** Small: add the three indexes to the hand-written table in both templates and both apps
+(template-sync rules, `apps/test/**` lock), or import the generated `account` instead. Needs an
+alpha.
+**Why deferred.** Found during ADOPT (2026-11-25); out of its scope. The ADOPT collision warning
+skips computed keys, so it never reports this table.
+**Detail.** `.agent/docs/specs/2026-11-25-adopt-existing-tables/spec.md` Design Decision 9.
+
+## `select.mdx` says select stores `v.array(v.string())`
+
+**What.** `apps/docs/src/content/docs/fields/select.mdx` § "Stored values are always a list" says
+`select()` stores `v.array(v.string())`. The generator emits `v.array(v.union(v.literal(…), …))`
+(`packages/core/src/fields/select/validator.ts`), which `apps/test`'s generated schema confirms.
+**Why.** A reader adopting an existing table maps by the docs; the adoption guide states the
+literal union.
+**Lift.** One sentence (and the schema-output comment above it).
+**Why deferred.** Found during ADOPT (2026-11-25); not ADOPT's page.
+
+## `vexcms-project-init` skill is pnpm-only
+
+**What.** `skills/vexcms-project-init/SKILL.md` checks for pnpm, scaffolds with
+`pnpm create vexcms@alpha … --yes` and starts `pnpm vex:dev`/`pnpm dev`;
+`guides/agent-skills.mdx` describes those steps. The scaffolder now supports npm, yarn, bun and
+Deno (`2026-11-27-package-manager-support`).
+**Why.** An agent on a machine without pnpm stops at its first check.
+**Lift.** Small: detect the manager the user has, run its create command (or `--use-<manager>`),
+use the scaffold README's commands; re-run the skill's run-through.
+**Why deferred.** Out of the package-manager spec's scope (developer, 2026-11-27).
+
+## Telemetry reports Deno as `unknown`
+
+**What.** `@vexcms/telemetry`'s `packageManager` is `"pnpm" | "npm" | "yarn" | "bun" | "unknown"`
+and reads lockfiles without `deno.lock`, so a Deno project reports `unknown`.
+**Lift.** Small, but a telemetry schema change: add `"deno"`, the `deno.lock` row, the
+Telemetry guide's field table, and the receiver if it validates the enum.
+**Why deferred.** Found in `2026-11-27-package-manager-support`; Deno is best-effort.
+
+## `vex:update` installs `@latest`
+
+**What.** The scaffold's `vex:update` script adds `@vexcms/*@latest`. Until 0.1.0 moves
+`latest`, that tag is the unrelated `0.0.20` line (`next`/`react`/`richtext-plate`:
+`0.1.0-alpha.2`).
+**Lift.** Trivial either way: `@alpha` until launch, or leave it for `copy-flip.patch` to make
+correct by moving `latest` at Release.
+**Why deferred.** Pre-launch only; the Release step fixes it by itself.
+
+## Marketing first sign-up lands on `/`, not `/admin`
+
+**What.** On a fresh marketing-site scaffold the first account is promoted to admin, but the
+browser ends on `/` instead of `/admin` (every package manager, matrix 2026-11-27). The base
+template redirects. `FirstAdminBootstrap` calls `router.push("/admin")` after promotion; the
+auth view's own post-sign-up redirect to `/` likely wins the race. Not confirmed.
+**Lift.** Small once confirmed; check `AuthViewProvider`'s redirect and the bootstrap order.
+**Why deferred.** Template behaviour, not package-manager behaviour; reported to the developer.
+
+## Admin list links a draft row that 404s after Publish
+
+**What.** On the marketing `pages` collection (drafts on), after "Save Draft" the list links the
+draft row's `_id`; publishing deletes that row, so the open edit URL shows "Document not found".
+Seen in the 2026-11-27 package-manager matrix. The versioning guide says admin URLs point at
+the stable published `_id`.
+**Lift.** Unknown; core list/edit routing for versioned collections.
+**Why deferred.** Core behaviour, outside the package-manager spec; reported to the developer.
+
+---
+
+## Publish the four example apps as free templates (post-launch)
+
+**What.** Publish the four golden-use-case example apps — magazine, real estate, conference,
+restaurant — as free templates, each deployed, reviewed and made public.
+
+**Why.** They were built as a live-demo proof during the golden-use-cases spec
+(`2026-11-09-golden-use-cases`) and cover every shipped feature except `--orgs` and a custom
+storage adapter; turning them into free templates is the natural next use once 0.1.0 ships.
+
+**Lift.** Unassessed. Each app needs a version bump to the current release and its checks
+re-run (the apps were built against `0.1.0-alpha.36`, not 0.1.0) before any of the four can be
+reviewed or deployed.
+
+**Blockers.** Dropped from 0.1.0 (developer, 2026-11-27): not deployed, not made public, not
+reviewed for launch. The private repo stays untouched until this is picked up.
+
+**Why deferred.** Business decision D4-9 / D4-16 — the examples are raw material for the
+post-launch free-template track, not a launch deliverable. The GU spec
+(`2026-11-09-golden-use-cases`) only had to prove the features worked locally, not ship a
+public demo.
+
+**Detail.** Local clone `~/Documents/Projects/vex-examples`; private GitHub repo
+`vexcms/examples`; spec `.agent/docs/specs/2026-11-09-golden-use-cases/`.
+
+---
+
+## Convex in a separate workspace package
+
+**What.** Run `vex dev` / `vex deploy` / `vex doctor` for a monorepo where the Next.js app and
+its Convex functions live in different packages (e.g. `apps/web` + `packages/backend/convex`),
+a common Convex monorepo template layout.
+
+**Why.** Existing Convex monorepos can't adopt VexCMS without moving `convex/` into the app
+package. The add-to-existing-app guide documents the layout as unsupported, and `vex doctor`'s
+`convex-folder` check fails it.
+
+**Lift.** Unassessed, at least medium. The CLI hardcodes `convex/schema.ts`,
+`convex/vex.schema.ts` and `convex/tsconfig.json` under cwd (`generateSchema.ts`,
+`loadConfig.ts`, `dev.ts`). `convex dev` has to run from the backend package while
+`vex.config.ts` sits in the app. The template's cross imports (`~/vex.config.server` from
+`convex/vex.ts`, `@convex/auth/schema` from `vex.config.ts`) cross package boundaries in both
+directions, so path aliases and `types.outputPath` need a two-root model. `vex init` would need
+the same.
+
+**Blockers.** None technical. It needs a config surface (e.g. a `convexDir` option, or reading
+`convex.json#functions`) and a decision on which package owns `vex.config.ts`.
+
+**Why deferred.** INIT (2026-11-28) scoped 0.1.0 to same-package layouts, which includes
+`create-vexcms --monorepo` (developer, 2026-11-28).
+
+**Detail.** Spec `.agent/docs/specs/2026-11-28-init-existing-app/` (Design Decision 12).
+
+---
+
+## Re-export the Convex token bridge from `@vexcms/better-auth` (if time before launch)
+
+**What.** Re-export the five `@convex-dev/better-auth` pieces every VexCMS app imports directly
+(`/auth-config` `getAuthConfigProvider`, `/plugins` `convex()`, `/client/plugins`
+`convexClient()`, `/nextjs` `convexBetterAuthNextJs`, `/react` `ConvexBetterAuthProvider`) from
+matching subpaths of `@vexcms/better-auth`, with `@convex-dev/better-auth` as a pinned dependency
+instead of something each app installs itself.
+
+**Why.** Apps would get one auth import surface and a token-bridge version VexCMS pins and tests
+against the adapter. If VexCMS owns `/nextjs`, it could also ship the `x-forwarded-host` fix that
+`patches/@convex-dev__better-auth@0.13.0.patch` applies only inside this monorepo (scaffolds and
+adopters get the unpatched package today).
+
+**Lift.** Small to medium. One subpath per runtime (Convex, Better Auth server, browser, Next.js
+server, React with `"use client"` kept); the template, both auth guides and the custom-adapter page
+switch imports; the docs embed picks the template change up automatically. Decide whether
+`/nextjs` belongs in `@vexcms/next` instead (`@vexcms/better-auth` is framework-neutral).
+Not `@vexcms/auth`: that name implies any provider.
+
+**Blockers.** None. Open question to test first: whether the patch matters for app-schema projects
+at all, since nothing in VexCMS's `convex/http.ts` reads the `x-better-auth-forwarded-*` headers the
+patch sets (they are for the component's `registerRoutes`).
+
+**Why deferred.** Developer, 2026-11-28: do it if there's time in the launch window, otherwise after
+0.1.0. Not needed for INIT; the component vs. app-schema storage difference doesn't block it.
+
+**Detail.** Template imports: `convex/auth.config.ts`, `convex/auth/plugins/index.ts`,
+`src/auth/client.tsx`, `src/auth/server.ts`, `src/components/providers/convex.tsx`.
+
+## `@vexcms/paddle` as a general package (Paddle picker fields, checkout components, fulfillment hooks)
+
+**What.** Make `@vexcms/paddle` something other VexCMS projects can use, instead of vexcms.dev's
+founding checkout split into pieces:
+- `paddlePrice()` / `paddleProduct()` field helpers. Each wraps `text()`/`group()` and adds an
+  `admin.components.Input` picker that searches the Paddle catalog through a package-shipped server
+  function. The API key stays on the server.
+- Block or array presets built from those fields.
+- Unstyled React render components, such as `<PaddleCheckoutButton priceId>` and a pricing card.
+- A generic transactions/customers/events ledger, with fulfillment hooks (`onTransactionCompleted`,
+  `onAdjustment`) in place of the founding-specific collections and reducer.
+
+**Why.** Today the package holds founding-member logic (`foundingMembers`, `foundingListings`, the
+seat-cap reducer), and the app owns the block. No other project can use it as-is.
+
+**Lift.** Medium to large, and the design still needs work with the developer. Open questions:
+- How to display prices without loading Paddle.js on page load (the privacy notice promises it
+  loads only when a checkout opens). Options are a server-cached fetch or saving the amount when the
+  price is picked.
+- How to keep a server-side list of allowed products, so a CMS edit can't change what the webhook
+  fulfils.
+- Whether core's experimental field component overrides (`config/types.ts`, `fields/baseTypes.ts`)
+  are stable enough to build on.
+
+Renaming the collections means a data migration once the founding checkout is live. Some of this
+may turn out to be unnecessary once the package is built as a Convex component.
+
+**Blockers.** None technical. It should follow the decision to ship the package as a component
+for users.
+
+**Why deferred.** Developer, 2026-12-02: finish the founding checkout (PAY) as built, and revisit
+this when the package becomes a component for users.
+
+**Detail.** The current design is in `.agent/docs/specs/2026-12-01-paddle-founding-checkout/spec.md`.

@@ -8,6 +8,7 @@ import {
   BLOCK_SLUG_FAQ,
   BLOCK_SLUG_FEATURES,
   BLOCK_SLUG_FOOTER,
+  BLOCK_SLUG_FOUNDING_CHECKOUT,
   BLOCK_SLUG_HEADER,
   BLOCK_SLUG_HERO,
   BLOCK_SLUG_HOW_IT_WORKS,
@@ -19,6 +20,7 @@ import CTABlock from "./CTA"
 import FAQBlock from "./FAQ"
 import FeaturesBlock from "./Features"
 import FooterBlock from "./Footer"
+import FoundingCheckoutBlock from "./FoundingCheckout"
 import HeaderBlock from "./Header"
 import HeroBlock from "./Hero"
 import HowItWorksBlock from "./HowItWorks"
@@ -38,6 +40,7 @@ export const blockComponents: Record<string, ComponentType<BlockComponentProps>>
   [BLOCK_SLUG_FAQ]: FAQBlock,
   [BLOCK_SLUG_FEATURES]: FeaturesBlock,
   [BLOCK_SLUG_FOOTER]: FooterBlock,
+  [BLOCK_SLUG_FOUNDING_CHECKOUT]: FoundingCheckoutBlock,
   [BLOCK_SLUG_HEADER]: HeaderBlock,
   [BLOCK_SLUG_HERO]: HeroBlock,
   [BLOCK_SLUG_HOW_IT_WORKS]: HowItWorksBlock,

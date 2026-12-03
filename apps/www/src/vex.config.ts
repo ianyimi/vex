@@ -2,11 +2,28 @@ import { authSchema } from "@convex/auth/schema";
 import { betterAuthCollections } from "@vexcms/better-auth/client";
 import { defineConfig } from "@vexcms/core";
 import { uploadFile } from "@vexcms/file-storage-convex/client";
+import { foundingListings, foundingMembers, paddleEvents } from "@vexcms/paddle/collections";
 import { plateEditor } from "@vexcms/richtext-plate";
 
 import { access } from "~/auth/access";
 import { resolvePagePath } from "~/lib/resolvePagePath";
-import { footers, headers, images, leads, pages, posts, products, testimonials, themes, users } from "~/vexcms/collections";
+import {
+  footers,
+  headers,
+  images,
+  leads,
+  pages,
+  policies,
+  posts,
+  products,
+  telemetryCliEvents,
+  telemetryDeploymentDays,
+  telemetryDeployments,
+  telemetryProjects,
+  testimonials,
+  themes,
+  users,
+} from "~/vexcms/collections";
 import { siteSettings } from "~/vexcms/globals";
 
 import { TABLE_SLUG_PAGES } from "./db/constants";
@@ -35,6 +52,21 @@ const vexConfig = defineConfig({
       // block still wins field by field over its entry in this map.
       collections: {
         headers: { url: "/" },
+        footers: {
+          url: {
+            server: async ({ vex }) => {
+              const [page] = await vex.find({
+                collection: TABLE_SLUG_PAGES,
+                withIndex: {
+                  name: "by_slug",
+                  range: (q) => q.eq("slug", "home"),
+                },
+                limit: 1,
+              });
+              return page ? `/${String(page.slug)}` : "/";
+            },
+          },
+        },
       },
       globals: {
         // Server-resolved: reads the database with a real `ctx`. No helper and
@@ -66,7 +98,25 @@ const vexConfig = defineConfig({
   storage: {
     clientUploads: { convex: uploadFile },
   },
-  collections: [users, pages, posts, headers, footers, themes, testimonials, products, leads],
+  collections: [
+    users,
+    pages,
+    posts,
+    policies,
+    headers,
+    footers,
+    themes,
+    testimonials,
+    products,
+    leads,
+    telemetryCliEvents,
+    telemetryProjects,
+    telemetryDeployments,
+    telemetryDeploymentDays,
+    foundingMembers,
+    foundingListings,
+    paddleEvents,
+  ],
   mediaCollections: [images],
   globals: [siteSettings],
   routes: {
@@ -74,11 +124,17 @@ const vexConfig = defineConfig({
     // and once for `after` on an update, so a slug rename purges the old path
     // too without the map looping over both itself.
     map: ({ collection, doc }) => {
-      if (collection !== pages.slug) {
-        return [];
-      }
       const { slug } = doc;
       if (typeof slug !== "string") {
+        return [];
+      }
+      if (collection === policies.slug) {
+        return [`/${slug}`];
+      }
+      if (collection === posts.slug) {
+        return [`/posts/${slug}`];
+      }
+      if (collection !== pages.slug) {
         return [];
       }
       const path = resolvePagePath(slug);

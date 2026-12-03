@@ -263,6 +263,7 @@ export function defineCollection<
     admin: {
       useAsTitle: "_id",
       ...input.admin,
+      hidden: input.admin?.hidden ?? false,
       // `admin.table` is gone entirely — every
       // collection-wide list setting that used to live there now resolves
       // as part of `admin.view` itself (the same object the per-view

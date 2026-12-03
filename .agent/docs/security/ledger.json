@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "items": {
+    "alert#310": {
+      "kind": "alert",
+      "number": 310,
+      "verdict": "fix",
+      "reviewedAt": "2026-12-03T09:08:19.991Z",
+      "report": "docs/security/reviews/2026-12-02.md",
+      "package": "astro",
+      "ghsa": "GHSA-r3h5-4585-7x3w"
+    },
+    "alert#311": {
+      "kind": "alert",
+      "number": 311,
+      "verdict": "fix",
+      "reviewedAt": "2026-12-03T09:08:20.774Z",
+      "report": "docs/security/reviews/2026-12-02.md",
+      "package": "glob",
+      "ghsa": "GHSA-qxr8-q827-836c"
+    },
+    "alert#312": {
+      "kind": "alert",
+      "number": 312,
+      "verdict": "fix",
+      "reviewedAt": "2026-12-03T09:08:21.576Z",
+      "report": "docs/security/reviews/2026-12-02.md",
+      "package": "minimatch",
+      "ghsa": "GHSA-hqmv-qgp3-jx75"
+    },
+    "alert#313": {
+      "kind": "alert",
+      "number": 313,
+      "verdict": "fix",
+      "reviewedAt": "2026-12-03T09:08:22.528Z",
+      "report": "docs/security/reviews/2026-12-02.md",
+      "package": "minimatch",
+      "ghsa": "GHSA-cf2h-pxjq-68xw"
+    },
+    "pr#94": {
+      "kind": "pr",
+      "number": 94,
+      "verdict": "merge",
+      "reviewedAt": "2026-12-03T09:08:23.512Z",
+      "report": "docs/security/reviews/2026-12-02.md",
+      "title": "ci(deps): bump actions/create-github-app-token from 3.3.0 to 3.4.0 in the github-actions group",
+      "headSha": "f2b9c61896fec9b6f9ae41e43ebfc0a279b0c41e"
+    },
+    "alert#314": {
+      "kind": "alert",
+      "number": 314,
+      "verdict": "fix",
+      "reviewedAt": "2026-12-03T12:17:22.661Z",
+      "report": "docs/security/reviews/2026-12-03.md",
+      "package": "cross-spawn",
+      "ghsa": "GHSA-ghv9-86vm-4v8m"
+    },
+    "alert#316": {
+      "kind": "alert",
+      "number": 316,
+      "verdict": "fix",
+      "reviewedAt": "2026-12-03T12:17:23.604Z",
+      "report": "docs/security/reviews/2026-12-03.md",
+      "package": "ws",
+      "ghsa": "GHSA-37g9-w4hg-h9qr"
+    },
+    "alert#315": {
+      "kind": "alert",
+      "number": 315,
+      "verdict": "blocked",
+      "reviewedAt": "2026-12-03T12:17:24.329Z",
+      "report": "docs/security/reviews/2026-12-03.md",
+      "package": "minimatch",
+      "ghsa": "GHSA-c859-jr93-m5j4"
+    }
+  }
+}

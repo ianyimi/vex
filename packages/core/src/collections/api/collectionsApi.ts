@@ -11,6 +11,7 @@ import { GenericId, v, ConvexError } from "convex/values";
 import type { VexConfig } from "../../config";
 import type { CollectionSlug } from "../../types/generated";
 import { VERSION_STATUS_SCHEMA } from "../../versions/schema";
+import { VEX_WRITE_BASE_SCHEMA, VEX_WRITE_RESULT_SCHEMA } from "../../db/staleWrite";
 import type { VexApiAuth } from "../../db/types";
 import { resolveLivePreviewUrlServer } from "../../livePreview/api/resolve/server";
 import { resolveGetAuth } from "../../server";
@@ -273,7 +274,9 @@ export function collectionsApi<
         id: v.string(),
         collection: v.string(),
         data: v.any(),
+        base: VEX_WRITE_BASE_SCHEMA,
       },
+      returns: VEX_WRITE_RESULT_SCHEMA,
       handler: async (ctx, args) => {
         const auth = await resolveGetAuth({ ctx, config, getAuth });
         return update({
@@ -283,6 +286,7 @@ export function collectionsApi<
           collection: args.collection as CollectionSlug,
           id: args.id as GenericId<CollectionSlug>,
           data: args.data,
+          base: args.base,
         });
       },
     }),

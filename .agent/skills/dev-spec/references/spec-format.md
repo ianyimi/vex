@@ -23,7 +23,9 @@ Frontmatter (written by `harness spec new`, keep all four keys):
      numbered anchored edits (see code-rules.md). Full code for boilerplate/types/tests,
      guided stubs where the developer implements.
    - `Verify:` — the command that proves the group works
-6. `## Verification` — run the project's build + test; fix failures before done.
+6. `## Verification` — run the project's build + test; fix failures before done. Then point to
+   the spec's `manual-checklist.md` (written by the last task group, `references/manual-checklist.md`):
+   the developer's own acceptance pass.
 
 ## Rules
 

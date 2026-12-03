@@ -32,9 +32,15 @@ harness_model_role: default
    e. Run `harness implement <slug> verify <Tn>`. On failure load
       `references/verification.md` and follow the retry protocol.
    f. On pass: `harness implement <slug> done <Tn>`, then continue to the next group.
-3. All groups done: if `manifest.json#workflow.post_implement_polish` is true and importance is
-   "high", suggest running the polish skill. Run `harness tasks move "<spec slug>" --to done`
-   (modules.tasks; noop-safe). Then hand off to the commit skill.
+3. All groups done, including live in-browser verification of every change (the manual
+   checklist never replaces it): write the spec's `manual-checklist.md` per
+   `.agent/skills/dev-spec/references/manual-checklist.md`. Specs written before this rule have
+   no checklist group; write it anyway. Build it from the code as built, run every row an
+   agent can run against the developer's running app (never start servers, P-024), mark
+   ✅/❌/☐, then present its path plus every ❌ and ☐ row. If importance is "high" and
+   `manifest.json#workflow.post_implement_polish` is true, suggest running the polish skill.
+   Run `harness tasks move "<spec slug>" --to done` (modules.tasks; noop-safe). Then hand off to
+   the commit skill.
 
 ## Platform note
 Claude Code / pi: task groups run serially. Between groups, re-run `status` and read the fresh

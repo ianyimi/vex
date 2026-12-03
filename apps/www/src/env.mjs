@@ -10,6 +10,9 @@ export const env = createEnv({
   client: {
     NEXT_PUBLIC_CONVEX_SITE_URL: z.string(),
     NEXT_PUBLIC_CONVEX_URL: z.string(),
+    // Optional: without them the founding checkout block shows its "unavailable" label.
+    NEXT_PUBLIC_PADDLE_CLIENT_TOKEN: z.string().optional(),
+    NEXT_PUBLIC_PADDLE_ENV: z.enum(["sandbox", "production"]).optional(),
     NEXT_PUBLIC_SITE_URL: z.string(),
   },
 
@@ -28,6 +31,8 @@ export const env = createEnv({
     BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
     NEXT_PUBLIC_CONVEX_SITE_URL: process.env.NEXT_PUBLIC_CONVEX_SITE_URL,
     NEXT_PUBLIC_CONVEX_URL: process.env.NEXT_PUBLIC_CONVEX_URL,
+    NEXT_PUBLIC_PADDLE_CLIENT_TOKEN: process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN,
+    NEXT_PUBLIC_PADDLE_ENV: process.env.NEXT_PUBLIC_PADDLE_ENV,
     NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
     NODE_ENV: process.env.NODE_ENV,
   },

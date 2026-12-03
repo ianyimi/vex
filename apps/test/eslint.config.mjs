@@ -150,5 +150,42 @@ export default tseslint.config(
   {
     extends: [tseslint.configs.disableTypeChecked],
     files: ["**/*.test.ts", "**/*.test.tsx", "src/testing/**/*.ts"],
+  },
+  {
+    // P-031: app Convex code goes through the bound vex server API
+    // (`~/vexcms/api`), never raw `ctx.db`. A case that seems to need it is
+    // raised with the developer first, then exempted here by file with a reason.
+    // `images.typecheck.ts` is exempt: it pins the raw Convex `ctx.db` types on purpose.
+    files: ["convex/**/*.ts", "src/**/*.ts", "src/**/*.tsx"],
+    ignores: ["src/vexcms/collections/images.typecheck.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          message: "Use the vex server API (~/vexcms/api: find/get/create/update/remove/normalizeId) instead of ctx.db (P-031).",
+          selector: "MemberExpression[property.name='db'][object.name='ctx']",
+        },
+        {
+          message: "Use the vex server API (~/vexcms/api: find/get/create/update/remove/normalizeId) instead of ctx.db (P-031).",
+          selector: "MemberExpression[property.name='db'][object.type='MemberExpression'][object.property.name='ctx']",
+        },
+        {
+          message: "Use the vex server API (~/vexcms/api: find/get/create/update/remove/normalizeId) instead of ctx.db (P-031).",
+          selector: "VariableDeclarator[init.name='ctx'] > ObjectPattern > Property[key.name='db']",
+        },
+        {
+          message: "Use the vex server API (~/vexcms/api: find/get/create/update/remove/normalizeId) instead of ctx.db (P-031).",
+          selector: "VariableDeclarator[init.object.name='props'][init.property.name='ctx'] > ObjectPattern > Property[key.name='db']",
+        },
+        {
+          message: "Use the vex server API (~/vexcms/api: find/get/create/update/remove/normalizeId) instead of ctx.db (P-031).",
+          selector: "MemberExpression[computed=true][property.value='db']",
+        },
+        {
+          message: "Use a TABLE_SLUG_* constant from ~/db/constants instead of a collection slug string.",
+          selector: "Property[key.name='collection'] > Literal",
+        },
+      ],
+    },
   }
 )

@@ -51,7 +51,8 @@
     },
     "overrides": {
       "@better-auth/passkey": "1.7.18",
-      "get-uri>basic-ftp": "6.2.6"
+      "get-uri>basic-ftp": "6.2.6",
+      "convex>ws": "8.23.1"
     },
     "peerDependencyRules": {
       "allowedVersions": {

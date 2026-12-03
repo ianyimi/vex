@@ -21,6 +21,44 @@ describe("urlFieldToInputSchema", () => {
     expect(schema.safeParse(null).success).toBe(false);
   });
 
+  it("accepts a site-relative path (starts with a single '/')", () => {
+    const field = url({ required: true });
+    const schema = urlFieldToInputSchema({ field });
+
+    expect(schema.safeParse("/brand/vexcms-logo-light.svg").success).toBe(true);
+    expect(schema.safeParse("/").success).toBe(true);
+  });
+
+  it("rejects a protocol-relative path (starts with '//')", () => {
+    const field = url({ required: true });
+    const schema = urlFieldToInputSchema({ field });
+
+    expect(schema.safeParse("//evil.example.com/path").success).toBe(false);
+  });
+
+  it("rejects a backslash-led path (browsers resolve '/\\\\evil.com' as an absolute URL)", () => {
+    const field = url({ required: true });
+    const schema = urlFieldToInputSchema({ field });
+
+    expect(schema.safeParse("/\\evil.com").success).toBe(false);
+    expect(schema.safeParse("/\\/evil.com").success).toBe(false);
+  });
+
+  it("rejects garbage values that are neither an absolute URL nor a site-relative path", () => {
+    const field = url({ required: true });
+    const schema = urlFieldToInputSchema({ field });
+
+    expect(schema.safeParse("not-a-url").success).toBe(false);
+    expect(schema.safeParse("brand/logo.svg").success).toBe(false);
+  });
+
+  it("still accepts absolute URLs alongside site-relative paths", () => {
+    const field = url({ required: true });
+    const schema = urlFieldToInputSchema({ field });
+
+    expect(schema.safeParse("https://example.com/brand/logo.svg").success).toBe(true);
+  });
+
   it("generates optional URL schema — accepts undefined and returns default", () => {
     const field = url({ required: false, defaultValue: "" });
     const schema = urlFieldToInputSchema({ field });

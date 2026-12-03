@@ -34,6 +34,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   } catch {
     postEntries = []
   }
+  let policyEntries: { createdAt: number; slug: string; updatedAt?: number }[] = []
+  try {
+    policyEntries = await vex.query(api.policies.publishedSlugs, {})
+  } catch {
+    policyEntries = []
+  }
 
   const pageEntries: MetadataRoute.Sitemap = entries
     .filter((entry) => entry.slug !== "home")
@@ -47,5 +53,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...(entry.updatedAt === undefined ? {} : { lastModified: new Date(entry.updatedAt) }),
   }))
 
-  return [{ lastModified: new Date(), url: baseUrl }, ...pageEntries, ...postSitemapEntries]
+  const policySitemapEntries: MetadataRoute.Sitemap = policyEntries.map((entry) => ({
+    url: `${baseUrl}/${entry.slug}`,
+    ...(entry.updatedAt === undefined ? {} : { lastModified: new Date(entry.updatedAt) }),
+  }))
+
+  return [
+    { lastModified: new Date(), url: baseUrl },
+    ...pageEntries,
+    ...postSitemapEntries,
+    ...policySitemapEntries,
+  ]
 }

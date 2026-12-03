@@ -3,6 +3,8 @@ title: Versioning & Drafts
 description: Turn on a draft/publish workflow for a collection or global — a stable published row, at most one draft beside it, immutable version history, and a live preview that can show the draft.
 ---
 
+import PmCommand from '../../../components/PmCommand.astro';
+
 A versioned document is **one published row with a stable `_id`**, plus at most one
 **draft row** pointing back at it through `vex_publishedId`. Edits land on the draft;
 publishing copies them onto the published row and deletes the draft, so the `_id` your
@@ -190,6 +192,71 @@ import { VersionHistoryDropdown } from "@vexcms/react/admin"
   published row and marks that version published — no new row unless you edited it first.
 - History is never pruned automatically. `deleteVersion` removes one row at a time.
 
+## Concurrent edits
+
+Two editors can have the same document open. Each save sends only the fields that editor
+changed, so edits to different fields merge. When both editors change the **same** field,
+the second save is rejected rather than silently overwriting the first one's work.
+
+- **Where the check runs** — Inside the same mutation as the write, on `saveDraft`,
+  autosave, `publish`, restoring a version, publishing a version, `update` (collections
+  without drafts) and `globals.upsert`. Another write can't land between the check and the
+  write.
+- **What a field counts as** — A whole top-level field. Editing one block in a `blocks`
+  field, one item in an `array`, one sub-field of a `group`, or one paragraph of a
+  `richtext` field sends that field's whole value. Two editors changing different blocks of
+  the same field therefore conflict, and nothing is lost.
+- **In the admin panel** — A one-line bar under the header (two lines on narrow screens)
+  names the fields someone else changed and pushes the form down, so nothing is covered.
+  Each name jumps to its field, opening the tab or collapsible it sits in. **Reload their version** puts the current values back in
+  those fields and keeps your other unsaved edits. **Overwrite** asks you to confirm, then
+  saves your values on top of theirs, with a spinner until the save lands. Autosave pauses
+  until you choose. A document open on its published version shows another editor's new
+  draft as soon as it exists. A restore or a publish from a viewed version checks every
+  field it would change; Reload there returns you to the current document.
+- **Drafts you can't read** — A user who may save drafts but not read them can't save or
+  publish over an existing draft: the write is rejected with `code: "DRAFT_NOT_READABLE"`,
+  and the admin offers to discard their changes.
+
+### From your own code
+
+The check is opt-in through an optional `base` argument: for each field you change, the
+`fingerprintValue` of that field's value when you read it. Leave `base` out and the write
+is unchecked, with the last write winning.
+
+```ts
+import { fingerprintValue, readStaleWrite } from "@vexcms/core"
+
+const loaded = await get({ ctx, collection: "posts", id })
+try {
+  await update({
+    ctx,
+    collection: "posts",
+    id,
+    data: { title: "New title" },
+    base: { title: fingerprintValue(loaded?.title) },
+  })
+} catch (error) {
+  const conflict = readStaleWrite(error) // { fields: ["title"], documentId } when someone else changed it first
+  if (conflict === undefined) throw error
+}
+```
+
+- A rejected write throws a `VexError` with `code: "STALE_WRITE"`, `fields` (the
+  conflicting keys) and `documentId` (the row holding the newer values).
+  `readStaleWrite` reads them on either side of the wire.
+- The check runs after the permission check, so a caller who can't make the write gets an
+  access error and learns nothing about the stored values. Fields the caller can't read are
+  never checked, and a row they can't read isn't checked at all.
+- Every guarded write returns `{ id, base }`. `base` holds the fingerprint of what was
+  stored for each field you sent, which is the base for your next write of those fields. A
+  `beforeChange` hook can rewrite a value, so don't fingerprint what you sent.
+- Fingerprint the value as stored. `commitTs` fields are never checked.
+- Two writes that store the same value never conflict. That includes two editors clearing
+  the same field: a `null` that unsets an optional field counts as empty, while a
+  `nullable: true` field stores `null` as its own value.
+- A field changed and then changed back reads as unchanged, because its content is the same.
+
 ## Live preview and drafts
 
 The public page's normal query should stay published-only. To make the
@@ -245,10 +312,9 @@ exist.
    })
    ```
 
-   ```sh
-   npx convex run backfillPagesStatus:run '{"paginationOpts":{"numItems":200,"cursor":null}}'
-   # repeat with the returned continueCursor until isDone: true
-   ```
+   <PmCommand type="exec" pkg="convex" args={`run backfillPagesStatus:run '{"paginationOpts":{"numItems":200,"cursor":null}}'`} />
+
+   Repeat it with the returned `continueCursor` until `isDone` is `true`.
 
 3. Delete your old `status` field and point any query that filtered on it at the built-in
    `drafts` argument instead.

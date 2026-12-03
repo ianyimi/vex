@@ -41,7 +41,7 @@ export const howItWorksBlock = defineBlock({
           icon: "Code",
           title: "Define your schema",
           description:
-            "Use defineCollection() and field helpers to declare your content model in TypeScript. Vex generates your Convex schema, types, and queries automatically.",
+            "Use defineCollection() and field helpers to declare your content model in TypeScript. VexCMS generates your Convex schema, types, and Zod validators automatically.",
         },
         {
           icon: "LayoutGrid",

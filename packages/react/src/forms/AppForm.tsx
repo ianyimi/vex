@@ -1,12 +1,65 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { type AnyFormApi, useStore } from "@tanstack/react-form";
 import { formContext } from "./formContext";
 import { DndProvider } from "../ui/dnd";
 import { ACCORDION_TRANSITION_MS } from "../ui/accordion";
 import { cn } from "../utils/cn";
 import { FormCompactContext, useMeasuredCompact } from "./FormCompactContext";
+import { globalSingleton } from "../utils/globalSingleton";
+
+/** A pending jump to one field: containers holding `name` open themselves, then it gets focus. */
+export interface FieldRevealRequest {
+  /** The field's name, e.g. `"title"` or `"seo.description"`. */
+  name: string;
+  /** Increments per request, so asking for the same field twice still fires. */
+  id: number;
+}
+
+interface FieldRevealState {
+  request: FieldRevealRequest | null;
+  reveal: (name: string) => void;
+}
+
+const FieldRevealContext = globalSingleton("forms/AppForm/FieldRevealContext", () =>
+  createContext<FieldRevealState>({ request: null, reveal: () => {} }),
+);
+
+/**
+ * Jumps to a field by name — the way the stale-write banner's field names work. Tabs and
+ * collapsibles holding the field open themselves (see {@link useFieldRevealRequest}), then the
+ * field is scrolled into view and focused.
+ *
+ * @returns `reveal(name)`, a no-op outside an {@link AppForm}.
+ */
+export function useRevealField(): (name: string) => void {
+  return useContext(FieldRevealContext).reveal;
+}
+
+/**
+ * The latest jump-to-field request — read by containers (tabs, collapsibles) that must open
+ * when it targets a field inside them.
+ *
+ * @returns The request, or `null` before the first one.
+ */
+export function useFieldRevealRequest(): FieldRevealRequest | null {
+  return useContext(FieldRevealContext).request;
+}
+
+/**
+ * Whether a field name lies at or under one of `prefixes` (`"seo"` covers `"seo.title"` and
+ * `"items[0].label"` is under `"items"`).
+ *
+ * @param name - The field name.
+ * @param prefixes - Field-name prefixes, e.g. a tab's field names.
+ * @returns `true` when `name` is one of `prefixes` or nested beneath one.
+ */
+export function isFieldNameUnder(name: string, prefixes: readonly string[]): boolean {
+  return prefixes.some(
+    (prefix) => name === prefix || name.startsWith(`${prefix}.`) || name.startsWith(`${prefix}[`),
+  );
+}
 
 /**
  * The attempt number of the latest submit that ended without success, `0`
@@ -73,6 +126,21 @@ export function AppForm(props: {
   const formRef = useRef<HTMLFormElement>(null);
   const failedSubmitAttempt = useStore(props.form.store, failedSubmitAttemptOf);
   const compact = useMeasuredCompact(formRef);
+  const [revealRequest, setRevealRequest] = useState<FieldRevealRequest | null>(null);
+  const revealState = useMemo<FieldRevealState>(
+    () => ({
+      request: revealRequest,
+      reveal: (name) => setRevealRequest((previous) => ({ name, id: (previous?.id ?? 0) + 1 })),
+    }),
+    [revealRequest],
+  );
+  useEffect(() => {
+    if (revealRequest === null) return;
+    const timer = window.setTimeout(() => {
+      if (formRef.current) focusField({ root: formRef.current, name: revealRequest.name });
+    }, ACCORDION_TRANSITION_MS);
+    return () => window.clearTimeout(timer);
+  }, [revealRequest]);
   useEffect(() => {
     if (failedSubmitAttempt === 0) return;
     let cancelled = false;
@@ -93,27 +161,29 @@ export function AppForm(props: {
 
   return (
     <formContext.Provider value={props.form}>
-      <FormCompactContext.Provider value={compact}>
-        <DndProvider>
-          <form
-            ref={formRef}
-            className={cn("@container/form", props.className)}
-            noValidate
-            onSubmit={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              // A rejected `handleSubmit()` (an `onSubmit` that rethrows after applying
-              // a server field error, e.g. `ListViewCreateDocumentForm`'s) already updated the
-              // form's own error state — `isSubmitSuccessful: false` is exactly what the
-              // `failedSubmitAttempt` effect above reacts to. This `.catch` only stops
-              // that rejection from surfacing as an unhandled promise rejection.
-              props.form.handleSubmit().catch(() => {});
-            }}
-          >
-            {props.children}
-          </form>
-        </DndProvider>
-      </FormCompactContext.Provider>
+      <FieldRevealContext.Provider value={revealState}>
+        <FormCompactContext.Provider value={compact}>
+          <DndProvider>
+            <form
+              ref={formRef}
+              className={cn("@container/form", props.className)}
+              noValidate
+              onSubmit={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                // A rejected `handleSubmit()` (an `onSubmit` that rethrows after applying
+                // a server field error, e.g. `ListViewCreateDocumentForm`'s) already updated the
+                // form's own error state — `isSubmitSuccessful: false` is exactly what the
+                // `failedSubmitAttempt` effect above reacts to. This `.catch` only stops
+                // that rejection from surfacing as an unhandled promise rejection.
+                props.form.handleSubmit().catch(() => {});
+              }}
+            >
+              {props.children}
+            </form>
+          </DndProvider>
+        </FormCompactContext.Provider>
+      </FieldRevealContext.Provider>
     </formContext.Provider>
   );
 }
@@ -129,11 +199,6 @@ const FOCUSABLE_SELECTOR =
  * innermost one (no marked descendant) is the field itself rather than its
  * group or array.
  *
- * Not `scrollIntoView`: that scrolls every scrollable ancestor, and the admin
- * shell's `main` sits around the form's own scroller with a few pixels of
- * overflow — it would scroll `main` too and leave the page shifted past its
- * bottom.
- *
  * @param root - The form's root element to search within.
  */
 function focusFirstFieldError(root: HTMLElement): void {
@@ -143,7 +208,42 @@ function focusFirstFieldError(root: HTMLElement): void {
   const target = visible.find(
     (element) => !visible.some((other) => other !== element && element.contains(other)),
   );
-  if (!target) return;
+  if (target) revealFieldElement(target);
+}
+
+/**
+ * Scrolls a field into view and focuses its control — the edit views' jump-to-field (the
+ * stale-write banner's field names). Fields render a `data-field-name` wrapper. A name with no
+ * wrapper of its own (a named tab, which stores its fields under one key) reveals the first
+ * visible field beneath it. A field that is not mounted or sits in a hidden panel is left alone.
+ *
+ * @param props.root - An element inside the form, or the form itself.
+ * @param props.name - The field's name, e.g. `"title"`.
+ * @returns Whether the field was found and revealed.
+ */
+export function focusField(props: { root: HTMLElement; name: string }): boolean {
+  const form = props.root.closest("form") ?? props.root;
+  const target = [...form.querySelectorAll<HTMLElement>("[data-field-name]")].find(
+    (element) =>
+      element.closest("[hidden]") === null &&
+      isFieldNameUnder(element.getAttribute("data-field-name") ?? "", [props.name]),
+  );
+  if (!target) return false;
+  revealFieldElement(target);
+  return true;
+}
+
+/**
+ * Centers `target` in its nearest scrolling ancestor and focuses its first control.
+ *
+ * Not `scrollIntoView`: that scrolls every scrollable ancestor, and the admin
+ * shell's `main` sits around the form's own scroller with a few pixels of
+ * overflow — it would scroll `main` too and leave the page shifted past its
+ * bottom.
+ *
+ * @param target - The field wrapper to reveal.
+ */
+function revealFieldElement(target: HTMLElement): void {
   const scroller = nearestScroller(target);
   if (scroller) {
     const scrollerRect = scroller.getBoundingClientRect();

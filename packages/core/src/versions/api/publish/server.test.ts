@@ -30,14 +30,14 @@ const versionedPostsWithUniqueSlug = defineCollection({
     title: text(),
     slug: text({
       required: true,
-      validate: async ({ value, doc, ctx }) => {
+      validate: async ({ value, doc, vex }) => {
         // `doc` is narrowed only to "has an _id key" above — cast the
         // value itself to the id type `assertUniqueAmongPublished` expects.
         const docId = (
           typeof doc === "object" && doc !== null && "_id" in doc ? doc._id : undefined
         ) as GenericId<"posts"> | undefined;
         await assertUniqueAmongPublished({
-          ctx,
+          vex,
           collection: "posts",
           indexName: "by_slug",
           field: "slug",
@@ -91,7 +91,7 @@ describe("publish (server)", () => {
         vex_status: "published",
       });
 
-      const returnedId = await publish({
+      const { id: returnedId } = await publish({
         ctx,
         config: fixtureConfig,
         collection: "posts",
@@ -131,7 +131,7 @@ describe("publish (server)", () => {
         slug: "original",
         vex_status: "published",
       });
-      const draftId = await saveDraft({
+      const { id: draftId } = await saveDraft({
         ctx,
         config: fixtureConfig,
         collection: "posts",
@@ -139,7 +139,7 @@ describe("publish (server)", () => {
         data: { title: "Draft edit" },
       });
 
-      const returnedId = await publish({
+      const { id: returnedId } = await publish({
         ctx,
         config: fixtureConfig,
         collection: "posts",
@@ -192,7 +192,7 @@ describe("publish (server)", () => {
         vex_status: "draft",
       });
 
-      const returnedId = await publish({
+      const { id: returnedId } = await publish({
         ctx,
         config: fixtureConfig,
         collection: "posts",
@@ -237,7 +237,7 @@ describe("publish (server)", () => {
         parent: [publishedId],
       });
 
-      const draftId = await saveDraft({
+      const { id: draftId } = await saveDraft({
         ctx,
         config: fixtureConfig,
         collection: "posts",
@@ -245,7 +245,7 @@ describe("publish (server)", () => {
         data: { title: "Edited" },
       });
 
-      const returnedId = await publish({
+      const { id: returnedId } = await publish({
         ctx,
         config: fixtureConfig,
         collection: "posts",
@@ -272,7 +272,7 @@ describe("publish (server)", () => {
         vex_status: "published",
         vex_publishedAt: 1700000000000,
       });
-      const draftId = await saveDraft({
+      const { id: draftId } = await saveDraft({
         ctx,
         config: fixtureConfig,
         collection: "posts",
@@ -306,7 +306,7 @@ describe("publish (server)", () => {
         slug: "original",
         vex_status: "published",
       });
-      const draftId = await saveDraft({
+      const { id: draftId } = await saveDraft({
         ctx,
         config: fixtureConfig,
         collection: "posts",
@@ -353,7 +353,7 @@ describe("publish (server)", () => {
         parent: [],
       });
 
-      const bDraftId = await saveDraft({
+      const { id: bDraftId } = await saveDraft({
         ctx,
         config: relationshipConfig,
         collection: "posts",
@@ -401,7 +401,7 @@ describe("publish (server)", () => {
         vex_status: "published",
         vex_publishedAt: 1000,
       });
-      const draftId = await saveDraft({
+      const { id: draftId } = await saveDraft({
         ctx,
         config: fixtureConfig,
         collection: "posts",
@@ -411,7 +411,7 @@ describe("publish (server)", () => {
       await ctx.db.patch(publishedId, { body: "added after v1" });
       const historyBefore = await ctx.db.query("vex_versions").collect();
 
-      const returnedId = await publish({
+      const { id: returnedId } = await publish({
         ctx,
         config: fixtureConfig,
         collection: "posts",
@@ -437,7 +437,7 @@ describe("publish (server)", () => {
         slug: "s",
         vex_status: "published",
       });
-      const draftId = await saveDraft({
+      const { id: draftId } = await saveDraft({
         ctx,
         config: fixtureConfig,
         collection: "posts",
@@ -474,7 +474,7 @@ describe("publish (server)", () => {
         slug: "s",
         vex_status: "published",
       });
-      const draftId = await saveDraft({
+      const { id: draftId } = await saveDraft({
         ctx,
         config: fixtureConfig,
         collection: "posts",
@@ -535,7 +535,7 @@ describe("publish (server) — null unsets an optional, non-nullable field", () 
         vex_status: "published",
         payload: new ArrayBuffer(4),
       });
-      const draftId = await saveDraft({
+      const { id: draftId } = await saveDraft({
         ctx,
         config: payloadConfig,
         collection: "posts",
@@ -545,7 +545,7 @@ describe("publish (server) — null unsets an optional, non-nullable field", () 
       const draftRow = await ctx.db.get(draftId as never);
       expect(draftRow?.payload).toBeUndefined();
 
-      const returnedId = await publish({
+      const { id: returnedId } = await publish({
         ctx,
         config: payloadConfig,
         collection: "posts",
@@ -567,7 +567,7 @@ describe("publish (server) — regression: publish must not collide with its own
         slug: "committs-smoke-test",
         vex_status: "draft",
       });
-      const publishedId = await publish({
+      const { id: publishedId } = await publish({
         ctx,
         config: uniqueSlugConfig,
         collection: "posts",
@@ -586,14 +586,14 @@ describe("publish (server) — regression: publish must not collide with its own
         slug: "same-slug",
         vex_status: "published",
       });
-      const draftId = await saveDraft({
+      const { id: draftId } = await saveDraft({
         ctx,
         config: uniqueSlugConfig,
         collection: "posts",
         id: publishedId,
         data: { title: "Edited" },
       });
-      const returnedId = await publish({
+      const { id: returnedId } = await publish({
         ctx,
         config: uniqueSlugConfig,
         collection: "posts",
@@ -671,7 +671,7 @@ describe("publish (server) — global target", () => {
       }),
     );
 
-    const returnedId = await t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
+    const { id: returnedId } = await t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
       publish({
         ctx,
         config: globalFixtureConfig,
@@ -697,7 +697,7 @@ describe("publish (server) — global target", () => {
         vex_status: "published",
       }),
     );
-    const draftId = await t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
+    const { id: draftId } = await t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
       saveDraft({
         ctx,
         config: globalFixtureConfig,
@@ -706,7 +706,7 @@ describe("publish (server) — global target", () => {
       }),
     );
 
-    const returnedId = await t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
+    const { id: returnedId } = await t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
       publish({
         ctx,
         config: globalFixtureConfig,
@@ -758,7 +758,7 @@ describe("publish (server) — global target", () => {
   test("publishing a global with no rows and data inserts a published row", async () => {
     const t = convexTest(schema, modules);
 
-    const returnedId = await t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
+    const { id: returnedId } = await t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
       publish({
         ctx,
         config: globalFixtureConfig,
@@ -785,11 +785,11 @@ describe("publish (server) — global target", () => {
 
   test("publishing a global's first-ever draft promotes it in place, keeping its own _id", async () => {
     const t = convexTest(schema, modules);
-    const draftId = await t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
+    const { id: draftId } = await t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
       saveDraft({ ctx, config: globalFixtureConfig, global: "banner", data: { message: "Hello" } }),
     );
 
-    const returnedId = await t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
+    const { id: returnedId } = await t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
       publish({ ctx, config: globalFixtureConfig, global: "banner" }),
     );
 
@@ -813,7 +813,7 @@ describe("publish (server) — global target", () => {
         vex_publishedAt: 1700000000000,
       }),
     );
-    const draftId = await t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
+    const { id: draftId } = await t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
       saveDraft({
         ctx,
         config: globalFixtureConfig,
@@ -822,7 +822,7 @@ describe("publish (server) — global target", () => {
       }),
     );
 
-    const returnedId = await t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
+    const { id: returnedId } = await t.run((ctx: GenericMutationCtx<GenericDataModel>) =>
       publish({ ctx, config: globalFixtureConfig, global: "banner" }),
     );
 
@@ -962,7 +962,7 @@ describe("publish (server) — owner rules on a first-ever publish", () => {
         author: [ownerId],
         vex_status: "draft",
       });
-      const publishedId = await publish({
+      const { id: publishedId } = await publish({
         ctx,
         config: ownerConfig,
         collection: "posts",

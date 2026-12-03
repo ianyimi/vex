@@ -29,4 +29,4 @@ Movements). Every other issue found during testing has been fixed.
 
 ## Feedback
 
-Questions about privacy or this page: hello@vexcms.dev.
+Questions about accessibility or this page: hello@vexcms.dev.

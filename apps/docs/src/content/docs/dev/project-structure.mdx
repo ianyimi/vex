@@ -102,7 +102,7 @@ runtime boundary (server-only code, client-only code, styles, test helpers).
 | | `./client` | Client-safe upload helpers only. |
 | `@vexcms/richtext-plate` | `.` | `plateEditor()` editor-adapter factory, the `RichText` render component, shared element types; also serves a `convex` condition pointing at `./dist/server.js` for Convex bundler builds. |
 | | `./editor` | The interactive `PlateEditorField` + plugin/feature setup for the admin panel. |
-| | `./render` | `RichText` + `getStaticComponents` for building a custom static renderer. |
+| | `./render` | `RichText`, plus `StaticNode`/`StaticLeaf`/`StaticChildren` for rendering individual nodes; no editor code. |
 | `@vexcms/cli` | `.` | The `vex` CLI binary (`dev`/`deploy`/`generate`). |
 | `create-vexcms` | `.` | The `pnpm create vexcms` scaffolder binary — not a library import. |
 

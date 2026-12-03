@@ -1,4 +1,14 @@
-import { type GenericDataModel, GenericQueryCtx, GenericMutationCtx } from "convex/server";
+import {
+  type DocumentByName,
+  type GenericDataModel,
+  GenericQueryCtx,
+  GenericMutationCtx,
+  type IndexNames,
+  type NamedTableInfo,
+  type SystemDataModel,
+  type SystemTableNames,
+} from "convex/server";
+import type { GenericId } from "convex/values";
 import type { VexConfig } from "./config";
 import type {
   CollectionSlug,
@@ -17,13 +27,17 @@ import type {
   VexApiAuth,
 } from "./db/types";
 import type { DocReturnItem, GetReturn } from "./collections/api/types";
+import type { VexWriteResult } from "./db/staleWrite";
 import { VexAccessConfigError } from "./access";
 
 import {
   find,
+  findIterator,
   type FindServerArgs,
   get,
   type GetServerArgs,
+  normalizeId,
+  type NormalizeIdServerArgs,
   search,
   type SearchServerArgs,
   publishedSlugs,
@@ -33,6 +47,11 @@ import {
   type CreateServerArgs,
   update,
   type UpdateServerArgs,
+  replace,
+  type ReplaceServerArgs,
+  system,
+  type SystemFindServerArgs,
+  type SystemGetServerArgs,
   remove,
   type RemoveServerArgs,
   collectionsApi,
@@ -76,15 +95,19 @@ import type { VersionSummary } from "./versions";
 export { resolveLivePreviewUrlServer as resolveLivePreviewUrlOnServer } from "./livePreview/api/resolve/server";
 export { buildDepthPopulate } from "./db/depth";
 
-export { find, get, search, publishedSlugs, create, update, remove, collectionsApi };
+export { find, findIterator, get, search, publishedSlugs, create, update, replace, system, remove, normalizeId, collectionsApi };
 export type {
   FindServerArgs,
   GetServerArgs,
+  NormalizeIdServerArgs,
   SearchServerArgs,
   PublishedSlug,
   PublishedSlugsServerArgs,
   CreateServerArgs,
   UpdateServerArgs,
+  ReplaceServerArgs,
+  SystemFindServerArgs,
+  SystemGetServerArgs,
   RemoveServerArgs,
 };
 export type { QueryIndexFieldsFor, VexWhere, VexWhereNode, VexWithIndex };
@@ -122,6 +145,18 @@ export interface VexCallbackApi {
     const D extends number = 0,
   >(
     args: Omit<FindServerArgs<VexDataModel, TCollectionSlug, TPopulate, D>, "ctx" | "config"> & {
+      unique: true;
+      limit?: never;
+      paginationOpts?: never;
+    },
+  ): Promise<DocReturnItem<TCollectionSlug, TPopulate, D> | null>;
+  find<
+    TCollectionSlug extends CollectionSlug,
+    const TPopulate extends PopulateShape<TCollectionSlug> = Record<string, never>,
+    const D extends number = 0,
+  >(
+    args: Omit<FindServerArgs<VexDataModel, TCollectionSlug, TPopulate, D>, "ctx" | "config"> & {
+      unique?: never;
       paginationOpts?: never;
     },
   ): Promise<DocReturnItem<TCollectionSlug, TPopulate, D>[]>;
@@ -131,9 +166,21 @@ export interface VexCallbackApi {
     const D extends number = 0,
   >(
     args: Omit<FindServerArgs<VexDataModel, TCollectionSlug, TPopulate, D>, "ctx" | "config"> & {
+      unique?: never;
       paginationOpts: PaginationOptions;
     },
   ): Promise<PaginationResult<DocReturnItem<TCollectionSlug, TPopulate, D>>>;
+
+  findIterator<
+    TCollectionSlug extends CollectionSlug,
+    const TPopulate extends PopulateShape<TCollectionSlug> = Record<string, never>,
+    const D extends number = 0,
+  >(
+    args: Omit<
+      FindServerArgs<VexDataModel, TCollectionSlug, TPopulate, D>,
+      "ctx" | "config" | "limit" | "paginationOpts" | "unique" | "sort"
+    >,
+  ): AsyncGenerator<DocReturnItem<TCollectionSlug, TPopulate, D>>;
 
   get<
     TCollectionSlug extends CollectionSlug,
@@ -148,8 +195,36 @@ export interface VexCallbackApi {
     const TPopulate extends PopulateShape<TCollectionSlug> = Record<string, never>,
     const D extends number = 0,
   >(
-    args: Omit<SearchServerArgs<VexDataModel, TCollectionSlug, TPopulate, D>, "ctx" | "config">,
+    args: Omit<SearchServerArgs<VexDataModel, TCollectionSlug, TPopulate, D>, "ctx" | "config"> & {
+      unique: true;
+      limit?: never;
+      paginationOpts?: never;
+    },
+  ): Promise<DocReturnItem<TCollectionSlug, TPopulate, D> | null>;
+  search<
+    TCollectionSlug extends CollectionSlug,
+    const TPopulate extends PopulateShape<TCollectionSlug> = Record<string, never>,
+    const D extends number = 0,
+  >(
+    args: Omit<SearchServerArgs<VexDataModel, TCollectionSlug, TPopulate, D>, "ctx" | "config"> & {
+      unique?: never;
+      paginationOpts?: never;
+    },
   ): Promise<DocReturnItem<TCollectionSlug, TPopulate, D>[]>;
+  search<
+    TCollectionSlug extends CollectionSlug,
+    const TPopulate extends PopulateShape<TCollectionSlug> = Record<string, never>,
+    const D extends number = 0,
+  >(
+    args: Omit<SearchServerArgs<VexDataModel, TCollectionSlug, TPopulate, D>, "ctx" | "config"> & {
+      unique?: never;
+      paginationOpts: PaginationOptions;
+    },
+  ): Promise<PaginationResult<DocReturnItem<TCollectionSlug, TPopulate, D>>>;
+
+  normalizeId<TCollectionSlug extends CollectionSlug>(
+    args: Omit<NormalizeIdServerArgs<VexDataModel, TCollectionSlug>, "ctx">,
+  ): GenericId<TCollectionSlug> | null;
 
   globals: {
     get<
@@ -163,6 +238,44 @@ export interface VexCallbackApi {
     find(
       args?: Omit<GenericGlobalsQueryServerArgs<VexDataModel>, "ctx" | "config">,
     ): Promise<VexDocumentGlobal[]>;
+  };
+
+  /**
+   * Read-only Convex system-table access (`_storage`, `_scheduled_functions`)
+   * — no access layer, same rationale as {@link VexServerApi.system}.
+   */
+  system: {
+    get<Table extends SystemTableNames>(
+      args: Omit<SystemGetServerArgs<VexDataModel, Table>, "ctx">,
+    ): Promise<DocumentByName<SystemDataModel, Table> | null>;
+    find<
+      Table extends SystemTableNames,
+      const IndexName extends IndexNames<NamedTableInfo<SystemDataModel, Table>> = IndexNames<
+        NamedTableInfo<SystemDataModel, Table>
+      >,
+    >(
+      args: Omit<SystemFindServerArgs<VexDataModel, Table, IndexName>, "ctx"> & { first: true },
+    ): Promise<DocumentByName<SystemDataModel, Table> | null>;
+    find<
+      Table extends SystemTableNames,
+      const IndexName extends IndexNames<NamedTableInfo<SystemDataModel, Table>> = IndexNames<
+        NamedTableInfo<SystemDataModel, Table>
+      >,
+    >(
+      args: Omit<SystemFindServerArgs<VexDataModel, Table, IndexName>, "ctx"> & { unique: true },
+    ): Promise<DocumentByName<SystemDataModel, Table> | null>;
+    find<
+      Table extends SystemTableNames,
+      const IndexName extends IndexNames<NamedTableInfo<SystemDataModel, Table>> = IndexNames<
+        NamedTableInfo<SystemDataModel, Table>
+      >,
+    >(
+      args: Omit<SystemFindServerArgs<VexDataModel, Table, IndexName>, "ctx"> & {
+        limit?: number;
+        first?: false;
+        unique?: false;
+      },
+    ): Promise<DocumentByName<SystemDataModel, Table>[]>;
   };
 }
 
@@ -189,6 +302,13 @@ export function createVexCallbackApi(props: {
         config,
         access: withAccess(args.access),
       } as never)) as unknown as VexCallbackApi["find"],
+    findIterator: ((args: { access?: AccessCallOptions }) =>
+      findIterator({
+        ...args,
+        ctx,
+        config,
+        access: withAccess(args.access),
+      } as never)) as unknown as VexCallbackApi["findIterator"],
     get: ((args: { access?: AccessCallOptions }) =>
       get({
         ...args,
@@ -203,6 +323,8 @@ export function createVexCallbackApi(props: {
         config,
         access: withAccess(args.access),
       } as never)) as unknown as VexCallbackApi["search"],
+    normalizeId: ((args: { collection: CollectionSlug; id: string }) =>
+      normalizeId({ ...args, ctx } as never)) as unknown as VexCallbackApi["normalizeId"],
     globals: {
       get: ((args: { access?: AccessCallOptions }) =>
         getGlobal({
@@ -218,6 +340,11 @@ export function createVexCallbackApi(props: {
           config,
           access: withAccess(args?.access),
         } as never)) as unknown as VexCallbackApi["globals"]["find"],
+    },
+    system: {
+      get: ((args: object) => system.get({ ...args, ctx } as never)) as unknown as VexCallbackApi["system"]["get"],
+      find: ((args: object) =>
+        system.find({ ...args, ctx } as never)) as unknown as VexCallbackApi["system"]["find"],
     },
   };
 }
@@ -265,7 +392,7 @@ type BoundPassthroughArgs<DataModel extends GenericDataModel> = {
   access?: AccessCallOptions;
 };
 
-/** The bound, overloaded `find` signature {@link VexServerApi} exposes — paginated when `paginationOpts` is given, an array otherwise. */
+/** The bound, overloaded `find` signature {@link VexServerApi} exposes — a single document or `null` when `unique: true`, paginated when `paginationOpts` is given, an array otherwise. */
 export interface BoundFind<DataModel extends GenericDataModel> {
   <
     TCollectionSlug extends CollectionSlug,
@@ -273,6 +400,18 @@ export interface BoundFind<DataModel extends GenericDataModel> {
     const D extends number = 0,
   >(
     args: BoundServerArgs<FindServerArgs<DataModel, TCollectionSlug, TPopulate, D>> & {
+      unique: true;
+      limit?: never;
+      paginationOpts?: never;
+    },
+  ): Promise<DocReturnItem<TCollectionSlug, TPopulate, D> | null>;
+  <
+    TCollectionSlug extends CollectionSlug,
+    const TPopulate extends PopulateShape<TCollectionSlug> = Record<string, never>,
+    const D extends number = 0,
+  >(
+    args: BoundServerArgs<FindServerArgs<DataModel, TCollectionSlug, TPopulate, D>> & {
+      unique?: never;
       paginationOpts?: never;
     },
   ): Promise<DocReturnItem<TCollectionSlug, TPopulate, D>[]>;
@@ -282,12 +421,13 @@ export interface BoundFind<DataModel extends GenericDataModel> {
     const D extends number = 0,
   >(
     args: BoundServerArgs<FindServerArgs<DataModel, TCollectionSlug, TPopulate, D>> & {
+      unique?: never;
       paginationOpts: PaginationOptions;
     },
   ): Promise<PaginationResult<DocReturnItem<TCollectionSlug, TPopulate, D>>>;
 }
 
-/** The bound, overloaded `search` signature {@link VexServerApi} exposes — paginated when `paginationOpts` is given, an array otherwise. */
+/** The bound, overloaded `search` signature {@link VexServerApi} exposes — a single document or `null` when `unique: true`, paginated when `paginationOpts` is given, an array otherwise. */
 export interface BoundSearch<DataModel extends GenericDataModel> {
   <
     TCollectionSlug extends CollectionSlug,
@@ -295,6 +435,18 @@ export interface BoundSearch<DataModel extends GenericDataModel> {
     const D extends number = 0,
   >(
     args: BoundServerArgs<SearchServerArgs<DataModel, TCollectionSlug, TPopulate, D>> & {
+      unique: true;
+      limit?: never;
+      paginationOpts?: never;
+    },
+  ): Promise<DocReturnItem<TCollectionSlug, TPopulate, D> | null>;
+  <
+    TCollectionSlug extends CollectionSlug,
+    const TPopulate extends PopulateShape<TCollectionSlug> = Record<string, never>,
+    const D extends number = 0,
+  >(
+    args: BoundServerArgs<SearchServerArgs<DataModel, TCollectionSlug, TPopulate, D>> & {
+      unique?: never;
       paginationOpts?: never;
     },
   ): Promise<DocReturnItem<TCollectionSlug, TPopulate, D>[]>;
@@ -304,9 +456,54 @@ export interface BoundSearch<DataModel extends GenericDataModel> {
     const D extends number = 0,
   >(
     args: BoundServerArgs<SearchServerArgs<DataModel, TCollectionSlug, TPopulate, D>> & {
+      unique?: never;
       paginationOpts: PaginationOptions;
     },
   ): Promise<PaginationResult<DocReturnItem<TCollectionSlug, TPopulate, D>>>;
+}
+
+/**
+ * The bound `findIterator` signature {@link VexServerApi} exposes — same
+ * streaming contract as the standalone `findIterator`, minus `auth`/`config`.
+ */
+export type BoundFindIterator<DataModel extends GenericDataModel> = <
+  TCollectionSlug extends CollectionSlug,
+  const TPopulate extends PopulateShape<TCollectionSlug> = Record<string, never>,
+  const D extends number = 0,
+>(
+  args: BoundServerArgs<Omit<FindServerArgs<DataModel, TCollectionSlug, TPopulate, D>, "limit" | "paginationOpts" | "unique" | "sort">>,
+) => AsyncGenerator<DocReturnItem<TCollectionSlug, TPopulate, D>>;
+
+/** The bound, overloaded `system.find` signature {@link VexServerApi} exposes — a single row or `null` when `first`/`unique` is set, an array (optionally capped by `limit`) otherwise. */
+export interface BoundSystemFind<DataModel extends GenericDataModel> {
+  <
+    Table extends SystemTableNames,
+    const IndexName extends IndexNames<NamedTableInfo<SystemDataModel, Table>> = IndexNames<
+      NamedTableInfo<SystemDataModel, Table>
+    >,
+  >(
+    args: SystemFindServerArgs<DataModel, Table, IndexName> & { first: true },
+  ): Promise<DocumentByName<SystemDataModel, Table> | null>;
+  <
+    Table extends SystemTableNames,
+    const IndexName extends IndexNames<NamedTableInfo<SystemDataModel, Table>> = IndexNames<
+      NamedTableInfo<SystemDataModel, Table>
+    >,
+  >(
+    args: SystemFindServerArgs<DataModel, Table, IndexName> & { unique: true },
+  ): Promise<DocumentByName<SystemDataModel, Table> | null>;
+  <
+    Table extends SystemTableNames,
+    const IndexName extends IndexNames<NamedTableInfo<SystemDataModel, Table>> = IndexNames<
+      NamedTableInfo<SystemDataModel, Table>
+    >,
+  >(
+    args: SystemFindServerArgs<DataModel, Table, IndexName> & {
+      limit?: number;
+      first?: false;
+      unique?: false;
+    },
+  ): Promise<DocumentByName<SystemDataModel, Table>[]>;
 }
 
 /** The full server API {@link vexServerApi} returns — every collection/global op, bound to `config` and a resolved `auth`. */
@@ -319,16 +516,23 @@ export interface VexServerApi<DataModel extends GenericDataModel> {
     args: BoundServerArgs<GetServerArgs<DataModel, TCollectionSlug, TPopulate, D>>,
   ) => Promise<GetReturn<TCollectionSlug, TPopulate, D>>;
   find: BoundFind<DataModel>;
+  findIterator: BoundFindIterator<DataModel>;
   search: BoundSearch<DataModel>;
   create: <TCollectionSlug extends CollectionSlug>(
     args: BoundServerArgs<CreateServerArgs<DataModel, TCollectionSlug>>,
-  ) => Promise<string>;
+  ) => Promise<GenericId<TCollectionSlug>>;
   update: <TCollectionSlug extends CollectionSlug>(
     args: BoundServerArgs<UpdateServerArgs<DataModel, TCollectionSlug>>,
-  ) => Promise<void>;
+  ) => Promise<VexWriteResult>;
+  replace: <TCollectionSlug extends CollectionSlug>(
+    args: BoundServerArgs<ReplaceServerArgs<DataModel, TCollectionSlug>>,
+  ) => Promise<VexWriteResult>;
   remove: <TCollectionSlug extends CollectionSlug>(
     args: BoundServerArgs<RemoveServerArgs<DataModel, TCollectionSlug>>,
   ) => Promise<void>;
+  normalizeId: <TCollectionSlug extends CollectionSlug>(
+    args: BoundServerArgs<NormalizeIdServerArgs<DataModel, TCollectionSlug>>,
+  ) => GenericId<TCollectionSlug> | null;
   publishedSlugs: <TCollectionSlug extends CollectionSlug>(
     args: BoundServerArgs<PublishedSlugsServerArgs<DataModel, TCollectionSlug>>,
   ) => Promise<PublishedSlug[]>;
@@ -345,7 +549,18 @@ export interface VexServerApi<DataModel extends GenericDataModel> {
     ) => Promise<VexDocumentGlobal[]>;
     upsert: <TSlug extends GlobalSlug = GlobalSlug>(
       args: BoundServerArgs<UpsertGlobalServerArgs<DataModel, TSlug>>,
-    ) => Promise<string>;
+    ) => Promise<VexWriteResult<GenericId<"vex_globals">>>;
+  };
+  /**
+   * Read-only Convex system-table access (`_storage`, `_scheduled_functions`).
+   * No access layer — see {@link SystemGetServerArgs} and
+   * {@link SystemFindServerArgs} for the rationale; callers gate who may call these.
+   */
+  system: {
+    get: <Table extends SystemTableNames>(
+      args: SystemGetServerArgs<DataModel, Table>,
+    ) => Promise<DocumentByName<SystemDataModel, Table> | null>;
+    find: BoundSystemFind<DataModel>;
   };
 }
 
@@ -389,6 +604,14 @@ export function vexServerApi<DataModel extends GenericDataModel>(options: {
         ...(await inject(rest.ctx, access?.bypass)),
       } as never)) as never;
     }) as BoundFind<DataModel>,
+    findIterator: (async function* (args: BoundPassthroughArgs<DataModel>) {
+      const { access, ...rest } = args;
+      yield* findIterator({
+        access,
+        ...rest,
+        ...(await inject(rest.ctx, access?.bypass)),
+      } as never);
+    }) as BoundFindIterator<DataModel>,
     search: (async (args: BoundPassthroughArgs<DataModel>) => {
       const { access, ...rest } = args;
       return (await search({
@@ -413,6 +636,14 @@ export function vexServerApi<DataModel extends GenericDataModel>(options: {
         ...(await inject(rest.ctx, access?.bypass)),
       } as never);
     },
+    replace: async (args) => {
+      const { access, ...rest } = args;
+      return await replace({
+        access,
+        ...rest,
+        ...(await inject(rest.ctx, access?.bypass)),
+      } as never);
+    },
     remove: async (args) => {
       const { access, ...rest } = args;
       return await remove({
@@ -421,6 +652,7 @@ export function vexServerApi<DataModel extends GenericDataModel>(options: {
         ...(await inject(rest.ctx, access?.bypass)),
       } as never);
     },
+    normalizeId: (args) => normalizeId(args as never),
     publishedSlugs: async (args) => {
       const { access, ...rest } = args;
       return await publishedSlugs({
@@ -454,6 +686,10 @@ export function vexServerApi<DataModel extends GenericDataModel>(options: {
           ...(await inject(rest.ctx, access?.bypass)),
         } as never);
       },
+    },
+    system: {
+      get: (args) => system.get(args),
+      find: ((args) => system.find(args as never)) as BoundSystemFind<DataModel>,
     },
   };
 }

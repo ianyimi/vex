@@ -141,6 +141,7 @@
    page #F5F5F5 · surface #FFFFFF · raised #FAFAFA · fg #0A0A0A
    ──────────────────────────────────────────────────────────────────────────── */
 :root {
+  --font-sans: var(--font-geist-sans);
   /* Surfaces — three elevation levels */
   --background:                  oklch(96.1% 0    0);            /* #F5F5F5 */
   --foreground:                  oklch(13.7% 0    0);            /* #0A0A0A */

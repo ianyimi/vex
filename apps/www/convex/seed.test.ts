@@ -1,8 +1,9 @@
 // @vitest-environment edge-runtime
 import { describe, expect, it } from "vitest"
 
-import { TABLE_SLUG_POSTS } from "~/db/constants"
+import { TABLE_SLUG_POLICIES, TABLE_SLUG_POSTS } from "~/db/constants"
 import { createConvexTest } from "~/testing/createConvexTest"
+import { create, find } from "~/vexcms/api"
 
 // Warm-up: the first `t.mutation` into `convex/seed.ts` otherwise pays
 // `vex.config.server`'s cold start (evaluating the whole site config) inside
@@ -25,13 +26,18 @@ describe("seed:reinit — announcement post D1 publish guard", () => {
   it("leaves a published row untouched (status and body) when the seed doc is still a draft", async () => {
     const t = createConvexTest()
     const publishedBody = [{ type: "p", children: [{ text: "The real launch post, written by the admin." }] }]
-    const postId = await t.run((ctx) =>
-      ctx.db.insert(TABLE_SLUG_POSTS, {
-        title: "VexCMS 0.1.0 is here",
-        slug: ANNOUNCEMENT_SLUG,
-        excerpt: "The real excerpt the admin wrote.",
-        vex_status: "published",
-        body: publishedBody,
+    await t.run((ctx) =>
+      create({
+        access: { bypass: true },
+        collection: TABLE_SLUG_POSTS,
+        ctx,
+        data: {
+          title: "VexCMS 0.1.0 is here",
+          slug: ANNOUNCEMENT_SLUG,
+          excerpt: "The real excerpt the admin wrote.",
+          body: publishedBody,
+        },
+        status: "published",
       }),
     )
 
@@ -39,7 +45,7 @@ describe("seed:reinit — announcement post D1 publish guard", () => {
 
     expect(report.skipped).toContain(`post:${ANNOUNCEMENT_SLUG} (published in admin; seed is draft)`)
     expect(report.patched).not.toContain(`post:${ANNOUNCEMENT_SLUG}`)
-    const doc = await t.run((ctx) => ctx.db.get(postId))
+    const [doc] = await t.run((ctx) => find({ access: { bypass: true }, collection: TABLE_SLUG_POSTS, ctx, drafts: true, withIndex: { name: "by_slug", range: (q) => q.eq("slug", ANNOUNCEMENT_SLUG) } }))
     expect(doc?.vex_status).toBe("published")
     expect(doc?.title).toBe("VexCMS 0.1.0 is here")
     expect(doc?.excerpt).toBe("The real excerpt the admin wrote.")
@@ -52,11 +58,14 @@ describe("seed:reinit — announcement post D1 publish guard", () => {
     const report = await t.mutation(internal.seed.reinit, {})
 
     expect(report.created).toContain(`post:${ANNOUNCEMENT_SLUG}`)
-    const doc = await t.run((ctx) =>
-      ctx.db
-        .query(TABLE_SLUG_POSTS)
-        .withIndex("by_slug", (q) => q.eq("slug", ANNOUNCEMENT_SLUG))
-        .first(),
+    const [doc] = await t.run((ctx) =>
+      find({
+        access: { bypass: true },
+        collection: TABLE_SLUG_POSTS,
+        ctx,
+        drafts: true,
+        withIndex: { name: "by_slug", range: (q) => q.eq("slug", ANNOUNCEMENT_SLUG) },
+      }),
     )
     expect(doc?.vex_status).toBe("draft")
     expect(doc?.title).toBe("VexCMS 0.1.0")
@@ -64,22 +73,62 @@ describe("seed:reinit — announcement post D1 publish guard", () => {
 
   it("patches a draft-only row in place with the current seeded copy", async () => {
     const t = createConvexTest()
-    const postId = await t.run((ctx) =>
-      ctx.db.insert(TABLE_SLUG_POSTS, {
-        title: "Stale draft title",
-        slug: ANNOUNCEMENT_SLUG,
-        excerpt: "Stale excerpt.",
-        vex_status: "draft",
-        body: [{ type: "p", children: [{ text: "Stale body." }] }],
+    await t.run((ctx) =>
+      create({
+        access: { bypass: true },
+        collection: TABLE_SLUG_POSTS,
+        ctx,
+        data: {
+          title: "Stale draft title",
+          slug: ANNOUNCEMENT_SLUG,
+          excerpt: "Stale excerpt.",
+          body: [{ type: "p", children: [{ text: "Stale body." }] }],
+        },
+        status: "draft",
       }),
     )
 
     const report = await t.mutation(internal.seed.reinit, {})
 
     expect(report.patched).toContain(`post:${ANNOUNCEMENT_SLUG}`)
-    const doc = await t.run((ctx) => ctx.db.get(postId))
+    const [doc] = await t.run((ctx) => find({ access: { bypass: true }, collection: TABLE_SLUG_POSTS, ctx, drafts: true, withIndex: { name: "by_slug", range: (q) => q.eq("slug", ANNOUNCEMENT_SLUG) } }))
     expect(doc?.vex_status).toBe("draft")
     expect(doc?.title).toBe("VexCMS 0.1.0")
     expect(JSON.stringify(doc?.body)).toContain("PLACEHOLDER")
+  })
+})
+
+describe("seed — legal pages and founding services", () => {
+  it("creates the policies and the founding/services pages on the first run", async () => {
+    const t = createConvexTest()
+
+    const report = await t.mutation(internal.seed.init, {})
+
+    expect(report.created).toContain("policy:terms")
+    expect(report.created).toContain("policy:refunds")
+    expect(report.created).toContain("policy:privacy")
+    expect(report.created).toContain("page:founding")
+    expect(report.created).toContain("page:services")
+    expect(report.created).not.toContain("page:privacy")
+  })
+
+  it("patches the policies and pages on a second reinit run, leaving exactly 3 published policies", async () => {
+    const t = createConvexTest()
+    await t.mutation(internal.seed.init, {})
+
+    const report = await t.mutation(internal.seed.reinit, {})
+
+    expect(report.patched).toContain("policy:terms")
+    expect(report.patched).toContain("policy:refunds")
+    expect(report.patched).toContain("policy:privacy")
+    expect(report.patched).toContain("page:founding")
+    expect(report.patched).toContain("page:services")
+
+    const policies = await t.run((ctx) => find({ access: { bypass: true }, collection: TABLE_SLUG_POLICIES, ctx, drafts: true }))
+    expect(policies).toHaveLength(3)
+    for (const policy of policies) {
+      expect(policy.vex_status).toBe("published")
+      expect(policy.body.length).toBeGreaterThan(0)
+    }
   })
 })

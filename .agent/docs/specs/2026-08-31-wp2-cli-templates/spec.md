@@ -871,8 +871,8 @@ file headings below — resolve under `packages/create-vexcms/templates/base-nex
 | `apps/test/src/vex.config.ts` | `src/vex.config.ts` | full rewrite — see below |
 | `apps/test/src/lib/utils.ts` | `src/lib/utils.ts` | verbatim |
 | `apps/test/src/db/constants/index.ts` | `src/db/constants/index.ts` | full rewrite — see below |
-| `apps/test/src/db/constants/auth.ts` | `src/db/constants/auth.ts` | full rewrite — see below |
-| `apps/test/src/auth/access.ts` | `src/auth/access.ts` | full rewrite — see below |
+| `apps/test/src/db/constants/auth.ts` | `src/db/constants/auth.ts` | full rewrite — see below. Roles `admin`/`user`/`editor`/`viewer` (2026-11-27); `viewer` is mirrored into apps/test, whose `editor` predates the template's and keeps its own matrix |
+| `apps/test/src/auth/access.ts` | `src/auth/access.ts` | full rewrite — see below. Template-authored `editor`/`viewer` blocks and `posts` resource (2026-11-27, spec `2026-11-27-template-posts-example`); apps/test carries the same `viewer` block |
 | `apps/test/src/auth/hasPermission.ts` | `src/auth/hasPermission.ts` | verbatim |
 | `apps/test/src/auth/server.ts` | `src/auth/server.ts` | verbatim |
 | `apps/test/src/auth/serverUtils.ts` | `src/auth/serverUtils.ts` | verbatim |
@@ -889,7 +889,9 @@ file headings below — resolve under `packages/create-vexcms/templates/base-nex
 | `apps/test/src/components/ui/{input,accordion,badge,textarea,dropdown-menu,separator,select,input-group,field,dialog,combobox,card,button,alert-dialog,label}.tsx` | `src/components/ui/*.tsx` | verbatim, zero delta — stock shadcn output |
 | `apps/test/src/vexcms/collections/users.ts` | `src/vexcms/collections/users.ts` | drop the `newUserFieldTest` field — see below |
 | `apps/test/src/vexcms/collections/images.ts` | `src/vexcms/collections/images.ts` | verbatim |
-| n/a (apps/test's is a marketing barrel) | `src/vexcms/collections/index.ts` | new 2-line barrel — see below |
+| n/a — template-authored | `src/vexcms/collections/posts.ts` | example collection, NOT translated from apps/test (its `posts` is the draft-workflow test surface with fixtures, tests and a `/posts/[slug]` route). Every wiring line in `index.ts`, `vex.config.ts`, `access.ts`, `convex/schema.ts` (base and marketing overlay) is marked `// Example: posts`. `template-diff` reports it CHANGED against apps/test by design |
+| base `src/auth/access.ts` + site resources | marketing-site `src/auth/access.ts` | overlay copy of base's access config plus `pages`/`headers`/`footers`/`themes`/`siteSettings` for `editor` (full) and `viewer` (read). Shared role blocks must stay identical to base's (2026-11-28) |
+| n/a (apps/test's is a marketing barrel) | `src/vexcms/collections/index.ts` | new 3-line barrel (`images`, `posts`, `users`) — see below |
 | `apps/test/src/app/layout.tsx` | `src/app/layout.tsx` | drop `ThemeScript`, `<ThemeStyle />`, `<ThemeLive />` (CMS theme system) — keep fonts/`ServerProviders`/`ClientProviders` — see below |
 | `apps/test/src/app/globals.css` | `src/app/globals.css` | verbatim |
 | `apps/test/src/app/(vexcms)/admin/layout.tsx` | `src/app/(vexcms)/admin/layout.tsx` | drop `<ThemeStyle scope="admin" />`, `<ThemeLive scope="admin" />` — see below |
@@ -3037,6 +3039,8 @@ export default function RoadmapBlock({ block }: BlockComponentProps) {
 | `marketing-site/src/components/SiteHeader.tsx` | `src/components/SiteHeader.tsx` | `import { RenderBlocks } from "@vexcms/ui"` (`:3`) → `from "@vexcms/react"`; `anyApi.headers.getFirst` (`:16`) now resolves against the `getFirst` query defined below (unchanged call site) |
 | `marketing-site/src/components/SiteFooter.tsx` | `src/components/SiteFooter.tsx` | Same single import-source edit, `anyApi.footers.getFirst` |
 | `marketing-site/src/lib/metadata.ts` | `src/lib/metadata.ts` | `fetchQuery(api.siteSettings.get)` (`:21`) unchanged — same query name, now backed by `getGlobal` instead of a dedicated table; ogImage-id → URL resolution (`:33-46`, elided in this step's reads) and the rest of the file carry over as-is; no drafts-related args anywhere in this file to strip |
+| `apps/www/src/lib/richTextNodes.ts` | `src/lib/richTextNodes.ts` | Verbatim copy, overlay-owned — richtext node builders (`paragraph`/`heading`/`bulletItem`/`link`) imported by the FAQ block config and `convex/seed.ts` (2026-11-29 LEGAL spec Step 6) |
+| `apps/www/src/components/RichTextContent.tsx` | `src/components/RichTextContent.tsx` | Verbatim copy, overlay-owned — wraps `RichText` (`@vexcms/richtext-plate/render`) and soft-navigates same-origin link clicks; rendered by the FAQ block (2026-11-29 LEGAL spec Step 6) |
 | `marketing-site/src/app/(frontend)/layout.tsx` | `src/app/(frontend)/layout.tsx` | Unchanged — already imports `SiteFooter`/`SiteHeader`/`ThemeStyle` by relative-to-`~` paths that resolve correctly once those files exist at the paths above |
 | `marketing-site/src/app/(frontend)/page.tsx` | `src/app/(frontend)/page.tsx` | `fetchQuery(api.pages.getBySlug, { slug: "home", _vexDrafts: false })` (`:15-18`) → drop `_vexDrafts: false` (the `getBySlug` below takes only `{ slug }`) |
 | `marketing-site/src/app/(frontend)/[slug]/page.tsx` | `src/app/(frontend)/[slug]/page.tsx` | Same `_vexDrafts` drop; `normalizeSlug(slug)` (`:5,10,15`) → inlined `slug && slug.length > 0 ? slug : "home"` (the reference imports `normalizeSlug` from a `~/lib/utils` that doesn't exist anywhere in the reference tree — unresolvable without either inventing an implementation or risking a `lib/utils.ts` overwrite that could drop base's `cn` export; inlining sidesteps both) |

@@ -297,7 +297,7 @@ naming the action.
 - **OK:** `commands/dev.ts`, `commands/deploy.ts`
 - **Not OK:** `commands/dev-server.ts`, `commands/StartDev.ts`
 
-### `@vexcms/better-auth`, `@vexcms/telemetry`, `create-vexcms`
+### `@vexcms/better-auth`, `@vexcms/telemetry`, `@vexcms/paddle`, `create-vexcms`
 
 #### better-auth-package-files
 
@@ -316,6 +316,16 @@ main export. `index.ts` stays type-only against `@vexcms/core`; `config.ts` (the
 
 - **OK:** `recordTelemetryEvent.ts`, `fitTelemetryEvent.test.ts`
 - **Not OK:** `RecordTelemetryEvent.ts`, `telemetry-settings.ts`
+
+#### paddle-package-files
+
+`packages/paddle/src/**` has one folder per subpath export: `collections/`
+(definitions, constants, and the dependency-free helpers both client and server
+import), `server/` (no Convex or React import) and `client/` (browser-only), each
+with an `index.ts` barrel and camelCase modules named after their main export.
+
+- **OK:** `server/verifyPaddleSignature.ts`, `client/openPaddleCheckout.test.ts`
+- **Not OK:** `server/VerifyPaddleSignature.ts`, `client/open-paddle-checkout.ts`
 
 #### create-vexcms-src-files
 

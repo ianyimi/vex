@@ -1,5 +1,62 @@
 # @vexcms/cli
 
+## 0.1.0-alpha.44
+
+## 0.1.0-alpha.43
+
+### Patch Changes
+
+- ba4f320: `vex dev` now builds the `~/*` alias in `convex/tsconfig.json` from your project's own layout.
+  It uses the root tsconfig's `~/*` target, and falls back to `src/` when that folder exists or
+  the project root when it doesn't. The `vex.types.ts` include follows `types.outputPath`. Before,
+  both were hardcoded to `src/`, which broke apps created without a `src/` folder (the default for
+  `create-next-app`). An existing `~/*` entry is still left alone.
+- ba4f320: `vex dev` no longer skips a generated table, such as `user`, when `convex/schema.ts` has a
+  computed key like `[TABLE_SLUG_ACCOUNTS]` imported through the `~/*` alias. It now resolves the
+  key through the project's own tsconfig, so this works on the first run, before
+  `convex/tsconfig.json` has the alias. When a key still can't be resolved, the "already listed"
+  fallback matches whole names only, so a `userId` field no longer counts as `user`.
+- ba4f320: `vex dev` commits a random project id to `package.json#vexcms.projectId` on first run (one
+  notice, never again) and sends it with every CLI event, alongside a `deploymentId` derived
+  from the dev/production Convex deployment. `vex deploy` now sends in CI. `vex telemetry
+status [--json]` prints the new ids. `server.telemetry: false` in `defineServerConfig`
+  disables every CLI event sent after the config loads.
+- ba4f320: New `vex doctor` command. It checks that a Next.js + Convex app has every piece VexCMS needs
+  and prints what's missing, with a link to the matching step of the
+  [add-to-existing-app guide](https://docs.vexcms.dev/guides/add-to-existing-app/). It never
+  changes a file. It exits 0 when every required step is in place, 1 when one is missing, and 2
+  when it can't inspect the project. `--json` prints the full report for CI and agents. `vex dev`
+  runs the offline checks on start and prints one line when a required one fails.
+
+## 0.1.0-alpha.42
+
+### Patch Changes
+
+- 3597ac4: `vex dev` and `vex deploy` run `convex` through `deno x` in a project with a `deno.lock`.
+  Before, a Deno project fell through to `npx`, which needs a separate Node.js and npm install.
+  When `deno` isn't on PATH (a Deno project checked out on a Node.js-only machine), they warn and
+  keep using `npx`.
+
+## 0.1.0-alpha.41
+
+### Patch Changes
+
+- 8d855a4: `vex dev` and `vex deploy` now warn when `convex/schema.ts` defines a table by hand that
+  `vex.schema.ts` also generates, and the two differ. Convex keeps using the hand-written table, so
+  the warning lists the fields and indexes that differ and links the
+  [adoption guide](https://docs.vexcms.dev/guides/adopt-existing-tables/). It also warns when an
+  index chained onto an imported generated table reuses a generated index name, which Convex
+  rejects. A hand-written copy that matches the generated table stays quiet. Each warning prints
+  once per `vex dev` session and again only when the difference changes.
+
+  A generated table now counts as already listed in `schema.ts` only when it is a `defineSchema`
+  key. Before, any text match was enough, so a new collection named `tags` was never added when
+  another table had a `tags` field. A computed key such as `[TABLE_SLUG_ACCOUNTS]` counts when it
+  resolves to a string constant in `schema.ts` or in a module `schema.ts` imports. Keys the CLI can't
+  read (spreads, other expressions) keep the old text match, so nothing is added twice.
+
+## 0.1.0-alpha.40
+
 ## 0.1.0-alpha.39
 
 ## 0.1.0-alpha.38

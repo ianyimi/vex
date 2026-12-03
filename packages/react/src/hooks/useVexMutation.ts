@@ -4,6 +4,9 @@ import { useConvexMutation } from "@convex-dev/react-query";
 import { useMutation, type UseMutationResult } from "@tanstack/react-query";
 import {
   VEX_REVALIDATE_BATCH_SIZE,
+  DRAFT_NOT_READABLE_ERROR_CODE,
+  extractVexErrorData,
+  readStaleWrite,
   type VexMutationOperation,
   type VexRevalidateChange,
 } from "@vexcms/core";
@@ -38,7 +41,8 @@ export interface UseVexMutationProps<TArgs extends DefaultFunctionArgs, TResult>
    * suppresses the toast entirely — for a caller that surfaces the error
    * itself (e.g. a field-level error on a form the user is still looking
    * at, or a fallback UI shown instead). Omitted/`undefined` falls back to
-   * a generic `"Request failed"` toast.
+   * a generic `"Request failed"` toast. A stale-write rejection never
+   * toasts: the edit view's conflict banner reports it.
    */
   errorToast?: false | (ExternalToast & { message?: string | React.ReactNode });
 }
@@ -108,6 +112,8 @@ export function useVexMutation<TArgs extends DefaultFunctionArgs, TResult>(
     mutationFn,
     onError: (error) => {
       if (props.errorToast === false) return;
+      if (readStaleWrite(error) !== undefined) return;
+      if (extractVexErrorData(error)?.code === DRAFT_NOT_READABLE_ERROR_CODE) return;
       if (props.errorToast) {
         const { message, description, position, ...data } = props.errorToast;
         toast.error(message ?? "Request failed", {

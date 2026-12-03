@@ -3,14 +3,15 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TELEMETRY_SCHEMA_VERSION } from "./constants";
 import { sendTelemetryEvent } from "./sendTelemetryEvent";
-import type { TelemetryEnv, TelemetryEvent } from "./types";
+import type { TelemetryEnv, CliTelemetryEvent } from "./types";
 
-function buildEvent(): TelemetryEvent {
+function buildEvent(): CliTelemetryEvent {
   return {
     schemaVersion: TELEMETRY_SCHEMA_VERSION,
     event: "dev",
     machineId: "machine-1",
     projectId: "project-1",
+    isCi: false,
     sentAt: new Date().toISOString(),
     environment: {
       vexVersions: {},

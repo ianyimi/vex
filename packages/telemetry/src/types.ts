@@ -161,6 +161,9 @@ export interface AnonymizedResource {
   storageAdapterKind?: StorageAdapterProtocol;
 }
 
+/** Resource/block id strategy: `"hashed"` for CLI events (stable per-project, salted by the committed secret); `"positional"` for runtime snapshots sent from a deployed admin, which never has the secret. */
+export type AnonymizeIds = { kind: "hashed"; projectSecret: string } | { kind: "positional" };
+
 /**
  * Privacy-reviewed shape of `VexConfig` sent as `TelemetryEvent.config`.
  * Every collection/global/media/block/field NAME is replaced by a generated
@@ -211,16 +214,19 @@ export interface AnonymizedConfig {
     hookCount: number;
   };
   storageAdapterKinds: StorageAdapterProtocol[];
+  idKind: "hashed" | "positional";
   /** Set only when `fitTelemetryEvent` dropped `resources`/`blocks`/`fields` to fit the size cap; every count and `features` field still reflects the real config. */
   truncated?: true;
 }
 
 /** The full payload one `vex dev`/`vex deploy`/`create-vexcms` run sends to the telemetry endpoint. */
-export interface TelemetryEvent {
+export interface CliTelemetryEvent {
   schemaVersion: typeof TELEMETRY_SCHEMA_VERSION;
   event: TelemetryEventName;
   machineId: string;
-  projectId: string;
+  projectId?: string;
+  deploymentId?: string;
+  isCi: boolean;
   sentAt: string;
   environment: TelemetryEnvironment;
   outcome: TelemetryOutcome;

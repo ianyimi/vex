@@ -12,6 +12,12 @@
 - Golden use cases — 4 demo examples (spec 2026-11-09-golden-use-cases)
 - Convex field-type coverage (spec 2026-11-22-field-type-coverage)
 - Project-init agent skill (spec 2026-11-22-project-init-agent-skill)
+- Template posts example collection + editor/viewer roles
+- Admin connection pill and config error banner (spec 2026-11-27-admin-connection-pill-config-banner)
+- 25a GUARD — stale-write guard (launch plan 25a; prompt in v0.1.0-final-sprint.md § 3c)
+- TEL — Runtime telemetry + receiver (spec 2026-11-28-runtime-telemetry)
+- 2026-11-28-init-existing-app — existing-app guide + vex doctor
+- LEGAL — legal pages, /founding, /services (spec 2026-11-29-legal-pages-founding-services)
 
 ## Inbox
 ### v0.1.0 launch track — work in this order (`.agent/docs/product/v0.1.0-launch-plan.md`)
@@ -33,7 +39,6 @@
 - Polish follow-up (list view): `isQueryAffectingViewSwitch` (useListViewUrlState.ts ~450) compares raw URL params, not the effective state, so an external link with an explicit param equal to the target view's default dims once on view switch (P3)
 - Template ships no dependency patches: scaffolded projects miss the @convex-dev/better-auth getToken x-forwarded-host remap (#422, dormant) and the better-auth-ui password-toggle label + footer-link nesting fixes; needs a package-manager-neutral fix or upstream PRs
 - betterAuthAdapter index parity: a custom Better Auth fieldName on an indexed field drops that compound index silently (candidates resolve through tableDef.fields[f].fieldName but adapter fields are keyed by the logical name) — lookups fall back to a full-table scan
-- 25a GUARD — stale-write guard (launch plan 25a; prompt in v0.1.0-final-sprint.md § 3c)
 - 25b TEL — runtime telemetry + production receiver (launch plan 25b; § 3c)
 - 25c ONBOARD — connection pill + config error banner (launch plan 25c; § 3c)
 - 25d TPL — base-template posts example + role constants (launch plan 25d; § 3c)
@@ -75,3 +80,5 @@
 - S — Harden the live demo: anonymous-user cleanup cron, anonymous sign-in rate limit, read-only proven by direct mutation calls, Convex sized for launch traffic, screenshot/video fallback (launch plan § S)
 - P — Launch analytics & monitoring: Vercel Web Analytics + Speed Insights on www and docs, template default, privacy page, Vercel spend + Convex usage alerts, uptime checks (launch plan § P)
 - Live preview across pages (spec 2026-11-11-live-preview-cross-page)
+- Adopt existing tables: guide + schema collision warning (spec 2026-11-25-adopt-existing-tables)
+- Package-manager support (spec 2026-11-27-package-manager-support)

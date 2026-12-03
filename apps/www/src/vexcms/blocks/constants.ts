@@ -9,3 +9,4 @@ export const BLOCK_SLUG_FOOTER = "footer" as const
 export const BLOCK_SLUG_CODE_SHOWCASE = "code_showcase" as const
 export const BLOCK_SLUG_STATS = "stats" as const
 export const BLOCK_SLUG_SPLIT = "split" as const
+export const BLOCK_SLUG_FOUNDING_CHECKOUT = "founding_checkout" as const

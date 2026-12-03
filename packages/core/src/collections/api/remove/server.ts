@@ -7,6 +7,8 @@ import { CRUD_ACTIONS, hasPermission } from "../../../access";
 import { resolveAccessCall } from "../../../access/resolveAccessCall";
 import { findDraftRow, listVersions } from "../../../versions/model";
 import { findCollectionConfig } from "../../../db/documents";
+import { createVexCallbackApi } from "../../../server";
+import { toVexMutationCtx } from "../../../db/context";
 import type { CollectionConfig } from "../../types";
 
 /**
@@ -148,6 +150,7 @@ export async function remove<
         doc: doc as never,
         collection,
         ctx: args.ctx,
+        vex: createVexCallbackApi({ ctx: toVexMutationCtx(args.ctx), config: args.config }),
         commitTs: args.ctx.db.vars.commitTs,
       });
     }

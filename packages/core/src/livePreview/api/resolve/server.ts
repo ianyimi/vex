@@ -21,7 +21,9 @@ import type { LivePreviewServerUrlResolver } from "../../types";
  * Gated by the same read permission the collection's own `get` enforces. Without
  * that check this endpoint is an unauthenticated oracle: the caller controls
  * `values`, the resolver may read anything through `ctx.db`, and the returned
- * URL can encode what it read.
+ * URL can encode what it read. A denied caller gets `undefined` and the resolver
+ * never runs — the same answer as "no preview", which the admin already hides for
+ * a caller who cannot read the resource, so the edit page renders instead of failing.
  *
  * @param props.ctx - Convex query context.
  * @param props.config - The resolved server config.
@@ -31,7 +33,8 @@ import type { LivePreviewServerUrlResolver } from "../../types";
  * @param props.documentId - The saved document's id, absent while it is being created.
  * @param props.values - The editor's current form values, merged over the saved document.
  * @returns The resolved preview URL, or `undefined` when this slug has no
- *   `{ server }` resolver or the resolver itself cannot resolve one yet.
+ *   `{ server }` resolver, the caller may not read it, or the resolver itself cannot
+ *   resolve one yet.
  */
 export async function resolveLivePreviewUrlServer<DataModel extends GenericDataModel>(props: {
   ctx: GenericQueryCtx<DataModel>;
@@ -62,16 +65,18 @@ export async function resolveLivePreviewUrlServer<DataModel extends GenericDataM
     : null;
   const previewDocument = { ...(savedDocument ?? {}), ...props.values };
 
-  if (props.config.access !== undefined) {
-    hasPermission({
-      throwOnDenied: true,
+  if (
+    props.config.access !== undefined &&
+    !hasPermission({
       access: props.config.access,
       user: props.auth?.user ?? null,
       organization: props.auth?.organization,
       resource: props.slug,
       action: CRUD_ACTIONS.read,
       data: previewDocument,
-    });
+    })
+  ) {
+    return undefined;
   }
 
   // The resolver is declared against the project's own data model, which this
