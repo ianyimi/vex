@@ -10,9 +10,21 @@ import {
   type VexDocument,
 } from "@vexcms/core";
 import { fieldToDisplayComponent } from "../../../../fields";
+import { LocalDateTime } from "../../../../ui/LocalDateTime";
 import { ScrollSection } from "../../../../ui/ScrollSection";
 import { Skeleton } from "../../../../ui/skeleton";
 import { PeekCopyButton, peekFieldCopyText } from "./ListViewPeekCopyButton";
+
+/**
+ * `_creationTime` as relative time ("3 hours ago") — clock-dependent, so it
+ * renders through `LocalDateTime`.
+ *
+ * @param value - `_creationTime` in milliseconds.
+ * @returns The relative-time string.
+ */
+function formatCreatedRelative(value: number): string {
+  return formatDistanceToNow(new Date(value), { addSuffix: true });
+}
 
 /**
  * One Fields-tab row: label, mono key, value, and a copy button.
@@ -87,10 +99,6 @@ export function ListViewPeekFieldsTab<TDocument extends VexDocument = VexDocumen
     document !== undefined && typeof document._creationTime === "number" && canReadCreationTime
       ? new Date(document._creationTime).toISOString()
       : undefined;
-  const creationRelative =
-    document !== undefined && typeof document._creationTime === "number" && canReadCreationTime
-      ? formatDistanceToNow(new Date(document._creationTime), { addSuffix: true })
-      : undefined;
   const showCreatedRow = document !== undefined ? creationIso !== undefined : canReadCreationTime;
 
   return (
@@ -109,7 +117,7 @@ export function ListViewPeekFieldsTab<TDocument extends VexDocument = VexDocumen
             <div className="space-y-0.5">
               <p>{creationIso}</p>
               <p className="text-xs text-muted-foreground">
-                {document!._creationTime} · {creationRelative}
+                {document!._creationTime} · <LocalDateTime value={document!._creationTime} format={formatCreatedRelative} />
               </p>
             </div>
           ) : (

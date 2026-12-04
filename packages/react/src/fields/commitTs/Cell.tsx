@@ -9,6 +9,7 @@ import { VexLink } from "../../ui";
 import { adminHref } from "../../admin/adminHref";
 import { useVexConfig } from "../../config/VexConfigContext";
 import { formatCommitTsFieldValue } from "./utils";
+import { LocalDateTime } from "../../ui/LocalDateTime";
 
 /**
  * `commitTs` field cell component for the data-table list view.
@@ -22,10 +23,11 @@ import { formatCommitTsFieldValue } from "./utils";
 export function CommitTsFieldCell<TData extends TDocument = TDocument>(
   props: CellComponentProps<CommitTsField, TData>,
 ) {
-  if (props.value === undefined || props.value === null) return <span>—</span>;
   const config = useVexConfig();
+  if (props.value === undefined || props.value === null) return <span>—</span>;
+  const format = props.fieldDef.admin.format;
   const content = (
-    <span>{formatCommitTsFieldValue({ value: props.value, format: props.fieldDef.admin.format })}</span>
+    <LocalDateTime value={props.value} format={(value) => formatCommitTsFieldValue({ value, format })} />
   );
   if (!props.isTitleField) return content;
   return (

@@ -2,6 +2,7 @@
 
 import { useId, type ReactNode } from "react";
 import { formatDateFieldValue } from "../fields/date/utils";
+import { LocalDateTime } from "../ui/LocalDateTime";
 
 /** `time` precision `DocumentTimestamps` renders its "Created at" value at — matches the injected `updatedAt` field. */
 const CREATED_AT_TIME = {
@@ -9,6 +10,16 @@ const CREATED_AT_TIME = {
   use12HourFormat: true,
   timePicker: { hour: true, minute: true, second: true },
 } as const;
+
+/**
+ * Formats `_creationTime` at {@link CREATED_AT_TIME} precision.
+ *
+ * @param value - `_creationTime` in milliseconds.
+ * @returns The formatted date-time string.
+ */
+function formatCreatedAt(value: number): string {
+  return formatDateFieldValue({ value, time: CREATED_AT_TIME });
+}
 
 /**
  * Read-only "Created at" shown in an edit view's sidebar for an existing
@@ -40,10 +51,7 @@ export function DocumentTimestamps(props: {
         Created at
       </span>
       <p className="group-data-[disabled=true]/field:opacity-50">
-        {formatDateFieldValue({
-          value: props.creationTime,
-          time: CREATED_AT_TIME,
-        })}
+        <LocalDateTime value={props.creationTime} format={formatCreatedAt} />
       </p>
     </div>
   );

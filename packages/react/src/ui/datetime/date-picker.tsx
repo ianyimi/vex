@@ -51,6 +51,7 @@ import { cn } from "../../utils/cn";
 import { Button, buttonVariants } from "../button";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { ScrollArea } from "../scroll-area";
+import { LocalDateTime } from "../LocalDateTime";
 
 export type CalendarProps = Omit<
   React.ComponentProps<typeof DayPicker>,
@@ -279,13 +280,16 @@ export function DateTimePicker({
     return open ? date : initDate;
   }, [date, value, open]);
 
-  const dislayFormat = useMemo(() => {
-    if (!displayValue) return "Pick a date";
-    return format(
-      displayValue,
-      `${!hideTime ? "MMM" : "MMMM"} d, yyyy${!hideTime ? (use12HourFormat ? " hh:mm:ss a" : " HH:mm:ss") : ""}`,
-    );
-  }, [displayValue, hideTime, use12HourFormat]);
+  // Rendered through `LocalDateTime`: with no explicit `timezone`, the value
+  // formats in the runtime's timezone, which differs between server and browser.
+  const formatDisplayValue = useCallback(
+    (ms: number) =>
+      format(
+        new TZDate(ms, timezone),
+        `${!hideTime ? "MMM" : "MMMM"} d, yyyy${!hideTime ? (use12HourFormat ? " hh:mm:ss a" : " HH:mm:ss") : ""}`,
+      ),
+    [timezone, hideTime, use12HourFormat],
+  );
 
   return (
     <Popover open={open && !disabled} onOpenChange={(next) => setOpen(next && !disabled)} modal={modal}>
@@ -328,7 +332,11 @@ export function DateTimePicker({
                 >
                   <div className="flex-grow flex items-center">
                     <CalendarIcon className="mr-2 size-4" />
-                    {dislayFormat}
+                    {displayValue ? (
+                      <LocalDateTime value={displayValue.getTime()} format={formatDisplayValue} />
+                    ) : (
+                      "Pick a date"
+                    )}
                   </div>
                   {clearable && value && !disabled && (
                     <button

@@ -1,7 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { adminCollectionCookieName, checkbox, defineAccess, defineCollection, defineConfig, getDataFields, parseAdminCollectionCookie, select, text, type AdminDataField } from "@vexcms/core";
+import { adminCollectionCookieName, checkbox, date, defineAccess, defineCollection, defineConfig, getDataFields, parseAdminCollectionCookie, select, text, type AdminDataField } from "@vexcms/core";
+import { hydrateAndAssert, renderToServerString } from "../../../testing/ssrHydration";
 import { VexConfigProvider } from "../../../config/VexConfigContext";
 import { VexAuthProvider } from "../../../auth/VexAuthContext";
 import { LIST_VIEW_FILTER_STATUS_FIELD_KEY } from "./listViewFilterOperators";
@@ -138,6 +139,33 @@ describe("ListViewFilterChips", () => {
     );
     await user.click(screen.getByRole("button", { name: /Remove Title = eq Hello filter/ }));
     expect(onWhereChange).toHaveBeenCalledWith(null);
+  });
+
+  // Regression: a date chip formatted in the server's timezone failed hydration
+  // at the admin's document root. The remove button's accessible name must also
+  // follow the browser's time (React never patches a mismatched `aria-label`).
+  it("hydrates a date-filter chip without a mismatch, naming its remove button with the browser's time", async () => {
+    const datedCollection = defineCollection({
+      slug: "dated_posts",
+      fields: { publishedAt: date({ label: "Published" }) },
+    });
+    const value = Date.UTC(2026, 8, 2, 23, 1, 0);
+    const element = (
+      <ListViewFilterChips
+        collection={datedCollection}
+        where={{ field: "publishedAt", op: "gt", value }}
+        onWhereChange={vi.fn()}
+        visible={true}
+        filterValueTitles={{}}
+      />
+    );
+    // The server runs in another timezone (simulated by shifting local hours).
+    const getHours = vi.spyOn(Date.prototype, "getHours").mockReturnValue(7);
+    const serverHtml = renderToServerString(element);
+    getHours.mockRestore();
+    await hydrateAndAssert(serverHtml, element, async (container) => {
+      expect(within(container).getByRole("button", { name: /^Remove Published .* Sep 2, 2026 11:01 PM filter$/ })).toBeInTheDocument();
+    });
   });
 
   it("hides a chip for a field the viewer can't read, keeping a sibling readable chip (access-system-fields.md decision 2b)", () => {

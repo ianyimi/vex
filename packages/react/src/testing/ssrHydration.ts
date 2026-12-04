@@ -8,7 +8,9 @@ import { expect, vi } from "vitest";
  * Shared hydration-check core: hydrates `html` into a fresh container,
  * asserts 0 recoverable errors / hydration warnings, optionally runs
  * `afterHydrate` and re-checks, then always cleans up. Used by
- * {@link assertHydratesWithoutMismatch} (`renderToString`-produced `html`).
+ * {@link assertHydratesWithoutMismatch} (`renderToString`-produced `html`), and directly by
+ * tests whose server HTML must come from a different environment than the client render
+ * (e.g. another timezone).
  *
  * @param html - Server-rendered markup to hydrate `element` into.
  * @param element - The same element `html` was rendered from, passed to `hydrateRoot`.
@@ -16,7 +18,7 @@ import { expect, vi } from "vitest";
  *   the recoverable-error/hydration-warning assertions re-run. Receives the
  *   live `container` element.
  */
-async function hydrateAndAssert(
+export async function hydrateAndAssert(
   html: string,
   element: ReactElement,
   afterHydrate?: (container: HTMLElement) => Promise<void>,
@@ -105,4 +107,24 @@ export async function assertHydratesWithoutMismatch(
   afterHydrate?: (container: HTMLElement) => Promise<void>,
 ): Promise<void> {
   await hydrateAndAssert(renderToString(element), element, afterHydrate);
+}
+
+/**
+ * `renderToString` with `window` hidden, so components that branch on
+ * `typeof window === "undefined"` (e.g. `LocalDateTime`) take their real
+ * server path — jsdom otherwise defines `window` during server rendering too.
+ * Pair with {@link hydrateAndAssert} to hydrate the result.
+ *
+ * @param element - The element to render as the server would.
+ * @returns The server markup.
+ */
+export function renderToServerString(element: ReactElement): string {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", { value: undefined, configurable: true, writable: true });
+  try {
+    return renderToString(element);
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, "window", descriptor);
+    else delete (globalThis as { window?: unknown }).window;
+  }
 }

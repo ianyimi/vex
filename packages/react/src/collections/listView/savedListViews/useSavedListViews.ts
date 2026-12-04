@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useConvex } from "convex/react";
 import {
@@ -30,6 +30,7 @@ import { listViews } from "../../api/listViews/client";
 import { useFieldPermissions } from "../../../access";
 import { useVexConfig } from "../../../config/VexConfigContext";
 import { useLocalSavedListViews } from "./localSavedListViewsStore";
+import { useIsHydrated } from "../../../hooks/useIsHydrated";
 
 /** One merged saved view, display-ready. */
 export interface SavedListViewEntry<TFieldSlug extends string = string> {
@@ -391,27 +392,6 @@ function mergeListViews<TFieldSlug extends string>(props: {
 }
 
 /**
- * Whether `local` views (via {@link useLocalSavedListViews}) have definitely been
- * read from `localStorage` at least once this page load — `false` during
- * SSR and the very first (hydration-matching) client render, `true` from
- * the next commit onward. `useSyncExternalStore`-based, same mechanism and
- * timing `useLocalSavedListViews`'s own hook uses, so by the time this flips `true`
- * `useLocalSavedListViews`'s return value is guaranteed to already be the real,
- * resynced one (both resync in the SAME commit, before any effect runs) —
- * required for {@link mergeListViews}'s `localHydrated` gate to never prune
- * a real, not-yet-read local view's placeholder (which would reintroduce
- * the mount-flash the cookie index exists to prevent).
- * @returns `false` during SSR and the first client render, `true` once `useSyncExternalStore` has resynced post-hydration.
- */
-function useIsHydrated(): boolean {
-  return useSyncExternalStore(
-    () => () => {},
-    () => true,
-    () => false,
-  );
-}
-
-/**
  * The config/default/local-view plumbing {@link useSavedListViews} shares with every other
  * caller that needs the resolved collection/config/local/default-view pieces, independent
  * of the shared-views query itself (which {@link useSavedListViews} alone reads).
@@ -461,6 +441,8 @@ export function useSavedListViewsCommon<
     project: convex.url,
     collection: props.collection,
   }) as VexViewConfig<TFieldSlug>[];
+  // Flips in the SAME commit `useLocalSavedListViews` resyncs from `localStorage`, so
+  // `mergeListViews`' `localHydrated` gate never prunes a not-yet-read local view.
   const localHydrated = useIsHydrated();
   return { collection, rawConfigViews, configViews, defaultView, localViews, localHydrated, fieldPermissions, project: convex.url };
 }

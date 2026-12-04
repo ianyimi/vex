@@ -1,9 +1,10 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import { getDataFields, VERSION_STATUSES, type AdminDataField, type CollectionConfig, type VexWhereNode } from "@vexcms/core";
 import { Badge, Button, Icon } from "../../../ui";
+import { LocalDateTime } from "../../../ui/LocalDateTime";
 import { useVexConfig } from "../../../config/VexConfigContext";
 import { useCanReadField } from "../../../access";
 import { formatDateFieldValue } from "../../../fields/date/utils";
@@ -143,6 +144,10 @@ export function resolveFilterFieldLabel(field: string, dataFields: Record<string
  */
 export function ListViewFilterChips(props: ListViewFilterChipsProps): ReactNode {
   const dnf = useMemo(() => toListViewFilterGroups({ where: props.where }), [props.where]);
+  // Chip accessible names come from the chip text via `aria-labelledby` (not a
+  // string `aria-label`): a date chip's text is only final after hydration
+  // (`LocalDateTime`), and React never patches a mismatched attribute.
+  const idBase = useId();
   const lockedDnf = useMemo(() => toListViewFilterGroups({ where: props.lockedWhere }), [props.lockedWhere]);
   const dataFields = useMemo(
     () => getDataFields({ fields: props.collection.fields }),
@@ -177,12 +182,21 @@ export function ListViewFilterChips(props: ListViewFilterChipsProps): ReactNode 
     props.onWhereChange(fromListViewFilterGroups({ groups: nextGroups }) ?? null);
   }
 
-  function chipTextFor(row: ListViewFilterLeaf<string>): string {
+  function chipTextFor(row: ListViewFilterLeaf<string>): ReactNode {
     const op = listFilterOpOf({ leaf: row });
     const fieldLabel = resolveFilterFieldLabel(row.field, dataFields);
-    return op === "isEmpty" || op === "isNotEmpty"
-      ? `${fieldLabel} ${LIST_VIEW_FILTER_OP_LABELS[op]}`
-      : `${fieldLabel} ${LIST_VIEW_FILTER_OP_LABELS[op]} ${formatFilterChipValue(row, dataFields, props.filterValueTitles)}`;
+    if (op === "isEmpty" || op === "isNotEmpty") return `${fieldLabel} ${LIST_VIEW_FILTER_OP_LABELS[op]}`;
+    const field = dataFields[row.field];
+    if (field?.type === "date" && typeof row.value === "number") {
+      const time = field.time;
+      return (
+        <>
+          {`${fieldLabel} ${LIST_VIEW_FILTER_OP_LABELS[op]} `}
+          <LocalDateTime value={row.value} format={(value) => formatDateFieldValue({ value, time })} />
+        </>
+      );
+    }
+    return `${fieldLabel} ${LIST_VIEW_FILTER_OP_LABELS[op]} ${formatFilterChipValue(row, dataFields, props.filterValueTitles)}`;
   }
 
   return (
@@ -201,19 +215,21 @@ export function ListViewFilterChips(props: ListViewFilterChipsProps): ReactNode 
     // wrap decision, which is what stacked `Clear all` under the chip
     // before).
     <div className="contents">
+      {/* Name fragments for the Remove buttons' `aria-labelledby`; `hidden` elements still name. */}
+      <span id={`${idBase}-remove`} hidden>
+        Remove
+      </span>
+      <span id={`${idBase}-filter`} hidden>
+        filter
+      </span>
       {lockedGroups.map((group, groupIndex) =>
         group.rows.map((row, rowIndex) => {
           if (!canReadField(row.field)) return null;
-          const chipText = chipTextFor(row);
           return (
-            <Badge
-              key={`locked-${groupIndex}-${rowIndex}`}
-              variant="outline"
-              className="shrink-0 gap-1"
-              aria-label={`${chipText} (set by this view, not editable)`}
-            >
+            <Badge key={`locked-${groupIndex}-${rowIndex}`} variant="outline" className="shrink-0 gap-1">
               <Icon name="Lock" className="size-3" />
-              {chipText}
+              {chipTextFor(row)}
+              <span className="sr-only"> (set by this view, not editable)</span>
             </Badge>
           );
         }),
@@ -221,15 +237,15 @@ export function ListViewFilterChips(props: ListViewFilterChipsProps): ReactNode 
       {groups.map((group, groupIndex) =>
         group.rows.map((row, rowIndex) => {
           if (!canReadField(row.field)) return null;
-          const chipText = chipTextFor(row);
+          const chipTextId = `${idBase}-chip-${groupIndex}-${rowIndex}`;
           return (
             <Badge key={`${groupIndex}-${rowIndex}`} variant="secondary" className="shrink-0 gap-1 pr-1">
-              {chipText}
+              <span id={chipTextId}>{chipTextFor(row)}</span>
               <Button
                 variant="ghost"
                 size="icon-xs"
                 icon="X"
-                aria-label={`Remove ${chipText} filter`}
+                aria-labelledby={`${idBase}-remove ${chipTextId} ${idBase}-filter`}
                 onClick={() => handleRemoveRow(groupIndex, rowIndex)}
               />
             </Badge>
