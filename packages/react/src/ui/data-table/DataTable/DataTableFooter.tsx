@@ -4,6 +4,9 @@ import type { ReactNode } from "react";
 import { Button } from "../../button";
 import { Skeleton } from "../../skeleton";
 
+/** Locale for the footer's row counts — fixed so the server and browser render identical text. */
+const COUNT_LOCALE = "en-US";
+
 export interface DataTableFooterProps {
   dataLength: number;
   isInitialLoading: boolean;
@@ -69,8 +72,10 @@ export function DataTableFooter({
         )
       ) : (
         <>
+          {/* Counts format in a fixed locale: the server's default locale and the
+              browser's can differ ("1,234" vs "1.234"), which would fail hydration. */}
           <p className="text-sm text-muted-foreground">
-            Showing {dataLength.toLocaleString()}
+            Showing {dataLength.toLocaleString(COUNT_LOCALE)}
             {totalCount !== null && totalCount !== undefined ? (
               <>
                 {" "}
@@ -80,7 +85,7 @@ export function DataTableFooter({
                     bigger than the capped count, e.g. a per-view `countLimit` lower
                     than the rows actually loaded), the floor itself must rise to at least
                     `dataLength` so the footer never reads "Showing 100 of 50+". */}
-                {(totalDocsCapped ? Math.max(totalCount, dataLength) : totalCount).toLocaleString()}
+                {(totalDocsCapped ? Math.max(totalCount, dataLength) : totalCount).toLocaleString(COUNT_LOCALE)}
                 {totalDocsCapped ? "+" : ""}
               </>
             ) : null}

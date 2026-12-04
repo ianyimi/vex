@@ -28,15 +28,11 @@ interface ThemeContextValue {
   /** Set the theme and persist to localStorage. */
   setTheme: (theme: Theme) => void;
   /**
-   * `false` on the server AND on the client's FIRST render (identical both
-   * sides — this state literally starts `false` and only ever flips via an
-   * effect, which never runs during SSR and never runs before hydration's
-   * own first client render either), `true` from the moment client effects
-   * have run once. `ThemeToggle` (`./ThemeToggle.tsx`) gates its icon on
-   * this — not on `theme`/`resolvedTheme` directly — so a caller that reads
-   * anything client-only to pick an icon (a persisted theme, an OS
-   * preference) can never produce a server/first-client-render mismatch:
-   * every such read only ever happens inside an effect, after this flips.
+   * `false` on the server and the client's first render, `true` once the
+   * provider's client effects have run. Only safe for UI rendered in the
+   * provider's own commit: content inside a streamed `<Suspense>` boundary
+   * can hydrate after this is already `true` and mismatch the server. Gate
+   * such content on its own hydration instead (as `ThemeToggle` does).
    */
   mounted: boolean;
 }
@@ -142,41 +138,28 @@ export function ThemeProvider({
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
   const [mounted, setMounted] = useState(false);
 
-  // Load the persisted theme on mount, if it is readable at all. Also flips
-  // `mounted` — both are gated on this SAME effect because both represent
-  // "client-only state is now safe to read": `ThemeToggle` must not pick an
-  // icon off a persisted/OS-level preference before this has run.
-  //
-  // Plain `useEffect`, NOT `useIsomorphicLayoutEffect` — deliberately: a
-  // layout effect is scheduled as part of the SAME commit as the Suspense
-  // boundary it happens to sit above (`AdminLayout`'s sidebar, resolved via
-  // `use(authPromise)`), and React defers/re-fires layout effects around a
-  // boundary's reveal (documented: "When the content is ready to be shown
-  // again, React will fire the layout Effects again" — `react.dev/reference/
-  // react/Suspense`). Developer-reported bug: on a real streamed admin page
-  // (never reproduced with a synchronous CSR-only render), this toggle
-  // stayed disabled indefinitely even once the real, permission-filtered
-  // nav had settled — `mounted`'s OWN flip never ran. `ThemeToggle`'s
-  // enable/icon-switch is explicitly documented as NOT needing pre-paint
-  // synchronicity (see its own doc comment: "there is never a size/position
-  // change at the enable/icon switch, only the ICON and `disabled` state
-  // updating in place" — a one-frame-later flip is invisible by design), so
-  // there is no correctness reason for this specific effect to be a layout
-  // effect. A passive effect is scheduled independently of any sibling
-  // Suspense boundary's reveal timing and is guaranteed to run for every
-  // committed mount — swapping to it removes the dependency on that timing
-  // entirely instead of working around one more special case of it. The
-  // SECOND effect below (applying `.dark`/`prefers-color-scheme`) stays a
-  // layout effect: unlike this one, it IS paint-timing-sensitive (a flash of
-  // the wrong theme is visible), and it sits on `ThemeProvider` itself, never
-  // inside a descendant Suspense boundary.
-  useEffect(() => {
+  // Restore the persisted theme BEFORE paint. The `.dark` effect below is a
+  // layout effect too, and it runs first with `defaultTheme`: if the stored
+  // theme only landed in a passive effect, a frame with the default theme's
+  // `.dark` state could paint whenever the stored theme differs from it (and
+  // every `transition-all` button visibly animates through that frame).
+  // Setting state in a layout effect re-renders synchronously, before paint.
+  useIsomorphicLayoutEffect(() => {
     const stored = readStoredTheme(storageKey);
     if (stored) {
       setThemeState(stored);
     }
-    setMounted(true);
   }, [storageKey]);
+
+  // `mounted` flips in a plain `useEffect`, NOT a layout effect: a layout
+  // effect is scheduled with the Suspense boundary it sits above
+  // (`AdminLayout`'s sidebar, resolved via `use(authPromise)`), and React
+  // defers/re-fires layout effects around a boundary's reveal
+  // (`react.dev/reference/react/Suspense`) — the flip could stall. A passive
+  // effect is guaranteed to run for every committed mount.
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useIsomorphicLayoutEffect(() => {
     const html = document.documentElement;

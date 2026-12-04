@@ -1,7 +1,9 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import { createElement } from "react";
+import { describe, expect, it, vi } from "vitest";
 import { DocumentTimestamps } from "./DocumentTimestamps";
 import { formatDateFieldValue } from "../fields/date/utils";
+import { hydrateAndAssert, renderToServerString } from "../testing/ssrHydration";
 
 describe("DocumentTimestamps", () => {
   it("renders nothing when creationTime is undefined", () => {
@@ -38,5 +40,22 @@ describe("DocumentTimestamps", () => {
     const group = screen.getByRole("group");
     expect(group).toHaveAttribute("data-disabled", "true");
     expect(screen.getByText("Created at").className).toContain("group-data-[disabled=true]/field:opacity-50");
+  });
+
+  // Regression (prod, developer report): the server (UTC) and the browser
+  // (local timezone) formatted `_creationTime` differently, so hydration failed
+  // at the document root — React stripped `<html>`'s `.dark` and re-created
+  // every element, flashing the edit view's buttons through the light theme.
+  // The server's different timezone is simulated by shifting local hours
+  // (the test process itself runs in UTC).
+  it("hydrates cleanly when the server and browser timezones differ", async () => {
+    const timestamp = Date.UTC(2026, 8, 2, 23, 1, 42);
+    const element = createElement(DocumentTimestamps, { creationTime: timestamp });
+    const getHours = vi.spyOn(Date.prototype, "getHours").mockReturnValue(7);
+    const serverHtml = renderToServerString(element);
+    getHours.mockRestore();
+    await hydrateAndAssert(serverHtml, element, async (container) => {
+      expect(within(container).getByRole("group")).toHaveTextContent("Sep 2, 2026 11:01:42 PM");
+    });
   });
 });

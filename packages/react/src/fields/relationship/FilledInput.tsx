@@ -15,6 +15,7 @@ import { AccessDeniedItemRow } from "../../access";
 import { get } from "../../client";
 import { resolveRelationshipPreview } from "./preview";
 import { formatDateFieldValue } from "../date/utils";
+import { LocalDateTime } from "../../ui/LocalDateTime";
 import { cn } from "../../utils/cn";
 
 /**
@@ -27,6 +28,16 @@ const UPDATED_AT_TIME: DateField["time"] = {
   use12HourFormat: true,
   timePicker: { hour: true, minute: true, second: true },
 };
+
+/**
+ * Formats a target document's `updatedAt` at {@link UPDATED_AT_TIME} precision.
+ *
+ * @param value - `updatedAt` in milliseconds.
+ * @returns The formatted date-time string.
+ */
+function formatUpdatedAt(value: number): string {
+  return formatDateFieldValue({ value, time: UPDATED_AT_TIME });
+}
 
 /**
  * Props for {@link RelationshipFilledState}.
@@ -273,10 +284,7 @@ function RelationshipItemRow({
             {updatedAt !== undefined && (
               <span className="text-xs text-muted-foreground">
                 Updated{" "}
-                {formatDateFieldValue({
-                  value: updatedAt,
-                  time: UPDATED_AT_TIME,
-                })}
+                <LocalDateTime value={updatedAt} format={formatUpdatedAt} />
               </span>
             )}
           </div>

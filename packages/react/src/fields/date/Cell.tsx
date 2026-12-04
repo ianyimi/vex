@@ -9,6 +9,7 @@ import { VexLink } from "../../ui";
 import { adminHref } from "../../admin/adminHref";
 import { useVexConfig } from "../../config/VexConfigContext";
 import { formatDateFieldValue } from "./utils";
+import { LocalDateTime } from "../../ui/LocalDateTime";
 
 /**
  * Date field cell component for the data-table list view.
@@ -29,11 +30,10 @@ import { formatDateFieldValue } from "./utils";
 export function DateFieldCell<TData extends TDocument = TDocument>(
   props: CellComponentProps<DateField, TData>,
 ) {
-  if (props.value === undefined || props.value === null) return <span>—</span>;
   const config = useVexConfig();
-  const content = (
-    <span>{formatDateFieldValue({ value: props.value, time: props.fieldDef.time })}</span>
-  );
+  if (props.value === undefined || props.value === null) return <span>—</span>;
+  const time = props.fieldDef.time;
+  const content = <LocalDateTime value={props.value} format={(value) => formatDateFieldValue({ value, time })} />;
   if (!props.isTitleField) return content;
   return (
     <VexLink

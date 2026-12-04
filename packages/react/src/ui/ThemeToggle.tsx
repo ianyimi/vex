@@ -1,6 +1,7 @@
 "use client";
 
 import { type ComponentProps, type ComponentPropsWithRef } from "react";
+import { useIsHydrated } from "../hooks/useIsHydrated";
 import { useTheme } from "./ThemeProvider";
 import { Button } from "./button";
 import {
@@ -19,10 +20,12 @@ import {
  *
  * Must be rendered inside a `<ThemeProvider>`.
  *
- * Renders the theme-NEUTRAL `"SunMoon"` icon, DISABLED, until `ThemeProvider`'s `mounted`
- * flips — identical on the server AND the client's FIRST render (hydration never has
- * anything to mismatch against: `mounted` itself starts `false` both sides and only ever
- * flips inside an effect) — THEN switches to the theme's own resolved icon AND enables.
+ * Renders the theme-NEUTRAL `"SunMoon"` icon, DISABLED, until THIS instance has hydrated
+ * (`useIsHydrated`) — identical on the server AND the client's hydration render — THEN
+ * switches to the theme's own resolved icon AND enables. Gated per instance, not on
+ * `ThemeProvider`'s `mounted`: an instance inside a streamed `<Suspense>` boundary (the
+ * admin sidebar) hydrates AFTER the provider has mounted, so a provider-level flag already
+ * read `true` there and the resolved icon mismatched the server's `"SunMoon"`.
  * Developer-confirmed: this is intentional, not just a hydration-safety measure — every
  * mount (the `<Suspense>` fallback's own instance, AND the real, settled one) looks
  * IDENTICAL at the instant it first appears (`"SunMoon"` + disabled, same size/position),
@@ -33,8 +36,8 @@ import {
  *
  * @param props - Standard div props (forwarded to wrapper), plus an optional `size` for the
  *   underlying toggle `Button` (default `"icon"`, matching `Button`'s own default), and an
- *   optional `disabled` to force-disable regardless of `mounted`.
- * @param props.disabled - ORed with `!mounted` — `true` forces the toggle disabled even
+ *   optional `disabled` to force-disable regardless of hydration.
+ * @param props.disabled - ORed with "not yet hydrated" — `true` forces the toggle disabled even
  *   once mounted (the `<Suspense>` fallback's own instance, `AdminSidebarSkeleton`,
  *   `@vexcms/react/admin`, no longer strictly needs to pass this: `ThemeToggle` is already
  *   disabled pre-mount on its own, and that fallback is itself replaced wholesale, never
@@ -53,10 +56,11 @@ export function ThemeToggle({
   disabled = false,
   ...divProps
 }: ComponentPropsWithRef<"div"> & { size?: ComponentProps<typeof Button>["size"]; disabled?: boolean }) {
-  const { theme, mounted, setTheme } = useTheme();
-  const effectiveDisabled = disabled || !mounted;
+  const { theme, setTheme } = useTheme();
+  const hydrated = useIsHydrated();
+  const effectiveDisabled = disabled || !hydrated;
   let themeIcon: "SunMoon" | "Sun" | "Moon" = "SunMoon";
-  if (mounted) {
+  if (hydrated) {
     if (theme === "dark") {
       themeIcon = "Moon";
     } else if (theme === "light") {

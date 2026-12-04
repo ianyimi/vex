@@ -6,6 +6,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../../
 import { useFieldContext } from "../../forms";
 import { AdminFieldBinding } from "../AdminFieldBinding";
 import { formatCommitTsFieldValue, commitTsTooltipValue } from "./utils";
+import { LocalDateTime } from "../../ui/LocalDateTime";
 
 /**
  * `commitTs` admin field — read-only display only. Never renders an
@@ -42,7 +43,7 @@ function CommitTsFieldValue(props: { label: string; fieldDef: CommitTsFieldDef }
   const labelId = useId();
   const value = field.state.value;
   if (value === undefined) return null;
-  const formatted = formatCommitTsFieldValue({ value, format: props.fieldDef.admin.format });
+  const format = props.fieldDef.admin.format;
   return (
     <div
       role="group"
@@ -60,8 +61,16 @@ function CommitTsFieldValue(props: { label: string; fieldDef: CommitTsFieldDef }
       <p className="group-data-[disabled=true]/field:opacity-50">
         <TooltipProvider delay={1000}>
           <Tooltip>
-            <TooltipTrigger render={<span>{formatted}</span>} />
-            <TooltipContent>{commitTsTooltipValue(value)}</TooltipContent>
+            <TooltipTrigger
+              render={
+                <span>
+                  <LocalDateTime value={value} format={(ms) => formatCommitTsFieldValue({ value: ms, format })} />
+                </span>
+              }
+            />
+            <TooltipContent>
+              <LocalDateTime value={value} format={commitTsTooltipValue} />
+            </TooltipContent>
           </Tooltip>
         </TooltipProvider>
       </p>
