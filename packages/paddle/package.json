@@ -1,6 +1,6 @@
 {
   "name": "@vexcms/paddle",
-  "version": "0.0.0",
+  "version": "0.0.1-alpha.0",
   "private": true,
   "description": "VexCMS founding-member checkout on Paddle: collection definitions, webhook verification and fulfillment, and a lazy Paddle.js checkout helper",
   "license": "Apache-2.0",

@@ -1,5 +1,27 @@
 # @vexcms/admin-next
 
+## 0.1.0-alpha.45
+
+### Patch Changes
+
+- Updated dependencies [2b5fc75]
+- Updated dependencies [36597db]
+- Updated dependencies [36597db]
+- Updated dependencies [36597db]
+- Updated dependencies [36597db]
+- Updated dependencies [36597db]
+- Updated dependencies [36597db]
+- Updated dependencies [36597db]
+- Updated dependencies [36597db]
+- Updated dependencies [36597db]
+- Updated dependencies [36597db]
+- Updated dependencies [36597db]
+- Updated dependencies [36597db]
+- Updated dependencies [36597db]
+- Updated dependencies [36597db]
+  - @vexcms/react@0.1.0-alpha.45
+  - @vexcms/core@0.1.0-alpha.45
+
 ## 0.1.0-alpha.44
 
 ### Patch Changes
