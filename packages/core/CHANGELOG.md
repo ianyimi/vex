@@ -1,5 +1,195 @@
 # @vexcms/core
 
+## 0.1.0-alpha.45
+
+### Patch Changes
+
+- 36597db: Bumped `patch` despite being breaking, per this track's own `config-client-server-split`
+  convention — see that changeset's note on the `alpha` pre-release base.
+
+  **Breaking: `assertUniqueAmongPublished` now takes `vex` instead of `ctx`.** It reads the
+  candidate rows through `vex.find({ ..., drafts: true, access: { bypass: true } })` —
+  `find`'s own `canonicalRowFilter` already excludes a linked draft row the same way this
+  helper's own candidate filter used to, so the rows it scans are unchanged — rather than a
+  raw `ctx.db.query(...).withIndex(...)` scan. A caller passes `vex` (a field's `validate()`
+  callback, or `createVexCallbackApi({ ctx, config })` elsewhere) instead of `ctx`.
+
+- 36597db: New `admin.hidden` collection option: a collection with `admin: { hidden: true }` keeps its
+  schema, types, server API (`@vexcms/core/server`), and hooks fully usable, but disappears
+  from every admin UI surface — the sidebar nav, the dashboard and `/admin/collections` card
+  grids, and direct `/admin/collections/<slug>` navigation (which now renders not-found). This
+  is a UI-only switch, not an access control: a hidden collection's documents are exactly as
+  readable/writable through `find`/`get`/`create`/`update`/`delete` as before, and a
+  relationship field that explicitly targets a hidden collection still resolves and renders its
+  picker normally. Intended for app-owned Convex tables (queues, caches, internal state) that
+  go through vex for their data layer but are never CMS content.
+- 36597db: `find`/`search` gain a server-only `filter` option: a predicate typed exactly as Convex's
+  own `FilterBuilder` over the collection's document (`q.eq`, `q.gt`, field-to-field
+  comparisons, arithmetic), applied as an additional `.filter()` on the compiled query —
+  AND-ed with `where` and every access constraint, never a replacement for either. Unlike
+  `where`, it is a plain callback (no serializable node form) and is never exposed on the
+  network (`api.vex.find`/`api.vex.search`).
+
+  `search` gains `unique: true`, with the exact same semantics and mutual-exclusion rules as
+  `find`'s own `unique` (see the `find-unique` changeset): a 2-row probe on the compiled
+  query, a `VexError` (`code: "NOT_UNIQUE"`) on a second match, `Doc | null` instead of an
+  array via overloads on both the standalone op and the `vexServerApi()`-bound `search`.
+
+  `search`'s `searchField` is now optional — it defaults to the field declaring
+  `searchIndexName` as its own `searchIndex` (or the collection's auto-generated
+  `useAsTitle` index), resolved via the new `resolveSearchIndexConfig` helper. When `where`
+  contains a top-level, AND-combined equality on a field the search index declares in its
+  own `filterFields`, `search` now compiles it into the search filter chain
+  (`q.search(field, text).eq(filterField, value)`) instead of a post-`.filter()`; everything
+  else in `where` stays a post-filter as before. Both only run when `query` is non-empty —
+  an empty `query` never engages the search index, so the whole `where` stays in `.filter()`
+  unchanged.
+
+  `find` gains `findIterator` — `findIterator` (also `export`ed from `@vexcms/core/server`
+  and bound on `vexServerApi()`) — an async-generator form of `find` that wraps `for await`
+  directly over the compiled Convex query and yields one document at a time, after the same
+  readable filtering, draft-counterpart merge, and populate/depth `find` applies in bulk,
+  without ever collecting the full matching set into memory. It takes the same args as
+  `find` minus `limit`, `paginationOpts`, `unique`, and `sort` — all four are meaningless for
+  an unbounded, one-row-at-a-time read. Breaking out of a `for await` loop early stops
+  reading immediately via the generator's own `return()`.
+
+  `find`/`search`'s `paginationOpts` already forwarded every Convex `PaginationOptions`
+  field (`endCursor`, `maximumRowsRead`, `maximumBytesRead`) and already preserved Convex's
+  own `splitCursor`/`pageStatus` on the returned page when Convex returns them — now
+  covered by tests pinning that passthrough.
+
+  Also fixes under-counting: when an access rule can't compile into the query itself (a bare
+  predicate callback, or a multi-role union `resolveQueryConstraint`/`resolveQueryIndex`
+  can't safely narrow on), the per-document `readable` pass used to run only on the raw rows
+  `.take(limit)`/`.paginate(...)` already fetched — a `limit: 20` call could silently return
+  fewer than 20 readable documents even though more existed further down the table, and a
+  paginated page could come back short with a `continueCursor` that skipped past the
+  documents that would have filled it. `find`/`search` now keep reading further rounds (via
+  new `takeReadable`/`paginateUntilFull` helpers, `collections/query/takeReadable.ts`) until
+  the request is full or the query is exhausted, without ever `.collect()`-ing the whole
+  table — `limit` reads row-by-row off the query's own `AsyncIterable`, and
+  `paginationOpts` re-`.paginate()`s with the previous round's `continueCursor` (a fresh
+  query each round — Convex's own query objects are single-use) so the cursor returned to
+  the caller always lands exactly on the last raw round actually consumed: no readable
+  document is ever skipped or duplicated across pages.
+
+- 36597db: `find` (standalone server op and the `vexServerApi()`-bound version) accepts `unique:
+true`, mirroring Convex's own `.unique()`: after `withIndex`/`where`/the draft-status
+  constraint are compiled into the query, it fetches at most 2 rows to decide, throws a
+  `VexError` (`code: "NOT_UNIQUE"`) naming the collection when a second row is found —
+  regardless of whether either row is itself readable by the caller — and otherwise returns
+  the single matching document (after readable filtering, draft merge, and
+  populate/depth as usual) or `null`. A published row and its draft twin share every index
+  key a range narrows on, but `find`'s own canonical-row query filter already excludes the
+  counterpart draft before `unique` ever counts rows, so a draft pair counts as one match,
+  not two.
+
+  `unique: true` changes the return type to `Doc | null` instead of an array, via
+  overloads on both the standalone op and `BoundFind` — no cast needed at the call site.
+  It is mutually exclusive with `limit` and `paginationOpts`, both at the type level and
+  at runtime (`code: "UNIQUE_WITH_LIMIT"`).
+
+  `search`, `globals.find`, and `publishedSlugs` do not get `unique`: `search` is a
+  relevance-ranked free-text query where "exactly one match" isn't a meaningful
+  expectation (use `find` for an exact lookup instead), and `globals.find`/`publishedSlugs`
+  are enumerate-everything reads with no per-call filter to be "unique" against.
+
+- 36597db: Every collection/global lifecycle hook (`beforeChange`/`beforeDelete`/`afterChange`/
+  `afterDelete`) now receives `vex: VexCallbackApi` alongside `ctx` — the same read-only API
+  a field's `validate()` and a live-preview resolver already receive. A hook that needs to
+  read another collection or global no longer has to reach into `ctx.db` directly (P-031) or
+  import the app's bound `~/vexcms/api`, which is a circular import from inside a collection
+  file.
+
+  `VexCallbackApi` itself grew to read parity with the bound server API's read side: `find`/
+  `search` now accept `unique: true` (resolving to `Doc | null`), plus `findIterator`,
+  `normalizeId`, and `system.get`/`system.find`. It stays read-only — no `create`/`update`/
+  `remove`.
+
+  The `base-nextjs` template's `posts` collection `beforeChange` hook now reads the `users`
+  collection through `vex.find({ ..., unique: true, access: { bypass: true } })` instead of
+  raw `ctx.db.query(...)`, so it no longer needs the P-031 lint exemption.
+
+- 36597db: Several polish fixes:
+
+  - `url()` field: a backslash-led path (`/\evil.com`, `/\/evil.com`) is now rejected
+    alongside a protocol-relative path (`//host/...`) — browsers resolve both as an
+    absolute URL to an arbitrary host, not a site-relative path.
+  - `replace()`: a `beforeChange` hook that returns a reconstructed document (rather than
+    spreading the one it received) can no longer drop `vex_status`/`vex_publishedAt`/etc —
+    the stored document's own `vex_*` fields are re-attached onto the final write. A
+    pre-stamped `commitTs({ on: "publish" })` value omitted from `data` now survives a
+    `replace` instead of being cleared.
+  - `find`/`search`: the fill-loop that keeps reading raw rows until `limit`/a page is full
+    now stops after `MAX_RAW_ROWS_PER_CALL` (10,000) raw rows, well under Convex's own
+    32,000-documents-scanned transaction limit — a deny-all (or mostly-denying) access rule
+    on an oversized table returns a short/empty page instead of exhausting the transaction's
+    scan budget. Pagination still resumes correctly from the last round actually read.
+  - `system.find`: `limit: 0` now means "return everything", matching collection `find`'s
+    own `0 = all` convention, instead of an empty array.
+  - `AdminSidebar`: fixed a rules-of-hooks violation where `usePermission` was skipped for
+    hidden collections inside the sidebar's `.filter()`.
+
+- 36597db: Closed four server-API gaps that forced app code to fall back to raw `ctx.db`:
+
+  - `create()` (standalone and `vexServerApi()`'s bound `create`) now returns `Promise<GenericId<TCollectionSlug>>` instead of a bare `string`, so callers no longer need to cast the result back to a branded `Id`.
+  - `create()`'s draft-status branch now honors `access: { bypass: true }` (and any other per-call `access` override) exactly like every other write path — previously it checked `config.access` directly and ignored the per-call bypass, so a bypassed `create` with `status: "draft"` and no caller identity was always denied.
+  - `create()` and `update()` accept a new server-only `skipValidation?: boolean` option that skips every field's `validate()` hook for that one write (schema/type shape validation still runs). Intended for seeding/fixture code that needs to insert or patch a row a project's own `validate()` would otherwise reject (e.g. a duplicate-slug fixture) — never set it from a path that forwards user input. Not exposed on the network `collectionsApi` mutations.
+  - `create()` now resolves a collection from `config.mediaCollections` as well as `config.collections` (mirroring `find`/`get`/`update`/`remove`, which already did), so a media collection (e.g. `images`) can be addressed through the bound server API's `create` too.
+
+- 36597db: Added `normalizeId` to the server API (`@vexcms/core/server`, and `vexServerApi()`'s bound
+  object). Validates an untrusted string as a well-formed `Id<TCollectionSlug>` for a given
+  collection — without fetching the document — so app Convex code can turn a string arg into
+  a typed id without reaching for `ctx.db.normalizeId` directly.
+- 36597db: New `replace()` op in `@vexcms/core/server` — a full `ctx.db.replace()` wrapper, run
+  through the same pipeline as `update()` (the `update` permission action, field validation,
+  the collection's `beforeChange` hook, `commitTs` stamping, versions/drafts handling
+  identical to `update`'s own rule: a draft row must go through `versions.saveDraft`, and a
+  successful replace of a published row records a new published history version). Unlike
+  `update`'s `data` (merged onto the stored document — an omitted key is left untouched),
+  `replace`'s `data` is the document's next content IN FULL: a declared field the stored
+  document carries but `data` omits is unset, matching Convex's own `ctx.db.replace`
+  semantics exactly. Also bound on `vexServerApi()` as `replace`. Not exposed on the network
+  API (`api.vex.*`) — a whole-document overwrite from an untrusted client is unsafe to expose
+  generically, unlike `update`'s intentionally partial patch.
+- 36597db: New read-only `system.get`/`system.find` ops in `@vexcms/core/server` — a thin wrapper
+  around Convex's own `ctx.db.system`, typed from Convex's `SystemDataModel`
+  (`"_storage"` | `"_scheduled_functions"`). `system.get({ ctx, table, id })` reads one row;
+  `system.find({ ctx, table, withIndex?, order?, limit?, first?, unique? })` queries by one
+  of the system indexes Convex declares on the table, with the same cheap terminators
+  (`order`, `limit` via `.take()`, `first`, `unique`) every other query op exposes. Also bound
+  on `vexServerApi()` as `system: { get, find }`. No access layer — there is no `VexConfig`
+  resource for a system table — so a caller is responsible for gating who may call these.
+- 36597db: Server-side `update()` (and every other write that shares `prepareEdit`'s pipeline —
+  `replace`, `saveDraft`, `publish`, `globals.upsert`) now documents and tests `undefined` as
+  an explicit unset, in addition to the existing `null` convention:
+  `update({ data: { field: undefined } })` unsets `field` exactly like `ctx.db.patch` does,
+  regardless of the field's `nullable`/`required` flags — unlike `null`, which only unsets an
+  optional, NON-nullable field and is otherwise stored literally. The network mutation
+  (`api.vex.update`) is unaffected: JSON has no `undefined`, so a network caller keeps using
+  `null` for an unset, and the network path never sees a dropped key either way.
+- 36597db: `VexWriteResult` now takes an optional `TId extends string` type parameter (defaults to
+  plain `string`); `upsertGlobal()` and the bound `globals.upsert` mutation return
+  `VexWriteResult<GenericId<"vex_globals">>`, so a caller gets the branded `vex_globals` id
+  back without a cast. `update`/`replace`/`saveDraft`/`publish` are unaffected — they stay
+  unparameterized since their callers already hold the id they passed in.
+
+  Also made `assignArrayItemIds()` generic over its `data` argument: the return type is now
+  the input's own shape with every object-shaped array item's `id` required (previously widened
+  to `Record<string, unknown>`), so assigning the result to a generated `Doc`/
+  `WithoutSystemFields<Doc<...>>`-typed variable needs no cast.
+
+- 36597db: `url()` field values now accept a site-relative path (a string starting with exactly one `/`, e.g. `/brand/logo.svg`) alongside absolute URLs. Protocol-relative paths (`//host/...`) are still rejected.
+- 36597db: `url()` field JSDoc now documents site-relative paths alongside absolute URLs,
+  matching `urlFieldToInputSchema`'s existing contract. `@vexcms/core` exports
+  `isValidUrlFieldValue` (and `SITE_RELATIVE_PATH_PATTERN`) so consumers can
+  reuse the same acceptance rule. `@vexcms/react`'s `UrlField` open-link button
+  now uses `isValidUrlFieldValue` to gate the button, so it enables for
+  site-relative paths (e.g. `/brand/logo.svg`) instead of only absolute URLs,
+  while still rejecting protocol-relative paths (`//host/...`) and malformed
+  values.
+
 ## 0.1.0-alpha.44
 
 ## 0.1.0-alpha.43
